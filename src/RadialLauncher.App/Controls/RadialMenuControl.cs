@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using RadialLauncher.App.Resources;
+using RadialLauncher.App.Services;
 using RadialLauncher.App.ViewModels;
 using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
@@ -530,7 +531,7 @@ public sealed class RadialMenuControl : Control
         }
     }
 
-    public bool HandleKeyDown(Key key)
+    public bool HandleKeyDown(Key key, KeyModifiers modifiers = KeyModifiers.None)
     {
         var vm = ViewModel;
         if (vm is null || vm.OpenRingCategories.Count == 0)
@@ -538,12 +539,13 @@ public sealed class RadialMenuControl : Control
 
         var activeRing = vm.OpenRingCategories.Count - 1;
         var cat = vm.OpenRingCategories[activeRing];
-        var slices = RadialLayoutCalculator.CalculateSlices(cat.Children, vm.CurrentPageIndex);
+        var slices = RadialLayoutCalculator.CalculateSlices(cat.Children, vm.CurrentPageIndex, vm.GetEffectiveRingCapacity(cat));
 
-        switch (key)
+        var navAction = MenuNavigationKeyHelper.ResolveAction(key, modifiers, vm.Settings, allowSpaceAsDefaultConfirm: true);
+        switch (navAction)
         {
-            case Key.Right:
-            case Key.Down:
+            case MenuNavAction.Right:
+            case MenuNavAction.Down:
                 if (slices.Count == 0)
                     return false;
                 var nextIdx = (_hoveredRegion == RadialHitRegion.Slice && _hoveredRingIndex == activeRing)
@@ -552,8 +554,8 @@ public sealed class RadialMenuControl : Control
                 SelectSliceIndex(activeRing, nextIdx);
                 return true;
 
-            case Key.Left:
-            case Key.Up:
+            case MenuNavAction.Left:
+            case MenuNavAction.Up:
                 if (slices.Count == 0)
                     return false;
                 var prevIdx = (_hoveredRegion == RadialHitRegion.Slice && _hoveredRingIndex == activeRing)
@@ -562,12 +564,11 @@ public sealed class RadialMenuControl : Control
                 SelectSliceIndex(activeRing, prevIdx);
                 return true;
 
-            case Key.Enter:
-            case Key.Space:
+            case MenuNavAction.Confirm:
                 ActivateHoveredOrExpand();
                 return true;
 
-            case Key.Back:
+            case MenuNavAction.Back:
                 if (vm.CanGoBack)
                 {
                     vm.GoBack();
@@ -575,6 +576,10 @@ public sealed class RadialMenuControl : Control
                     return true;
                 }
                 return false;
+        }
+
+        switch (key)
+        {
 
             case Key.PageDown:
                 if (vm.PageCount > 1)

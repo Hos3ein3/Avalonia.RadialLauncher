@@ -61,6 +61,15 @@ public sealed class AppSettings
     public bool EnableCustomLayoutSizing { get; set; }
     public bool EnableTrackpadScrubbing { get; set; }
     public bool EnableGamepadRumble { get; set; }
+    public bool EnableSplashImage { get; set; }
+    public bool EnableSplashSound { get; set; }
+    public List<string> RemovedSplashAssets { get; set; } = new();
+    public string NavRightKey { get; set; } = "Right";
+    public string NavLeftKey { get; set; } = "Left";
+    public string NavDownKey { get; set; } = "Down";
+    public string NavUpKey { get; set; } = "Up";
+    public string NavConfirmKey { get; set; } = "Enter";
+    public string NavBackKey { get; set; } = "Backspace";
 
     public void Normalize()
     {
@@ -74,6 +83,13 @@ public sealed class AppSettings
         RingGapPx = Math.Clamp(RingGapPx, 0, 16);
         SliceSpacingDegrees = Math.Clamp(SliceSpacingDegrees, 0, 8);
         CornerAssignments ??= new Dictionary<ScreenCorner, Guid?>();
+        RemovedSplashAssets ??= new List<string>();
+        NavRightKey = string.IsNullOrWhiteSpace(NavRightKey) ? "Right" : NavRightKey.Trim();
+        NavLeftKey = string.IsNullOrWhiteSpace(NavLeftKey) ? "Left" : NavLeftKey.Trim();
+        NavDownKey = string.IsNullOrWhiteSpace(NavDownKey) ? "Down" : NavDownKey.Trim();
+        NavUpKey = string.IsNullOrWhiteSpace(NavUpKey) ? "Up" : NavUpKey.Trim();
+        NavConfirmKey = string.IsNullOrWhiteSpace(NavConfirmKey) ? "Enter" : NavConfirmKey.Trim();
+        NavBackKey = string.IsNullOrWhiteSpace(NavBackKey) ? "Backspace" : NavBackKey.Trim();
         if (!string.IsNullOrWhiteSpace(AccentColorHex))
             AccentColorHex = AccentColorHex.Trim();
     }
@@ -119,6 +135,15 @@ public sealed class AppSettings
         EnableFlickToLaunch = EnableFlickToLaunch,
         EnableCustomLayoutSizing = EnableCustomLayoutSizing,
         EnableTrackpadScrubbing = EnableTrackpadScrubbing,
-        EnableGamepadRumble = EnableGamepadRumble
+        EnableGamepadRumble = EnableGamepadRumble,
+        EnableSplashImage = EnableSplashImage,
+        EnableSplashSound = EnableSplashSound,
+        RemovedSplashAssets = new List<string>(RemovedSplashAssets),
+        NavRightKey = NavRightKey,
+        NavLeftKey = NavLeftKey,
+        NavDownKey = NavDownKey,
+        NavUpKey = NavUpKey,
+        NavConfirmKey = NavConfirmKey,
+        NavBackKey = NavBackKey
     };
 }

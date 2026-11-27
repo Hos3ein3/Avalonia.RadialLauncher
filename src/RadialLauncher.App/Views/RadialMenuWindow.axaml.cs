@@ -320,7 +320,7 @@ public partial class RadialMenuWindow : Window
             return;
         }
 
-        if (RadialControl.HandleKeyDown(e.Key))
+        if (RadialControl.HandleKeyDown(e.Key, e.KeyModifiers))
         {
             ResetAutoCloseTimer();
             e.Handled = true;

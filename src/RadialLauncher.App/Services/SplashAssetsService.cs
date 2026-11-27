@@ -1,0 +1,286 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using RadialLauncher.Core.Interfaces;
+
+namespace RadialLauncher.App.Services;
+
+public sealed record SplashAssetItem(
+    string Name,
+    bool IsBuiltIn,
+    bool IsImage,
+    Uri? ResourceUri,
+    string? FilePath)
+{
+    public string SourceLabel => IsBuiltIn ? "Built-in (Assets)" : "Custom";
+}
+
+public static class SplashAssetsService
+{
+    public static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp"
+    };
+
+    public static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".m4a", ".mp3", ".wav", ".ogg", ".aac", ".flac"
+    };
+
+    public static string GetUserAssetsDirectory(IPlatformService? platform = null, bool isImage = true)
+    {
+        string baseDir;
+        if (platform is not null)
+        {
+            baseDir = Path.GetDirectoryName(platform.GetConfigFilePath())
+                      ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        }
+        else
+        {
+            baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "RadialLauncher");
+        }
+
+        return Path.Combine(baseDir, "splash-assets", isImage ? "images" : "sounds");
+    }
+
+    public static List<SplashAssetItem> GetAssets(
+        bool isImage,
+        IEnumerable<string>? removedBuiltInNames = null,
+        IPlatformService? platform = null)
+    {
+        var extensions = isImage ? ImageExtensions : AudioExtensions;
+        var excluded = removedBuiltInNames is not null
+            ? new HashSet<string>(removedBuiltInNames, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var items = new List<SplashAssetItem>();
+        var seenBuiltIn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            foreach (var uri in AssetLoader.GetAssets(new Uri("avares://RadialLauncher.App/Assets"), null))
+            {
+                var fileName = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+                var ext = Path.GetExtension(fileName);
+                if (!extensions.Contains(ext))
+                    continue;
+                if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (excluded.Contains(fileName))
+                    continue;
+
+                if (seenBuiltIn.Add(fileName))
+                    items.Add(new SplashAssetItem(fileName, IsBuiltIn: true, IsImage: isImage, ResourceUri: uri, FilePath: null));
+            }
+        }
+        catch
+        {
+            // Fall back to scanning Assets directory on disk.
+        }
+
+        if (items.Count == 0)
+        {
+            var bundledDir = Path.Combine(AppContext.BaseDirectory, "Assets");
+            if (Directory.Exists(bundledDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(bundledDir))
+                {
+                    var fileName = Path.GetFileName(file);
+                    var ext = Path.GetExtension(fileName);
+                    if (!extensions.Contains(ext))
+                        continue;
+                    if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (excluded.Contains(fileName))
+                        continue;
+
+                    if (seenBuiltIn.Add(fileName))
+                        items.Add(new SplashAssetItem(fileName, IsBuiltIn: true, IsImage: isImage, ResourceUri: null, FilePath: file));
+                }
+            }
+        }
+
+        var userDir = GetUserAssetsDirectory(platform, isImage);
+        if (Directory.Exists(userDir))
+        {
+            foreach (var file in Directory.EnumerateFiles(userDir))
+            {
+                var fileName = Path.GetFileName(file);
+                var ext = Path.GetExtension(fileName);
+                if (!extensions.Contains(ext))
+                    continue;
+
+                items.Add(new SplashAssetItem(fileName, IsBuiltIn: false, IsImage: isImage, ResourceUri: null, FilePath: file));
+            }
+        }
+
+        return items;
+    }
+
+    public static string AddUserAsset(string sourcePath, bool isImage, IPlatformService? platform = null)
+    {
+        var dir = GetUserAssetsDirectory(platform, isImage);
+        Directory.CreateDirectory(dir);
+
+        var fileName = Path.GetFileName(sourcePath);
+        var destPath = Path.Combine(dir, fileName);
+        if (File.Exists(destPath))
+        {
+            var stem = Path.GetFileNameWithoutExtension(fileName);
+            var ext = Path.GetExtension(fileName);
+            destPath = Path.Combine(dir, $"{stem}-{DateTime.UtcNow:yyyyMMddHHmmss}{ext}");
+        }
+
+        File.Copy(sourcePath, destPath, overwrite: false);
+        return destPath;
+    }
+
+    public static void RemoveAsset(SplashAssetItem item, IList<string> removedBuiltInNames)
+    {
+        if (!item.IsBuiltIn)
+        {
+            if (!string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
+                File.Delete(item.FilePath);
+            return;
+        }
+
+        if (!removedBuiltInNames.Contains(item.Name, StringComparer.OrdinalIgnoreCase))
+            removedBuiltInNames.Add(item.Name);
+
+        // Also delete physical file if running from an unpacked/dev directory.
+        try
+        {
+            var diskPath = item.FilePath ?? Path.Combine(AppContext.BaseDirectory, "Assets", item.Name);
+            if (File.Exists(diskPath))
+                File.Delete(diskPath);
+        }
+        catch
+        {
+            // Embedded avares:// assets in single-file production builds are hidden via removedBuiltInNames.
+        }
+    }
+
+    public static Bitmap? TryLoadBitmap(SplashAssetItem item)
+    {
+        try
+        {
+            if (item.ResourceUri is not null)
+            {
+                using var stream = AssetLoader.Open(item.ResourceUri);
+                return new Bitmap(stream);
+            }
+
+            if (!string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))
+                return new Bitmap(item.FilePath);
+        }
+        catch
+        {
+            // Ignore unreadable image.
+        }
+
+        return null;
+    }
+
+    public static void PlayAssetSoundAsync(SplashAssetItem item)
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                string? fileToPlay = null;
+                if (item.ResourceUri is not null)
+                {
+                    var ext = Path.GetExtension(Uri.UnescapeDataString(item.ResourceUri.AbsolutePath));
+                    if (string.IsNullOrEmpty(ext))
+                        ext = ".m4a";
+
+                    var tempDir = Path.Combine(Path.GetTempPath(), "RadialLauncher");
+                    Directory.CreateDirectory(tempDir);
+                    fileToPlay = Path.Combine(tempDir, $"splash-sound{ext}");
+
+                    using var src = AssetLoader.Open(item.ResourceUri);
+                    using var dst = File.Create(fileToPlay);
+                    src.CopyTo(dst);
+                }
+                else if (!string.IsNullOrWhiteSpace(item.FilePath))
+                {
+                    fileToPlay = item.FilePath;
+                }
+
+                if (string.IsNullOrEmpty(fileToPlay) || !File.Exists(fileToPlay))
+                    return;
+
+                PlayAudioFile(fileToPlay);
+            }
+            catch
+            {
+                // Best-effort splash audio playback.
+            }
+        });
+    }
+
+    private static void PlayAudioFile(string filePath)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            StartAudioProcess("/usr/bin/afplay", new[] { filePath });
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            mciSendString("close splash", null, 0, IntPtr.Zero);
+            mciSendString($"open \"{filePath}\" alias splash", null, 0, IntPtr.Zero);
+            mciSendString("play splash", null, 0, IntPtr.Zero);
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            (string Binary, string[] Args)[] candidates =
+            [
+                ("ffplay", new[] { "-nodisp", "-autoexit", "-loglevel", "quiet", filePath }),
+                ("mpv", new[] { "--no-video", "--really-quiet", filePath }),
+                ("cvlc", new[] { "--play-and-exit", "--intf", "dummy", filePath }),
+                ("pw-play", new[] { filePath }),
+                ("paplay", new[] { filePath }),
+                ("aplay", new[] { filePath })
+            ];
+
+            foreach (var (binary, args) in candidates)
+            {
+                if (StartAudioProcess(binary, args))
+                    break;
+            }
+        }
+    }
+
+    private static bool StartAudioProcess(string binary, string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = binary,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var arg in args)
+                psi.ArgumentList.Add(arg);
+
+            return Process.Start(psi) is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+    private static extern int mciSendString(string command, System.Text.StringBuilder? buffer, int bufferSize, IntPtr hwndCallback);
+}

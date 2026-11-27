@@ -10,6 +10,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using RadialLauncher.App.Controls;
+using RadialLauncher.App.Services;
 using RadialLauncher.App.ViewModels;
 using RadialLauncher.Core.Models;
 using RadialLauncher.Core.Services;
@@ -24,11 +25,14 @@ public partial class ManageWindow : Window
     private bool _allowCloseWithoutPrompt;
     private Point? _dragStartPoint;
     private MenuNodeViewModel? _dragSourceNode;
+    private Button? _activeNavCaptureButton;
+    private string? _activeNavCaptureTarget;
 
     public ManageWindow()
     {
         InitializeComponent();
         Closing += OnWindowClosing;
+        AddHandler(KeyDownEvent, OnManageWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
     public ManageWindow(ManageViewModel viewModel, int initialTabIndex = 0) : this()
@@ -731,6 +735,116 @@ public partial class ManageWindow : Window
             _vm.SelectedNode.Command = string.Empty;
     }
 
+    private async void OnAddSplashImageClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Add Splash Screen Image",
+            AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Images") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp" } }
+            }
+        });
+
+        foreach (var file in files)
+            SplashAssetsService.AddUserAsset(file.Path.LocalPath, isImage: true, _vm.PlatformService);
+
+        if (files.Count > 0)
+        {
+            _vm.RefreshProfileAssetOptions();
+            _vm.StatusMessage = $"Added {files.Count} splash image(s).";
+        }
+    }
+
+    private async void OnAddSplashSoundClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Add Splash Screen Sound",
+            AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Audio Files") { Patterns = new[] { "*.m4a", "*.mp3", "*.wav", "*.ogg", "*.aac", "*.flac" } }
+            }
+        });
+
+        foreach (var file in files)
+            SplashAssetsService.AddUserAsset(file.Path.LocalPath, isImage: false, _vm.PlatformService);
+
+        if (files.Count > 0)
+        {
+            _vm.RefreshProfileAssetOptions();
+            _vm.StatusMessage = $"Added {files.Count} splash sound(s).";
+        }
+    }
+
+    private async void OnManageSplashAssetsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var win = new SplashAssetsWindow(_vm.PlatformService, _vm.RemovedSplashAssets, _vm.NotifySplashAssetsModified);
+        await win.ShowDialog(this);
+    }
+
+    private void OnCaptureNavKeyClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string target)
+            return;
+
+        if (_activeNavCaptureButton is not null)
+            _activeNavCaptureButton.Content = "Capture";
+
+        if (_activeNavCaptureButton == btn)
+        {
+            _activeNavCaptureButton = null;
+            _activeNavCaptureTarget = null;
+            return;
+        }
+
+        _activeNavCaptureButton = btn;
+        _activeNavCaptureTarget = target;
+        btn.Content = "Press key...";
+        Focus();
+    }
+
+    private async void OnManageWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_activeNavCaptureButton is null || string.IsNullOrEmpty(_activeNavCaptureTarget) || _vm is null)
+            return;
+
+        if (MenuNavigationKeyHelper.IsModifierOnlyKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        e.Handled = true;
+        var btn = _activeNavCaptureButton;
+        var target = _activeNavCaptureTarget;
+        _activeNavCaptureButton = null;
+        _activeNavCaptureTarget = null;
+        btn.Content = "Capture";
+
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+            return;
+
+        var gesture = MenuNavigationKeyHelper.FormatKeyGesture(e.Key, e.KeyModifiers);
+        switch (target)
+        {
+            case "Up": _vm.NavUpKey = gesture; break;
+            case "Down": _vm.NavDownKey = gesture; break;
+            case "Left": _vm.NavLeftKey = gesture; break;
+            case "Right": _vm.NavRightKey = gesture; break;
+            case "Confirm": _vm.NavConfirmKey = gesture; break;
+            case "Back": _vm.NavBackKey = gesture; break;
+        }
+
+        await _vm.SaveCommand.ExecuteAsync(null);
+        _vm.StatusMessage = $"Saved {target} key: {gesture}";
+    }
+
     private static bool IsModifierOnlyKey(Key key) => key is
         Key.LeftCtrl or Key.RightCtrl or
         Key.LeftAlt or Key.RightAlt or
@@ -788,13 +902,20 @@ public partial class ManageWindow : Window
 
         if (_vm.BlurStrengthPercent > 0 && _vm.IsBlurSupported)
         {
-            var blurAlpha = (byte)Math.Clamp(Math.Round(12 + (_vm.BlurStrengthPercent / 100.0) * 115), 12, 130);
-            PreviewBackdropBorder.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, surfaceColor.R, surfaceColor.G, surfaceColor.B));
+            var blurAlpha = (byte)Math.Clamp(Math.Round(8 + (_vm.BlurStrengthPercent / 100.0) * 192), 8, 200);
+            if (PreviewWallpaperGrid is not null)
+                PreviewWallpaperGrid.Effect = new BlurEffect { Radius = (_vm.BlurStrengthPercent / 100.0) * 28.0 };
+            if (PreviewBlurTintOverlay is not null)
+                PreviewBlurTintOverlay.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, surfaceColor.R, surfaceColor.G, surfaceColor.B));
         }
         else
         {
-            PreviewBackdropBorder.Background = Brushes.Transparent;
+            if (PreviewWallpaperGrid is not null)
+                PreviewWallpaperGrid.Effect = null;
+            if (PreviewBlurTintOverlay is not null)
+                PreviewBlurTintOverlay.Background = Brushes.Transparent;
         }
+        PreviewBackdropBorder.Background = Brushes.Transparent;
 
         var style = _vm.EffectivePreviewStyle;
         if (style == MenuStyleMode.Radial)

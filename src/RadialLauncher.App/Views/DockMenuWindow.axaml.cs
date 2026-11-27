@@ -221,13 +221,14 @@ public partial class DockMenuWindow : Window
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
-        if (e.Key == Key.Back && _vm?.CanGoBack == true) { _vm.GoBack(); e.Handled = true; return; }
+        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (navAction == MenuNavAction.Back && _vm?.CanGoBack == true) { _vm.GoBack(); e.Handled = true; return; }
         if (_dockButtons.Count == 0) return;
 
         var cur = _selectedIndex >= 0 ? _selectedIndex : 0;
-        if (e.Key == Key.Right) { SelectIndex((cur + 1) % _dockButtons.Count, true); e.Handled = true; }
-        else if (e.Key == Key.Left) { SelectIndex((cur - 1 + _dockButtons.Count) % _dockButtons.Count, true); e.Handled = true; }
-        else if (e.Key == Key.Enter) { ActivateItem(_dockNodes[cur], _vm?.IsNodeAvailable(_dockNodes[cur]) ?? true); e.Handled = true; }
+        if (navAction == MenuNavAction.Right) { SelectIndex((cur + 1) % _dockButtons.Count, true); e.Handled = true; }
+        else if (navAction == MenuNavAction.Left) { SelectIndex((cur - 1 + _dockButtons.Count) % _dockButtons.Count, true); e.Handled = true; }
+        else if (navAction == MenuNavAction.Confirm) { ActivateItem(_dockNodes[cur], _vm?.IsNodeAvailable(_dockNodes[cur]) ?? true); e.Handled = true; }
     }
 
     private Bitmap? GetCachedBitmap(string? path)

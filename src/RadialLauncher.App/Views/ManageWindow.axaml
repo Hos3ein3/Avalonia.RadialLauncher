@@ -684,6 +684,42 @@
                 </StackPanel>
               </Border>
 
+              <!-- Card 3a2: Startup Splash Screen -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Startup Splash Screen" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Splash screen image" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Show random splash image on startup" IsChecked="{Binding EnableSplashImage, Mode=TwoWay}" MinHeight="44" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Splash screen sound" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Play random splash sound on startup" IsChecked="{Binding EnableSplashSound, Mode=TwoWay}" MinHeight="44" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Splash assets" VerticalAlignment="Center" />
+                    <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                      <Button Click="OnAddSplashImageClicked" MinHeight="44" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.PhotoIcon}" Width="14" Height="14" />
+                          <TextBlock Text="Add Image" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Click="OnAddSplashSoundClicked" MinHeight="44" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                          <TextBlock Text="Add Sound" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Click="OnManageSplashAssetsClicked" MinHeight="44" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.Delete}" Width="14" Height="14" />
+                          <TextBlock Text="Manage / Remove Assets..." VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </WrapPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
               <!-- Card 3b: Open Menu Shortcut -->
               <Border Classes="card">
                 <StackPanel Spacing="12">
@@ -713,6 +749,48 @@
                       </StackPanel>
                     </Button>
                   </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 3c: Menu Navigation Keys -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <TextBlock Text="Menu Navigation Keys" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Customize keys to move between icons, confirm/launch, and go back. Click Capture, press a key, and it saves automatically."
+                                 Opacity="0.75"
+                                 FontSize="12"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Command="{Binding ResetNavigationKeysCommand}" Content="Reset Defaults" MinHeight="40" VerticalAlignment="Center" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="210,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Move Up" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding NavUpKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="0" Grid.Column="2" Tag="Up" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Move Down" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding NavDownKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="1" Grid.Column="2" Tag="Down" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Move Left / Previous" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding NavLeftKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="2" Grid.Column="2" Tag="Left" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Move Right / Next" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding NavRightKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="3" Grid.Column="2" Tag="Right" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Confirm / Launch" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding NavConfirmKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="4" Grid.Column="2" Tag="Confirm" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Go Back" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding NavBackKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                    <Button Grid.Row="5" Grid.Column="2" Tag="Back" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+                  </Grid>
                 </StackPanel>
               </Border>
 
@@ -868,6 +946,24 @@
                                   </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                               </ItemsControl>
+
+                              <!-- Per-profile activation splash image & sound -->
+                              <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
+                                <StackPanel Grid.Column="0" Spacing="4">
+                                  <TextBlock Text="Activation image (from assets)" FontSize="11" Opacity="0.72" />
+                                  <ComboBox ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileImageAssetOptions}"
+                                            SelectedItem="{Binding SelectedActivationImage, Mode=TwoWay}"
+                                            MinHeight="36"
+                                            HorizontalAlignment="Stretch" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                  <TextBlock Text="Activation sound (from assets)" FontSize="11" Opacity="0.72" />
+                                  <ComboBox ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileSoundAssetOptions}"
+                                            SelectedItem="{Binding SelectedActivationSound, Mode=TwoWay}"
+                                            MinHeight="36"
+                                            HorizontalAlignment="Stretch" />
+                                </StackPanel>
+                              </Grid>
                             </StackPanel>
                           </StackPanel>
                         </Border>
@@ -900,18 +996,30 @@
 
           <Border x:Name="PreviewBackdropBorder"
                   CornerRadius="10"
-                  Padding="8"
                   ClipToBounds="True">
             <Grid>
-              <controls:RadialMenuControl x:Name="PreviewRadialControl"
-                                          ViewModel="{Binding PreviewViewModel}"
-                                          IsPreviewMode="True"
-                                          IsVisible="{Binding IsRadialPreview}"
-                                          MinHeight="340" />
-              <ContentControl x:Name="PreviewStyleHost"
-                              IsVisible="{Binding !IsRadialPreview}"
-                              HorizontalContentAlignment="Stretch"
-                              VerticalContentAlignment="Stretch" />
+              <!-- Simulated desktop wallpaper layer so Background Blur % is clearly visible in Live Preview -->
+              <Grid x:Name="PreviewWallpaperGrid" IsHitTestVisible="False">
+                <Border Background="{DynamicResource ThemeCardBrush}" Opacity="0.45" />
+                <Ellipse Width="180" Height="180" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-30,-30,0,0"
+                         Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.32" />
+                <Ellipse Width="150" Height="150" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-20,-20"
+                         Fill="{DynamicResource ThemeAccentBrush}" Opacity="0.22" />
+                <Border Width="140" Height="84" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="18,0,0,22"
+                        BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeSurfaceBrush}" Opacity="0.7" />
+              </Grid>
+              <Border x:Name="PreviewBlurTintOverlay" IsHitTestVisible="False" />
+              <Grid Margin="8">
+                <controls:RadialMenuControl x:Name="PreviewRadialControl"
+                                            ViewModel="{Binding PreviewViewModel}"
+                                            IsPreviewMode="True"
+                                            IsVisible="{Binding IsRadialPreview}"
+                                            MinHeight="340" />
+                <ContentControl x:Name="PreviewStyleHost"
+                                IsVisible="{Binding !IsRadialPreview}"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
+              </Grid>
             </Grid>
           </Border>
         </DockPanel>

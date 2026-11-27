@@ -34,6 +34,42 @@ public sealed partial class ProfileSlot : ObservableObject
     [ObservableProperty]
     private string? _accentColorHexOverride;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedActivationImage))]
+    private string? _activationImageName;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedActivationSound))]
+    private string? _activationSoundName;
+
+    public string SelectedActivationImage
+    {
+        get => string.IsNullOrWhiteSpace(ActivationImageName) ? "(None)" : ActivationImageName;
+        set
+        {
+            var normalized = string.IsNullOrWhiteSpace(value) || value == "(None)" ? null : value;
+            if (ActivationImageName != normalized)
+            {
+                ActivationImageName = normalized;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public string SelectedActivationSound
+    {
+        get => string.IsNullOrWhiteSpace(ActivationSoundName) ? "(None)" : ActivationSoundName;
+        set
+        {
+            var normalized = string.IsNullOrWhiteSpace(value) || value == "(None)" ? null : value;
+            if (ActivationSoundName != normalized)
+            {
+                ActivationSoundName = normalized;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public IReadOnlyList<ManageViewModel.AccentColorPreset> ColorPresets => ManageViewModel.AccentColorPresetsStatic;
 
     [RelayCommand]
@@ -376,6 +412,54 @@ public partial class ManageViewModel : ObservableObject
     private bool _enableGamepadRumble;
 
     [ObservableProperty]
+    private bool _enableSplashImage;
+
+    [ObservableProperty]
+    private bool _enableSplashSound;
+
+    [ObservableProperty]
+    private string _navRightKey = "Right";
+
+    [ObservableProperty]
+    private string _navLeftKey = "Left";
+
+    [ObservableProperty]
+    private string _navDownKey = "Down";
+
+    [ObservableProperty]
+    private string _navUpKey = "Up";
+
+    [ObservableProperty]
+    private string _navConfirmKey = "Enter";
+
+    [ObservableProperty]
+    private string _navBackKey = "Backspace";
+
+    public List<string> RemovedSplashAssets { get; } = new();
+    public ObservableCollection<string> ProfileImageAssetOptions { get; } = new() { "(None)" };
+    public ObservableCollection<string> ProfileSoundAssetOptions { get; } = new() { "(None)" };
+    public IPlatformService PlatformService => _platform;
+
+    public void NotifySplashAssetsModified()
+    {
+        RefreshProfileAssetOptions();
+        MarkDirty();
+    }
+
+    public void RefreshProfileAssetOptions()
+    {
+        ProfileImageAssetOptions.Clear();
+        ProfileImageAssetOptions.Add("(None)");
+        foreach (var img in SplashAssetsService.GetAssets(isImage: true, RemovedSplashAssets, _platform))
+            ProfileImageAssetOptions.Add(img.Name);
+
+        ProfileSoundAssetOptions.Clear();
+        ProfileSoundAssetOptions.Add("(None)");
+        foreach (var snd in SplashAssetsService.GetAssets(isImage: false, RemovedSplashAssets, _platform))
+            ProfileSoundAssetOptions.Add(snd.Name);
+    }
+
+    [ObservableProperty]
     private ProfileSlot? _activeEditingProfile;
 
     public string MenuEditorTabTitle => AppStrings.MenuEditorTab;
@@ -549,6 +633,18 @@ public partial class ManageViewModel : ObservableObject
         _enableCustomLayoutSizing = s.EnableCustomLayoutSizing;
         _enableTrackpadScrubbing = s.EnableTrackpadScrubbing;
         _enableGamepadRumble = s.EnableGamepadRumble;
+        _enableSplashImage = s.EnableSplashImage;
+        _enableSplashSound = s.EnableSplashSound;
+        _navRightKey = s.NavRightKey;
+        _navLeftKey = s.NavLeftKey;
+        _navDownKey = s.NavDownKey;
+        _navUpKey = s.NavUpKey;
+        _navConfirmKey = s.NavConfirmKey;
+        _navBackKey = s.NavBackKey;
+        RemovedSplashAssets.Clear();
+        if (s.RemovedSplashAssets is { Count: > 0 })
+            RemovedSplashAssets.AddRange(s.RemovedSplashAssets);
+        RefreshProfileAssetOptions();
         _selectedLanguage = LanguageOptions.FirstOrDefault(l => string.Equals(l.Code, s.LanguageCode, StringComparison.OrdinalIgnoreCase))
                             ?? LanguageOptions[0];
         AppStrings.SetLanguage(_selectedLanguage.Code);
@@ -573,6 +669,8 @@ public partial class ManageViewModel : ObservableObject
                 TriggerValue = p.TriggerValue,
                 ThemeOverride = p.ThemeOverride,
                 AccentColorHexOverride = p.AccentColorHexOverride,
+                ActivationImageName = p.ActivationImageName,
+                ActivationSoundName = p.ActivationSoundName,
                 Root = p.Root.Clone(),
                 IsDefault = false
             };
@@ -643,6 +741,14 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(EnableCustomLayoutSizing));
         OnPropertyChanged(nameof(EnableTrackpadScrubbing));
         OnPropertyChanged(nameof(EnableGamepadRumble));
+        OnPropertyChanged(nameof(EnableSplashImage));
+        OnPropertyChanged(nameof(EnableSplashSound));
+        OnPropertyChanged(nameof(NavRightKey));
+        OnPropertyChanged(nameof(NavLeftKey));
+        OnPropertyChanged(nameof(NavDownKey));
+        OnPropertyChanged(nameof(NavUpKey));
+        OnPropertyChanged(nameof(NavConfirmKey));
+        OnPropertyChanged(nameof(NavBackKey));
         NotifyLocalizedLabels();
         OnPropertyChanged(nameof(EffectivePreviewStyle));
         OnPropertyChanged(nameof(IsClassicPreview));
@@ -730,6 +836,25 @@ public partial class ManageViewModel : ObservableObject
     partial void OnEnableCustomLayoutSizingChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableTrackpadScrubbingChanged(bool value) => MarkDirty();
     partial void OnEnableGamepadRumbleChanged(bool value) => MarkDirty();
+    partial void OnEnableSplashImageChanged(bool value) => MarkDirty();
+    partial void OnEnableSplashSoundChanged(bool value) => MarkDirty();
+    partial void OnNavRightKeyChanged(string value) => MarkDirty();
+    partial void OnNavLeftKeyChanged(string value) => MarkDirty();
+    partial void OnNavDownKeyChanged(string value) => MarkDirty();
+    partial void OnNavUpKeyChanged(string value) => MarkDirty();
+    partial void OnNavConfirmKeyChanged(string value) => MarkDirty();
+    partial void OnNavBackKeyChanged(string value) => MarkDirty();
+
+    [RelayCommand]
+    private void ResetNavigationKeys()
+    {
+        NavUpKey = "Up";
+        NavDownKey = "Down";
+        NavLeftKey = "Left";
+        NavRightKey = "Right";
+        NavConfirmKey = "Enter";
+        NavBackKey = "Backspace";
+    }
 
     private void SubscribeTree(MenuNodeViewModel node)
     {
@@ -785,6 +910,8 @@ public partial class ManageViewModel : ObservableObject
                 TriggerValue = p.TriggerValue,
                 ThemeOverride = p.ThemeOverride,
                 AccentColorHexOverride = p.AccentColorHexOverride,
+                ActivationImageName = p.ActivationImageName,
+                ActivationSoundName = p.ActivationSoundName,
                 Root = p.Root.Clone()
             })
             .ToList();
@@ -835,7 +962,16 @@ public partial class ManageViewModel : ObservableObject
             EnableFlickToLaunch = EnableFlickToLaunch,
             EnableCustomLayoutSizing = EnableCustomLayoutSizing,
             EnableTrackpadScrubbing = EnableTrackpadScrubbing,
-            EnableGamepadRumble = EnableGamepadRumble
+            EnableGamepadRumble = EnableGamepadRumble,
+            EnableSplashImage = EnableSplashImage,
+            EnableSplashSound = EnableSplashSound,
+            RemovedSplashAssets = new List<string>(RemovedSplashAssets),
+            NavRightKey = NavRightKey,
+            NavLeftKey = NavLeftKey,
+            NavDownKey = NavDownKey,
+            NavUpKey = NavUpKey,
+            NavConfirmKey = NavConfirmKey,
+            NavBackKey = NavBackKey
         };
         settings.Normalize();
 

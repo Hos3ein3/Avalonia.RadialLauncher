@@ -216,28 +216,29 @@ public partial class SpotlightMenuWindow : Window
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
-        if (e.Key == Key.Back && string.IsNullOrEmpty(SearchBox.Text) && _vm?.CanGoBack == true)
+        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (navAction == MenuNavAction.Back && string.IsNullOrEmpty(SearchBox.Text) && _vm?.CanGoBack == true)
         {
             _vm.GoBack();
             RefreshResults();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Down && ResultsList.ItemCount > 0)
+        if (navAction == MenuNavAction.Down && ResultsList.ItemCount > 0)
         {
             ResultsList.SelectedIndex = Math.Min(ResultsList.ItemCount - 1, ResultsList.SelectedIndex + 1);
             if (_vm?.Settings.EnableSoundFeedback == true) _soundFeedback?.PlayHover();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Up && ResultsList.ItemCount > 0)
+        if (navAction == MenuNavAction.Up && ResultsList.ItemCount > 0)
         {
             ResultsList.SelectedIndex = Math.Max(0, ResultsList.SelectedIndex - 1);
             if (_vm?.Settings.EnableSoundFeedback == true) _soundFeedback?.PlayHover();
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Enter) { ActivateSelected(); e.Handled = true; }
+        if (navAction == MenuNavAction.Confirm) { ActivateSelected(); e.Handled = true; }
     }
 
     private Bitmap? GetCachedBitmap(string? path)

@@ -41,6 +41,7 @@ public sealed class AppCoordinator
     private readonly RadialMenuViewModel _radialMenuViewModel;
 
     private MenuConfig _currentConfig = new();
+    public AppSettings CurrentSettings => _currentConfig.Settings;
     private readonly Dictionary<ScreenCorner, CornerDockWindow> _cornerWindows = new();
     private RadialMenuWindow? _radialWindow;
     private ClassicMenuWindow? _classicWindow;
@@ -193,6 +194,11 @@ public sealed class AppCoordinator
             if (showPopupIfChanged && activeProfile is not null)
             {
                 ShowToast("Profile Active", $"{activeProfile.Name} ({activeProfile.Trigger})");
+                StartupSplashWindow.ShowSpecificAsset(
+                    activeProfile.ActivationImageName,
+                    activeProfile.ActivationSoundName,
+                    _currentConfig.Settings.RemovedSplashAssets,
+                    _platform);
             }
         }
 
@@ -530,6 +536,7 @@ public sealed class AppCoordinator
             ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
             SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
             _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
+            ResetCachedMenuWindows();
             await SyncGamepadStateAsync(updatedConfig.Settings.EnableGamepad);
             SyncCornerDocks();
         };
@@ -541,6 +548,20 @@ public sealed class AppCoordinator
         _manageWindow.Closed += (_, _) => _manageWindow = null;
         _manageWindow.Show();
         WindowFocusHelper.BringToFront(_manageWindow);
+    }
+
+    private void ResetCachedMenuWindows()
+    {
+        _radialWindow?.Close();
+        _radialWindow = null;
+        _classicWindow?.Close();
+        _classicWindow = null;
+        _tileWindow?.Close();
+        _tileWindow = null;
+        _spotlightWindow?.Close();
+        _spotlightWindow = null;
+        _dockWindow?.Close();
+        _dockWindow = null;
     }
 
     public void ShowHelpWindow()

@@ -97,7 +97,7 @@ public partial class TileMenuWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Position = new PixelPoint(bounds.X, bounds.Y);
         Width = bounds.Width / scale;
-        Height = bounds.Height / scale;
+        Height = Math.Max(400, (bounds.Height / scale) - 1);
     }
 
     private async Task AnimateOpenAsync()
@@ -508,7 +508,8 @@ public partial class TileMenuWindow : Window
             return;
         }
 
-        if (e.Key == Key.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)) && _vm?.CanGoBack == true)
+        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)) && _vm?.CanGoBack == true)
         {
             _vm.GoBack();
             e.Handled = true;
@@ -518,7 +519,7 @@ public partial class TileMenuWindow : Window
         if (_tileButtons.Count == 0)
             return;
 
-        if (e.Key == Key.Enter)
+        if (navAction == MenuNavAction.Confirm)
         {
             var idx = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
             var node = _tileNodes[idx];
@@ -531,21 +532,21 @@ public partial class TileMenuWindow : Window
         var current = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
         var allowLeftRight = !SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text);
 
-        switch (e.Key)
+        switch (navAction)
         {
-            case Key.Down:
+            case MenuNavAction.Down:
                 UpdateTileSelection(Math.Min(_tileButtons.Count - 1, current + cols));
                 e.Handled = true;
                 break;
-            case Key.Up:
+            case MenuNavAction.Up:
                 UpdateTileSelection(Math.Max(0, current - cols));
                 e.Handled = true;
                 break;
-            case Key.Right when allowLeftRight:
+            case MenuNavAction.Right when allowLeftRight:
                 UpdateTileSelection((current + 1) % _tileButtons.Count);
                 e.Handled = true;
                 break;
-            case Key.Left when allowLeftRight:
+            case MenuNavAction.Left when allowLeftRight:
                 UpdateTileSelection((current - 1 + _tileButtons.Count) % _tileButtons.Count);
                 e.Handled = true;
                 break;

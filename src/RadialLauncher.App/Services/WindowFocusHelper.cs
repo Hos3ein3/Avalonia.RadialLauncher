@@ -31,7 +31,7 @@ internal static class WindowFocusHelper
         {
             if (wantsBlur)
             {
-                var blurAlpha = (byte)Math.Clamp(Math.Round(12 + (settings.BlurStrengthPercent / 100.0) * 115), 12, 130);
+                var blurAlpha = (byte)Math.Clamp(Math.Round(6 + (settings.BlurStrengthPercent / 100.0) * 90), 6, 96);
                 var backdropColor = ResolveThemeSurfaceColor();
                 window.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, backdropColor.R, backdropColor.G, backdropColor.B));
             }

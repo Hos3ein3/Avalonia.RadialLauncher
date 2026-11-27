@@ -46,9 +46,7 @@ public partial class App : Application
                 var logger = _services.GetRequiredService<ILogger<App>>();
 
                 await coordinator.InitializeAsync();
-#if !DEBUG
-                StartupSplashWindow.ShowIfAvailable();
-#endif
+                StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>());
 
                 var trayInitialized = trayService.TryInitialize(
                     this,
