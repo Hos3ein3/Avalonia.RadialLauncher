@@ -1,0 +1,94 @@
+namespace RadialLauncher.Core.Models;
+
+public enum MenuNodeType
+{
+    Category = 0,
+    App = 1
+}
+
+public enum AppCommand
+{
+    Show = 0,
+    Manage = 1,
+    Help = 2
+}
+
+public enum HelpOsKind
+{
+    Windows = 0,
+    Linux = 1,
+    MacOS = 2
+}
+
+public enum MenuStyleMode
+{
+    Auto = 0,
+    Radial = 1,
+    Classic = 2,
+    Windows8Tiles = 3,
+    Spotlight = 4,
+    DockBar = 5
+}
+
+public enum TileSize
+{
+    Auto = 0,
+    Small = 1,
+    Square = 2,
+    Wide = 3
+}
+
+public enum ThemePreference
+{
+    FollowSystem = 0,
+    Light = 1,
+    Dark = 2
+}
+
+public enum LaunchType
+{
+    Executable = 0,
+    Flatpak = 1,
+    DesktopOrUrl = 2,
+    MediaAction = 3,
+    RunningApp = 4,
+    KeyboardShortcut = 5,
+    TimerAction = 6,
+    FocusAction = 7,
+    AudioDeviceAction = 8,
+    DisplayAction = 9
+}
+
+public enum MediaAction
+{
+    PlayPause = 0,
+    NextTrack = 1,
+    PreviousTrack = 2,
+    VolumeUp = 3,
+    VolumeDown = 4,
+    Mute = 5
+}
+
+public enum ScreenCorner
+{
+    TopLeft = 0,
+    TopRight = 1,
+    BottomLeft = 2,
+    BottomRight = 3
+}
+
+public enum ProfileTriggerType
+{
+    Manual = 0,
+    ProcessRunning = 1,
+    GamepadConnected = 2,
+    TimeRange = 3,
+    ExternalDisplay = 4
+}
+
+public enum ScreenPreference
+{
+    PointerScreen = 0,
+    PrimaryScreen = 1,
+    SpecificScreen = 2
+}

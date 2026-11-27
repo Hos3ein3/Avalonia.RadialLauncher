@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="HomeTitle"><value>Salsiccia</value></data>
+  <data name="Back"><value>Indietro</value></data>
+  <data name="Hide"><value>Nascondi</value></data>
+  <data name="EmptyLayer"><value>Livello vuoto</value></data>
+  <data name="MenuEditorTab"><value>Editor Menu</value></data>
+  <data name="SettingsTab"><value>Impostazioni</value></data>
+  <data name="SaveChanges"><value>Salva modifiche</value></data>
+  <data name="Cancel"><value>Annulla</value></data>
+  <data name="Help"><value>Aiuto</value></data>
+  <data name="LanguageLabel"><value>Lingua</value></data>
+  <data name="SmartProfilesTitle"><value>Profili intelligenti</value></data>
+  <data name="LivePreviewTitle"><value>Anteprima dal vivo</value></data>
+</root>

@@ -1,0 +1,456 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using RadialLauncher.App.Controls;
+using RadialLauncher.App.Resources;
+using RadialLauncher.App.Services;
+using RadialLauncher.App.ViewModels;
+using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Core.Models;
+
+namespace RadialLauncher.App.Views;
+
+public partial class ClassicMenuWindow : Window
+{
+    private readonly Dictionary<string, Bitmap?> _iconCache = new(StringComparer.Ordinal);
+    private readonly List<Button> _tileButtons = new();
+    private readonly List<MenuNode> _tileNodes = new();
+    private readonly ISoundFeedbackService? _soundFeedback;
+    private RadialMenuViewModel? _vm;
+    private int _selectedTileIndex = -1;
+
+    public event Action<MenuNode>? AppLaunchRequested;
+    public event Action? ManageRequested;
+    public event Action? SettingsRequested;
+
+    public ClassicMenuWindow()
+    {
+        InitializeComponent();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    public ClassicMenuWindow(RadialMenuViewModel viewModel, ISoundFeedbackService? soundFeedback = null) : this()
+    {
+        _vm = viewModel;
+        _soundFeedback = soundFeedback;
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
+        RebuildItems();
+    }
+
+    public void PrepareAndShow(string? fallbackReason = null)
+    {
+        if (!string.IsNullOrWhiteSpace(fallbackReason))
+        {
+            FallbackNoticeText.Text = fallbackReason;
+            FallbackNoticeBanner.IsVisible = true;
+        }
+        else
+        {
+            FallbackNoticeBanner.IsVisible = false;
+        }
+
+        SearchBox.Text = string.Empty;
+        _vm?.ResetToRoot();
+        Opacity = _vm is not null
+            ? Math.Clamp(_vm.Settings.OpacityPercent / 100.0, 0.30, 1.0)
+            : 1.0;
+        RebuildItems();
+        Show();
+        WindowFocusHelper.BringToFront(this, SearchBox);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RadialMenuViewModel.VersionTick))
+            RebuildItems();
+    }
+
+    private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        RebuildItems();
+    }
+
+    private Bitmap? GetCachedBitmap(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (_iconCache.TryGetValue(path, out var existing))
+            return existing;
+
+        Bitmap? loaded = null;
+        try
+        {
+            if (File.Exists(path))
+                loaded = new Bitmap(path);
+        }
+        catch
+        {
+            loaded = null;
+        }
+
+        _iconCache[path] = loaded;
+        return loaded;
+    }
+
+    private void RebuildItems()
+    {
+        if (_vm is null)
+            return;
+
+        BackButton.IsEnabled = _vm.CanGoBack;
+
+        BreadcrumbPanel.Children.Clear();
+        for (var i = 0; i < _vm.OpenRingCategories.Count; i++)
+        {
+            var cat = _vm.OpenRingCategories[i];
+            if (i > 0)
+            {
+                BreadcrumbPanel.Children.Add(new TextBlock
+                {
+                    Text = "/",
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = 0.55,
+                    Margin = new Thickness(2, 0)
+                });
+            }
+
+            var isCurrent = i == _vm.OpenRingCategories.Count - 1;
+            var crumbText = i == 0 ? AppStrings.HomeTitle : (string.IsNullOrWhiteSpace(cat.Name) ? AppStrings.HomeTitle : cat.Name);
+            var crumbIconKey = i == 0 ? "builtin:home" : (cat.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? cat.IconPath : "builtin:folder");
+            var btn = new Button
+            {
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    Children =
+                    {
+                        new PathIcon
+                        {
+                            Data = BuiltInIcons.GetGeometry(crumbIconKey),
+                            Width = 14,
+                            Height = 14,
+                            VerticalAlignment = VerticalAlignment.Center
+                        },
+                        new TextBlock
+                        {
+                            Text = crumbText,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
+                    }
+                },
+                MinHeight = 40,
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 6),
+                FontWeight = isCurrent ? FontWeight.SemiBold : FontWeight.Normal
+            };
+            btn.Click += (_, _) =>
+            {
+                PlayClickSound();
+                _vm.NavigateToBreadcrumb(cat);
+            };
+            BreadcrumbPanel.Children.Add(btn);
+        }
+
+        ItemsPanel.Children.Clear();
+        _tileButtons.Clear();
+        _tileNodes.Clear();
+        _selectedTileIndex = -1;
+        var hitSize = Math.Max(48, _vm.Settings.HitTargetSizePx);
+        var query = SearchBox.Text?.Trim() ?? string.Empty;
+
+        var items = string.IsNullOrEmpty(query)
+            ? _vm.CurrentItems
+            : _vm.CurrentItems.Where(n => n.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        foreach (var node in items)
+        {
+            var available = _vm.IsNodeAvailable(node);
+            var bmp = GetCachedBitmap(node.IconPath);
+
+            Control iconView;
+            if (bmp is not null)
+            {
+                iconView = new Image
+                {
+                    Source = bmp,
+                    Width = 36,
+                    Height = 36,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+            }
+            else
+            {
+                var iconKey = node.Type == MenuNodeType.Category
+                    ? (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "builtin:folder")
+                    : (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "ui:app");
+
+                iconView = new PathIcon
+                {
+                    Data = BuiltInIcons.GetGeometry(iconKey),
+                    Width = 30,
+                    Height = 30,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+            }
+
+            var topBadges = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Spacing = 4
+            };
+
+            if (node.Type == MenuNodeType.Category)
+            {
+                topBadges.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(5, 2),
+                    Opacity = 0.75,
+                    Child = new TextBlock { Text = "FOLDER", FontSize = 9, FontWeight = FontWeight.Bold }
+                });
+            }
+
+            var labelRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Spacing = 6
+            };
+
+            if (!string.IsNullOrWhiteSpace(node.ShortcutKey))
+            {
+                labelRow.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(5, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? Brushes.Orange,
+                    Child = new TextBlock { Text = node.ShortcutKey, FontSize = 10, FontWeight = FontWeight.Bold }
+                });
+            }
+
+            labelRow.Children.Add(new TextBlock
+            {
+                Text = node.Name,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxLines = 2,
+                TextAlignment = TextAlignment.Center,
+                FontWeight = FontWeight.SemiBold,
+                FontSize = 13.5,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var cardGrid = new Grid
+            {
+                RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+                RowSpacing = 6,
+                Children =
+                {
+                    topBadges,
+                    iconView,
+                    labelRow
+                }
+            };
+            Grid.SetRow(topBadges, 0);
+            Grid.SetRow(iconView, 1);
+            Grid.SetRow(cardGrid.Children[2], 2);
+
+            var button = new Button
+            {
+                Width = 164,
+                Height = Math.Max(116, hitSize + 60),
+                Margin = new Thickness(6),
+                IsEnabled = available,
+                Opacity = available ? 1.0 : 0.45,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Content = cardGrid
+            };
+            button.Classes.Add("tile");
+
+            var tileIndex = _tileButtons.Count;
+            button.PointerEntered += (_, _) =>
+            {
+                if (available && _selectedTileIndex != tileIndex)
+                {
+                    _selectedTileIndex = tileIndex;
+                    for (var j = 0; j < _tileButtons.Count; j++)
+                        _tileButtons[j].Classes.Set("selected", j == _selectedTileIndex);
+                    PlayHoverSound();
+                }
+            };
+            button.Click += (_, _) => ActivateTile(node, available);
+
+            _tileButtons.Add(button);
+            _tileNodes.Add(node);
+            ItemsPanel.Children.Add(button);
+        }
+
+        if (_tileButtons.Count > 0)
+            UpdateTileSelection(0, playSound: false);
+    }
+
+    private void PlayHoverSound()
+    {
+        if (_vm?.Settings.EnableSoundFeedback == true)
+            _soundFeedback?.PlayHover();
+    }
+
+    private void PlayClickSound()
+    {
+        if (_vm?.Settings.EnableSoundFeedback == true)
+            _soundFeedback?.PlayClick();
+    }
+
+    private void ActivateTile(MenuNode node, bool available)
+    {
+        if (!available || _vm is null)
+            return;
+
+        PlayClickSound();
+
+        if (node.Type == MenuNodeType.Category)
+        {
+            SearchBox.Text = string.Empty;
+            _vm.OpenCategory(node);
+        }
+        else
+        {
+            Close();
+            AppLaunchRequested?.Invoke(node);
+        }
+    }
+
+    private void UpdateTileSelection(int index, bool playSound = true)
+    {
+        if (_tileButtons.Count == 0)
+        {
+            _selectedTileIndex = -1;
+            return;
+        }
+
+        var next = Math.Clamp(index, 0, _tileButtons.Count - 1);
+        var changed = next != _selectedTileIndex;
+        _selectedTileIndex = next;
+        for (var i = 0; i < _tileButtons.Count; i++)
+        {
+            _tileButtons[i].Classes.Set("selected", i == _selectedTileIndex);
+        }
+        _tileButtons[_selectedTileIndex].BringIntoView();
+        if (playSound && changed)
+            PlayHoverSound();
+    }
+
+    private void OnBackClicked(object? sender, RoutedEventArgs e)
+    {
+        PlayClickSound();
+        SearchBox.Text = string.Empty;
+        _vm?.GoBack();
+    }
+
+    private void OnManageClicked(object? sender, RoutedEventArgs e)
+    {
+        PlayClickSound();
+        Close();
+        ManageRequested?.Invoke();
+    }
+
+    private void OnSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        PlayClickSound();
+        Close();
+        SettingsRequested?.Invoke();
+    }
+
+    private void OnCloseClicked(object? sender, RoutedEventArgs e)
+    {
+        PlayClickSound();
+        Close();
+    }
+
+    private void OnDismissNoticeClicked(object? sender, RoutedEventArgs e)
+    {
+        FallbackNoticeBanner.IsVisible = false;
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (!string.IsNullOrEmpty(SearchBox.Text))
+            {
+                SearchBox.Text = string.Empty;
+                e.Handled = true;
+                return;
+            }
+            e.Handled = true;
+            Close();
+            return;
+        }
+
+        if (e.Key == Key.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)) && _vm?.CanGoBack == true)
+        {
+            _vm.GoBack();
+            e.Handled = true;
+            return;
+        }
+
+        if (_tileButtons.Count == 0)
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            var idx = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
+            var node = _tileNodes[idx];
+            ActivateTile(node, _vm?.IsNodeAvailable(node) ?? true);
+            e.Handled = true;
+            return;
+        }
+
+        var cols = Math.Max(1, (int)Math.Floor(Math.Max(176, ItemsPanel.Bounds.Width) / 176.0));
+        var current = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
+        var allowLeftRight = !SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text);
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                UpdateTileSelection(Math.Min(_tileButtons.Count - 1, current + cols));
+                e.Handled = true;
+                break;
+            case Key.Up:
+                UpdateTileSelection(Math.Max(0, current - cols));
+                e.Handled = true;
+                break;
+            case Key.Right when allowLeftRight:
+                UpdateTileSelection((current + 1) % _tileButtons.Count);
+                e.Handled = true;
+                break;
+            case Key.Left when allowLeftRight:
+                UpdateTileSelection((current - 1 + _tileButtons.Count) % _tileButtons.Count);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        if (_vm is not null)
+            _vm.PropertyChanged -= OnViewModelPropertyChanged;
+
+        foreach (var bmp in _iconCache.Values)
+            bmp?.Dispose();
+        _iconCache.Clear();
+
+        base.OnClosed(e);
+    }
+}

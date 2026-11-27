@@ -1,0 +1,1106 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using RadialLauncher.App.Controls;
+using RadialLauncher.App.ViewModels;
+using RadialLauncher.Core.Models;
+using RadialLauncher.Core.Services;
+
+namespace RadialLauncher.App.Views;
+
+public partial class ManageWindow : Window
+{
+    private const string DragDataFormat = "RadialLauncher.MenuNodeId";
+
+    private ManageViewModel? _vm;
+    private bool _allowCloseWithoutPrompt;
+    private Point? _dragStartPoint;
+    private MenuNodeViewModel? _dragSourceNode;
+
+    public ManageWindow()
+    {
+        InitializeComponent();
+        Closing += OnWindowClosing;
+    }
+
+    public ManageWindow(ManageViewModel viewModel, int initialTabIndex = 0) : this()
+    {
+        _vm = viewModel;
+        DataContext = viewModel;
+        viewModel.RequestClose += () => Close();
+        var screenNames = Screens.All
+            .Select((s, i) => string.IsNullOrWhiteSpace(s.DisplayName) ? $"Screen {i + 1}" : s.DisplayName!)
+            .ToList();
+        viewModel.SetAvailableScreens(screenNames);
+        PreviewRadialControl.SliceReordered += (ring, from, to) => viewModel.ReorderPreviewSlice(ring, from, to);
+        viewModel.PropertyChanged += OnViewModelPreviewPropertyChanged;
+        viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
+        RebuildStylePreview();
+        SelectTab(initialTabIndex);
+    }
+
+    public void SelectTab(int tabIndex)
+    {
+        if (MainTabControl is not null && tabIndex >= 0 && tabIndex < MainTabControl.ItemCount)
+            MainTabControl.SelectedIndex = tabIndex;
+    }
+
+    private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_allowCloseWithoutPrompt || _vm is null || !_vm.HasUnsavedChanges)
+            return;
+
+        e.Cancel = true;
+
+        var choice = await ShowUnsavedChangesDialogAsync();
+        if (choice == UnsavedChoice.Save)
+        {
+            await _vm.SaveCommand.ExecuteAsync(null);
+            if (!_vm.HasUnsavedChanges)
+            {
+                _allowCloseWithoutPrompt = true;
+                Close();
+            }
+        }
+        else if (choice == UnsavedChoice.Discard)
+        {
+            _allowCloseWithoutPrompt = true;
+            Close();
+        }
+    }
+
+    private enum UnsavedChoice { Cancel, Discard, Save }
+
+    private async Task<UnsavedChoice> ShowUnsavedChangesDialogAsync()
+    {
+        var tcs = new TaskCompletionSource<UnsavedChoice>();
+        var app = Application.Current;
+        var theme = app?.ActualThemeVariant ?? ThemeVariant.Dark;
+        var isDark = theme == ThemeVariant.Dark;
+
+        IBrush GetBrush(string key, Color fallback)
+        {
+            if (app is not null && app.TryGetResource(key, theme, out var val) && val is IBrush b)
+                return b;
+            return new SolidColorBrush(fallback);
+        }
+
+        var accentBrush = GetBrush("ThemeAccentBrush", isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309"));
+        var surfaceBrush = GetBrush("ThemeSurfaceBrush", isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE"));
+        var cardBrush = GetBrush("ThemeCardBrush", isDark ? Color.Parse("#2F343C") : Color.Parse("#E4E0D8"));
+        var borderBrush = GetBrush("ThemeBorderBrush", isDark ? Color.Parse("#4E5561") : Color.Parse("#B9B3A7"));
+        var textBrush = GetBrush("ThemeTextBrush", isDark ? Color.Parse("#E8EAED") : Color.Parse("#26292E"));
+        var mutedBrush = GetBrush("ThemeMutedTextBrush", isDark ? Color.Parse("#A8B0BC") : Color.Parse("#525760"));
+        IBrush saveTextBrush = isDark ? new SolidColorBrush(Color.Parse("#1E2126")) : Brushes.White;
+
+        var dialog = new Window
+        {
+            Title = "Unsaved Changes",
+            Width = 450,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            SystemDecorations = SystemDecorations.None,
+            ExtendClientAreaToDecorationsHint = true,
+            ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome,
+            ExtendClientAreaTitleBarHeightHint = -1,
+            TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
+            Background = Brushes.Transparent,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        var iconBadge = new Border
+        {
+            Width = 44,
+            Height = 44,
+            CornerRadius = new CornerRadius(22),
+            Background = cardBrush,
+            BorderBrush = accentBrush,
+            BorderThickness = new Thickness(1.5),
+            Child = new PathIcon
+            {
+                Data = BuiltInIcons.GetGeometry("builtin:settings"),
+                Width = 20,
+                Height = 20,
+                Foreground = accentBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+
+        var headerStack = new StackPanel
+        {
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Unsaved Changes",
+                    FontSize = 17,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = textBrush
+                },
+                new TextBlock
+                {
+                    Text = "Save your changes before closing?",
+                    FontSize = 12,
+                    Foreground = mutedBrush
+                }
+            }
+        };
+
+        var headerGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 14,
+            Children = { iconBadge, headerStack }
+        };
+        Grid.SetColumn(headerStack, 1);
+
+        Button MakeSecondaryButton(string text) => new()
+        {
+            Content = text,
+            MinHeight = 48,
+            CornerRadius = new CornerRadius(10),
+            Background = cardBrush,
+            Foreground = textBrush,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            FontWeight = FontWeight.Medium,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+
+        var cancelBtn = MakeSecondaryButton("Cancel");
+        var discardBtn = MakeSecondaryButton("Discard");
+        var saveBtn = new Button
+        {
+            Content = "Save",
+            MinHeight = 48,
+            CornerRadius = new CornerRadius(10),
+            Background = accentBrush,
+            Foreground = saveTextBrush,
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+
+        var buttonsGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,*,*"),
+            ColumnSpacing = 10,
+            Children = { cancelBtn, discardBtn, saveBtn }
+        };
+        Grid.SetColumn(discardBtn, 1);
+        Grid.SetColumn(saveBtn, 2);
+
+        saveBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Save); dialog.Close(); };
+        discardBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Discard); dialog.Close(); };
+        cancelBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); };
+        dialog.Closed += (_, _) => tcs.TrySetResult(UnsavedChoice.Cancel);
+        dialog.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); }
+        };
+
+        dialog.Content = new Border
+        {
+            Margin = new Thickness(12),
+            Padding = new Thickness(24),
+            CornerRadius = new CornerRadius(16),
+            Background = surfaceBrush,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
+            {
+                Spacing = 18,
+                Children =
+                {
+                    headerGrid,
+                    new Border
+                    {
+                        Padding = new Thickness(14, 12),
+                        CornerRadius = new CornerRadius(10),
+                        Background = cardBrush,
+                        Child = new TextBlock
+                        {
+                            Text = "You have unsaved edits to your menu or settings. Choose whether to save or discard them.",
+                            FontSize = 14,
+                            Foreground = textBrush,
+                            TextWrapping = TextWrapping.Wrap
+                        }
+                    },
+                    buttonsGrid
+                }
+            }
+        };
+
+        await dialog.ShowDialog(this);
+        return await tcs.Task;
+    }
+
+    private async void OnCopyShowCommandClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || Clipboard is null)
+            return;
+
+        await Clipboard.SetTextAsync(_vm.ShowCommandPreview);
+        _vm.IsStatusError = false;
+        _vm.StatusMessage = "Copied --show command to clipboard.";
+    }
+
+    private async void OnAddInstalledAppsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+
+        var picked = await ShowInstalledAppPickerAsync("Add from Installed Apps", "Add Selected");
+        if (picked is not null)
+            _vm.AddInstalledApp(picked);
+    }
+
+    private async void OnPickInstalledAppForSelectedNodeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is null || !_vm.SelectedNode.IsRegularApp)
+            return;
+
+        var picked = await ShowInstalledAppPickerAsync("Select Application", "Select App");
+        if (picked is null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(_vm.SelectedNode.Name) ||
+            _vm.SelectedNode.Name.StartsWith("New App", StringComparison.OrdinalIgnoreCase))
+        {
+            _vm.SelectedNode.Name = picked.Name;
+        }
+        _vm.SelectedNode.LaunchType = picked.LaunchType;
+        _vm.SelectedNode.Command = picked.Command;
+        _vm.SelectedNode.Arguments = picked.Arguments;
+        if (!string.IsNullOrWhiteSpace(picked.IconPath))
+            _vm.SelectedNode.IconPath = picked.IconPath;
+    }
+
+    private async void OnPickAppForProfileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: ProfileSlot slot })
+            return;
+
+        var picked = await ShowInstalledAppPickerAsync("Select App Trigger", "Select App");
+        if (picked is null)
+            return;
+
+        var procName = Path.GetFileNameWithoutExtension(picked.Command.Trim());
+        slot.TriggerValue = string.IsNullOrWhiteSpace(procName) ? picked.Name : procName;
+    }
+
+    private async Task<InstalledAppEntry?> ShowInstalledAppPickerAsync(string title, string actionLabel)
+    {
+        if (_vm is null)
+            return null;
+
+        var allApps = await _vm.LoadInstalledAppsAsync();
+        if (allApps.Count == 0)
+        {
+            _vm.StatusMessage = "No installed apps were discovered automatically on this system.";
+            return null;
+        }
+
+        var searchBox = new TextBox
+        {
+            Watermark = "Search installed apps...",
+            MinHeight = 40
+        };
+
+        var iconCache = new Dictionary<string, Bitmap?>(StringComparer.Ordinal);
+        Bitmap? GetCachedIcon(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+            if (iconCache.TryGetValue(path, out var existing))
+                return existing;
+            Bitmap? loaded = null;
+            try
+            {
+                if (File.Exists(path))
+                    loaded = new Bitmap(path);
+            }
+            catch
+            {
+                loaded = null;
+            }
+            iconCache[path] = loaded;
+            return loaded;
+        }
+
+        var listBox = new ListBox
+        {
+            ItemsSource = allApps,
+            Height = 360,
+            ItemTemplate = new FuncDataTemplate<InstalledAppEntry>((entry, _) =>
+            {
+                if (entry is null)
+                    return new Border();
+
+                var bmp = GetCachedIcon(entry.IconPath);
+                Control iconControl;
+
+                if (bmp is not null)
+                {
+                    iconControl = new Image
+                    {
+                        Source = bmp,
+                        Width = 32,
+                        Height = 32,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
+                else
+                {
+                    iconControl = new Border
+                    {
+                        Width = 32,
+                        Height = 32,
+                        CornerRadius = new CornerRadius(6),
+                        Child = new PathIcon
+                        {
+                            Data = BuiltInIcons.GetGeometry("ui:app"),
+                            Width = 16,
+                            Height = 16,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
+                    };
+                }
+
+                var textStack = new StackPanel
+                {
+                    Spacing = 2,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock { Text = entry.Name, FontWeight = FontWeight.SemiBold, FontSize = 14 },
+                        new TextBlock
+                        {
+                            Text = string.IsNullOrWhiteSpace(entry.SourceDescription)
+                                ? entry.Command
+                                : $"{entry.SourceDescription} • {entry.Command}",
+                            FontSize = 11,
+                            Opacity = 0.7
+                        }
+                    }
+                };
+
+                var rowGrid = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                    ColumnSpacing = 12,
+                    Margin = new Thickness(4, 4),
+                    Children = { iconControl, textStack }
+                };
+                Grid.SetColumn(textStack, 1);
+                return rowGrid;
+            })
+        };
+
+        searchBox.TextChanged += (_, _) =>
+        {
+            var q = searchBox.Text?.Trim() ?? string.Empty;
+            listBox.ItemsSource = string.IsNullOrEmpty(q)
+                ? allApps
+                : allApps.Where(a => a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        };
+
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 560,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        InstalledAppEntry? selectedResult = null;
+        var addBtn = new Button { Content = actionLabel, MinWidth = 120, MinHeight = 48 };
+        var cancelBtn = new Button { Content = "Cancel", MinWidth = 96, MinHeight = 48 };
+
+        void CommitSelection()
+        {
+            if (listBox.SelectedItem is InstalledAppEntry entry)
+                selectedResult = entry;
+            dialog.Close();
+        }
+
+        addBtn.Click += (_, _) => CommitSelection();
+        listBox.DoubleTapped += (_, _) => CommitSelection();
+        cancelBtn.Click += (_, _) => dialog.Close();
+        dialog.Closed += (_, _) =>
+        {
+            foreach (var bmp in iconCache.Values)
+                bmp?.Dispose();
+            iconCache.Clear();
+        };
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Select an application from your system:" },
+                searchBox,
+                listBox,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { cancelBtn, addBtn }
+                }
+            }
+        };
+
+        await dialog.ShowDialog(this);
+        return selectedResult;
+    }
+
+    private async void OnImportClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import Menu JSON",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } }
+            }
+        });
+
+        if (files.Count == 0)
+            return;
+
+        try
+        {
+            var imported = await _vm.PreviewImportAsync(files[0].Path.LocalPath);
+            if (MenuConfigMigrator.ContainsExecutableCommands(imported))
+            {
+                var confirmed = await ShowConfirmAsync(
+                    "Security Warning",
+                    "This imported menu contains executable commands. Only import files from sources you trust. Continue?");
+                if (!confirmed)
+                    return;
+            }
+
+            _vm.ApplyImportedConfig(imported);
+        }
+        catch (Exception ex)
+        {
+            _vm.IsStatusError = true;
+            _vm.StatusMessage = $"Import failed: {ex.Message}";
+        }
+    }
+
+    private async void OnExportClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export Menu JSON",
+            SuggestedFileName = "radiallauncher-menu.json",
+            FileTypeChoices = new[]
+            {
+                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } }
+            }
+        });
+
+        if (file is null)
+            return;
+
+        try
+        {
+            await _vm.ExportAsync(file.Path.LocalPath);
+        }
+        catch (Exception ex)
+        {
+            _vm.IsStatusError = true;
+            _vm.StatusMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
+    private async Task<bool> ShowConfirmAsync(string title, string message)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 440,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
+
+        var yesBtn = new Button { Content = "Continue", MinWidth = 100, MinHeight = 48 };
+        var noBtn = new Button { Content = "Cancel", MinWidth = 96, MinHeight = 48 };
+
+        yesBtn.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
+        noBtn.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+        dialog.Closed += (_, _) => tcs.TrySetResult(false);
+
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Spacing = 16,
+            Children =
+            {
+                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { noBtn, yesBtn }
+                }
+            }
+        };
+
+        await dialog.ShowDialog(this);
+        return await tcs.Task;
+    }
+
+    private async void OnPickIconClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is null)
+            return;
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Icon Image",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Images") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.ico", "*.bmp", "*.webp" } }
+            }
+        });
+
+        if (files.Count > 0)
+            _vm.SelectedNode.IconPath = files[0].Path.LocalPath;
+    }
+
+    private void OnClearIconClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is not null)
+            _vm.SelectedNode.IconPath = null;
+    }
+
+    private async void OnBrowseExecutableClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is null)
+            return;
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Executable or Application",
+            AllowMultiple = false
+        });
+
+        if (files.Count > 0)
+        {
+            _vm.SelectedNode.Command = files[0].Path.LocalPath;
+            if (string.IsNullOrWhiteSpace(_vm.SelectedNode.IconPath))
+                await _vm.DetectIconCommand.ExecuteAsync(null);
+        }
+    }
+
+    private async void OnBrowseWorkingDirClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is null)
+            return;
+
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select Working Directory",
+            AllowMultiple = false
+        });
+
+        if (folders.Count > 0)
+            _vm.SelectedNode.WorkingDirectory = folders[0].Path.LocalPath;
+    }
+
+    private async void OnTreeItemPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control control || control.DataContext is not MenuNodeViewModel node)
+            return;
+
+        if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+            return;
+
+        _dragStartPoint = e.GetPosition(MenuTreeView);
+        _dragSourceNode = node;
+
+        var data = new DataObject();
+        data.Set(DragDataFormat, node.Id.ToString());
+
+        void OnMove(object? _, PointerEventArgs moveArgs)
+        {
+            if (_dragStartPoint is null || _dragSourceNode is null)
+                return;
+
+            var current = moveArgs.GetPosition(MenuTreeView);
+            var delta = current - _dragStartPoint.Value;
+            if (Math.Abs(delta.X) > 8 || Math.Abs(delta.Y) > 8)
+            {
+                control.PointerMoved -= OnMove;
+                control.PointerReleased -= OnRelease;
+                _dragStartPoint = null;
+                _ = DragDrop.DoDragDrop(moveArgs, data, DragDropEffects.Move);
+            }
+        }
+
+        void OnRelease(object? _, PointerReleasedEventArgs __)
+        {
+            control.PointerMoved -= OnMove;
+            control.PointerReleased -= OnRelease;
+            _dragStartPoint = null;
+            _dragSourceNode = null;
+        }
+
+        control.PointerMoved += OnMove;
+        control.PointerReleased += OnRelease;
+        await Task.CompletedTask;
+    }
+
+    private void OnTreeItemDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.Data.Contains(DragDataFormat) ? DragDropEffects.Move : DragDropEffects.None;
+    }
+
+    private void OnTreeItemDrop(object? sender, DragEventArgs e)
+    {
+        if (_vm is null || sender is not Control control || control.DataContext is not MenuNodeViewModel targetNode)
+            return;
+
+        if (e.Data.Get(DragDataFormat) is string idStr && Guid.TryParse(idStr, out var sourceId))
+        {
+            var dropInside = targetNode.IsCategory && e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            _vm.MoveNodeByDrag(sourceId, targetNode.Id, dropInside);
+        }
+    }
+
+    private void OnShortcutCaptureKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_vm?.SelectedNode is null || !_vm.SelectedNode.IsShortcut)
+            return;
+
+        if (IsModifierOnlyKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None)
+            return;
+
+        var parts = new List<string>();
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) parts.Add("Alt");
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+            parts.Add(OperatingSystem.IsMacOS() ? "Cmd" : (OperatingSystem.IsWindows() ? "Win" : "Super"));
+
+        parts.Add(FormatCapturedKeyName(e.Key));
+        _vm.SelectedNode.Command = string.Join("+", parts);
+        e.Handled = true;
+    }
+
+    private void OnClearCapturedShortcutClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is not null && _vm.SelectedNode.IsShortcut)
+            _vm.SelectedNode.Command = string.Empty;
+    }
+
+    private static bool IsModifierOnlyKey(Key key) => key is
+        Key.LeftCtrl or Key.RightCtrl or
+        Key.LeftAlt or Key.RightAlt or
+        Key.LeftShift or Key.RightShift or
+        Key.LWin or Key.RWin or
+        Key.System;
+
+    private static string FormatCapturedKeyName(Key key)
+    {
+        if (key >= Key.D0 && key <= Key.D9)
+            return ((char)('0' + (key - Key.D0))).ToString();
+        if (key >= Key.NumPad0 && key <= Key.NumPad9)
+            return ((char)('0' + (key - Key.NumPad0))).ToString();
+
+        return key switch
+        {
+            Key.Return => "Enter",
+            Key.Back => "Backspace",
+            Key.Prior => "PageUp",
+            Key.Next => "PageDown",
+            _ => key.ToString()
+        };
+    }
+
+    private void OnViewModelPreviewPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ManageViewModel.EffectivePreviewStyle)
+            or nameof(ManageViewModel.MenuStyle)
+            or nameof(ManageViewModel.OpacityPercent)
+            or nameof(ManageViewModel.BlurStrengthPercent)
+            or nameof(ManageViewModel.Theme)
+            or nameof(ManageViewModel.AccentColorHex)
+            or nameof(ManageViewModel.EnableCustomLayoutSizing))
+        {
+            RebuildStylePreview();
+        }
+    }
+
+    private void OnPreviewViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(RadialMenuViewModel.VersionTick) or nameof(RadialMenuViewModel.CenterTitle))
+            RebuildStylePreview();
+    }
+
+    private void RebuildStylePreview()
+    {
+        if (_vm is null || PreviewBackdropBorder is null || PreviewStyleHost is null)
+            return;
+
+        var isDark = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+        var surfaceColor = Application.Current?.Resources.TryGetResource("ThemeSurfaceBrush", Application.Current.ActualThemeVariant, out var res) == true &&
+                           res is ISolidColorBrush solid
+            ? solid.Color
+            : (isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE"));
+
+        if (_vm.BlurStrengthPercent > 0 && _vm.IsBlurSupported)
+        {
+            var blurAlpha = (byte)Math.Clamp(Math.Round(12 + (_vm.BlurStrengthPercent / 100.0) * 115), 12, 130);
+            PreviewBackdropBorder.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, surfaceColor.R, surfaceColor.G, surfaceColor.B));
+        }
+        else
+        {
+            PreviewBackdropBorder.Background = Brushes.Transparent;
+        }
+
+        var style = _vm.EffectivePreviewStyle;
+        if (style == MenuStyleMode.Radial)
+        {
+            PreviewStyleHost.Content = null;
+            return;
+        }
+
+        var previewVm = _vm.PreviewViewModel;
+        var opacity = Math.Clamp(_vm.OpacityPercent / 100.0, 0.30, 1.0);
+        var items = previewVm.CurrentItems;
+
+        PreviewStyleHost.Content = style switch
+        {
+            MenuStyleMode.Windows8Tiles => BuildTilePreview(previewVm, items, opacity, _vm.EnableCustomLayoutSizing),
+            MenuStyleMode.Spotlight => BuildSpotlightPreview(previewVm, items, opacity, surfaceColor),
+            MenuStyleMode.DockBar => BuildDockPreview(previewVm, items, opacity, surfaceColor),
+            _ => BuildClassicPreview(previewVm, items, opacity, surfaceColor)
+        };
+    }
+
+    private Control BuildPreviewHeader(RadialMenuViewModel previewVm, string title)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 0, 0, 8) };
+        if (previewVm.CanGoBack)
+        {
+            var back = new Button
+            {
+                Content = new PathIcon { Data = Geometry.Parse(BuiltInIcons.ArrowLeftIcon), Width = 12, Height = 12 },
+                Padding = new Thickness(8, 4),
+                MinHeight = 28
+            };
+            back.Click += (_, _) => previewVm.GoBack();
+            header.Children.Add(back);
+        }
+
+        header.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontWeight = FontWeight.SemiBold,
+            FontSize = 14,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return header;
+    }
+
+    private Control BuildPreviewNodeIcon(MenuNode node, double size, IBrush? iconBrush = null)
+    {
+        if (!string.IsNullOrWhiteSpace(node.IconPath) &&
+            !node.IconPath.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(node.IconPath))
+        {
+            try
+            {
+                return new Image
+                {
+                    Source = new Bitmap(node.IconPath),
+                    Width = size,
+                    Height = size,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            catch
+            {
+                // Fall back to built-in icon.
+            }
+        }
+
+        var iconKey = node.Type == MenuNodeType.Category
+            ? (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "builtin:folder")
+            : (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "ui:app");
+
+        return new PathIcon
+        {
+            Data = BuiltInIcons.GetGeometry(iconKey),
+            Width = size,
+            Height = size,
+            Foreground = iconBrush ?? Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+    }
+
+    private Control BuildTilePreview(RadialMenuViewModel previewVm, IReadOnlyList<MenuNode> items, double opacity, bool customSizing)
+    {
+        Color[] metroPalette =
+        [
+            Color.Parse("#0078D7"),
+            Color.Parse("#008272"),
+            Color.Parse("#5C2D91"),
+            Color.Parse("#D83B01"),
+            Color.Parse("#107C10"),
+            Color.Parse("#008299")
+        ];
+
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        for (var i = 0; i < items.Count; i++)
+        {
+            var node = items[i];
+            var (w, h) = customSizing
+                ? node.TileSize switch
+                {
+                    TileSize.Small => (62.0, 62.0),
+                    TileSize.Wide => (142.0, 68.0),
+                    _ => (86.0, 68.0)
+                }
+                : (node.Type == MenuNodeType.Category ? (130.0, 68.0) : (86.0, 68.0));
+
+            var bg = metroPalette[i % metroPalette.Length];
+            var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+            grid.Children.Add(BuildPreviewNodeIcon(node, w < 70 ? 20 : 24, Brushes.White));
+            var label = new TextBlock
+            {
+                Text = node.Name,
+                Foreground = Brushes.White,
+                FontSize = 11,
+                FontWeight = FontWeight.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            Grid.SetRow(label, 1);
+            grid.Children.Add(label);
+
+            var tile = new Button
+            {
+                Width = w,
+                Height = h,
+                Margin = new Thickness(4),
+                Padding = new Thickness(8),
+                CornerRadius = new CornerRadius(4),
+                Background = new SolidColorBrush(bg),
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+                Content = grid
+            };
+            if (node.Type == MenuNodeType.Category)
+                tile.Click += (_, _) => previewVm.OpenCategory(node);
+
+            wrap.Children.Add(tile);
+        }
+
+        var container = new DockPanel { Opacity = opacity, Margin = new Thickness(4) };
+        var header = BuildPreviewHeader(previewVm, previewVm.CenterTitle);
+        DockPanel.SetDock(header, Dock.Top);
+        container.Children.Add(header);
+        container.Children.Add(new ScrollViewer { Content = wrap });
+        return container;
+    }
+
+    private Control BuildSpotlightPreview(RadialMenuViewModel previewVm, IReadOnlyList<MenuNode> items, double opacity, Color surfaceColor)
+    {
+        var list = new StackPanel { Spacing = 4 };
+        foreach (var node in items.Take(8))
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 8 };
+            row.Children.Add(BuildPreviewNodeIcon(node, 18, Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? Brushes.White : Brushes.Black));
+            var name = new TextBlock { Text = node.Name, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            var tag = new TextBlock
+            {
+                Text = node.Type == MenuNodeType.Category ? $"{node.Children.Count} items" : "App",
+                FontSize = 11,
+                Opacity = 0.6,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(tag, 2);
+            row.Children.Add(tag);
+
+            var btn = new Button
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(10, 6),
+                MinHeight = 34,
+                CornerRadius = new CornerRadius(8),
+                Content = row
+            };
+            if (node.Type == MenuNodeType.Category)
+                btn.Click += (_, _) => previewVm.OpenCategory(node);
+
+            list.Children.Add(btn);
+        }
+
+        var card = new Border
+        {
+            Opacity = opacity,
+            Background = new SolidColorBrush(surfaceColor),
+            CornerRadius = new CornerRadius(14),
+            BorderThickness = new Thickness(1.2),
+            BorderBrush = Application.Current?.Resources.TryGetResource("ThemeAccentBrush", Application.Current.ActualThemeVariant, out var acc) == true && acc is IBrush accBrush
+                ? accBrush
+                : Brushes.Gray,
+            Padding = new Thickness(12),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new StackPanel
+            {
+                Spacing = 8,
+                Children =
+                {
+                    BuildPreviewHeader(previewVm, $"Spotlight — {previewVm.CenterTitle}"),
+                    new ScrollViewer { MaxHeight = 320, Content = list }
+                }
+            }
+        };
+        return card;
+    }
+
+    private Control BuildDockPreview(RadialMenuViewModel previewVm, IReadOnlyList<MenuNode> items, double opacity, Color surfaceColor)
+    {
+        var row = new WrapPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        if (previewVm.CanGoBack)
+        {
+            var back = new Button
+            {
+                Width = 42,
+                Height = 42,
+                Margin = new Thickness(3),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6),
+                Content = new PathIcon { Data = Geometry.Parse(BuiltInIcons.ArrowLeftIcon), Width = 14, Height = 14 }
+            };
+            back.Click += (_, _) => previewVm.GoBack();
+            row.Children.Add(back);
+        }
+
+        foreach (var node in items.Take(8))
+        {
+            var btn = new Button
+            {
+                Width = 44,
+                Height = 44,
+                Margin = new Thickness(3),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(6),
+                Content = BuildPreviewNodeIcon(node, 22, Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? Brushes.White : Brushes.Black)
+            };
+            ToolTip.SetTip(btn, node.Name);
+            if (node.Type == MenuNodeType.Category)
+                btn.Click += (_, _) => previewVm.OpenCategory(node);
+            row.Children.Add(btn);
+        }
+
+        return new Border
+        {
+            Opacity = opacity,
+            Background = new SolidColorBrush(surfaceColor),
+            CornerRadius = new CornerRadius(18),
+            BorderThickness = new Thickness(1.2),
+            BorderBrush = Brushes.Gray,
+            Padding = new Thickness(10, 8),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = row
+        };
+    }
+
+    private Control BuildClassicPreview(RadialMenuViewModel previewVm, IReadOnlyList<MenuNode> items, double opacity, Color surfaceColor)
+    {
+        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var node in items)
+        {
+            var stack = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center };
+            stack.Children.Add(BuildPreviewNodeIcon(node, 22, Application.Current?.ActualThemeVariant == ThemeVariant.Dark ? Brushes.White : Brushes.Black));
+            stack.Children.Add(new TextBlock
+            {
+                Text = node.Name,
+                FontSize = 11,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                HorizontalAlignment = HorizontalAlignment.Center
+            });
+
+            var btn = new Button
+            {
+                Width = 96,
+                Height = 72,
+                Margin = new Thickness(4),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(6),
+                Content = stack
+            };
+            if (node.Type == MenuNodeType.Category)
+                btn.Click += (_, _) => previewVm.OpenCategory(node);
+            wrap.Children.Add(btn);
+        }
+
+        var windowCard = new Border
+        {
+            Opacity = opacity,
+            Background = new SolidColorBrush(surfaceColor),
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Brushes.Gray,
+            Padding = new Thickness(12),
+            Child = new DockPanel
+            {
+                Children =
+                {
+                    BuildPreviewHeader(previewVm, previewVm.CenterTitle),
+                    new ScrollViewer { Content = wrap }
+                }
+            }
+        };
+        if (windowCard.Child is DockPanel dp && dp.Children.Count > 0)
+            DockPanel.SetDock(dp.Children[0], Dock.Top);
+        return windowCard;
+    }
+}

@@ -1,0 +1,921 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:RadialLauncher.App.Controls"
+        xmlns:vm="using:RadialLauncher.App.ViewModels"
+        x:Class="RadialLauncher.App.Views.ManageWindow"
+        x:DataType="vm:ManageViewModel"
+        Title="RadialLauncher — Manage &amp; Settings"
+        Width="1240"
+        Height="800"
+        MinWidth="960"
+        MinHeight="620"
+        WindowState="Maximized"
+        Background="{DynamicResource ThemeSurfaceBrush}"
+        Foreground="{DynamicResource ThemeTextBrush}"
+        WindowStartupLocation="CenterScreen"
+        FontFamily="Inter, Vazirmatn, Geeza Pro, Tahoma, Noto Sans Arabic, Arial, sans-serif">
+  <Window.Styles>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.15" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ThemeCardBrush}" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="TabControl > TabItem">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="18,10" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="20">
+    <!-- Flatpak sandbox warning -->
+    <Border DockPanel.Dock="Top"
+            IsVisible="{Binding IsRunningInFlatpak}"
+            Margin="0,0,0,12"
+            Padding="14,10"
+            CornerRadius="10"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource ThemeAccentBrush}"
+            Background="{DynamicResource ThemeCardBrush}">
+      <TextBlock Text="Warning: RadialLauncher is running inside a Flatpak sandbox and cannot launch host apps without extra Flatpak permissions. A self-contained Linux publish is recommended."
+                 TextWrapping="Wrap" />
+    </Border>
+
+    <!-- Bottom bar -->
+    <Border DockPanel.Dock="Bottom"
+            Margin="0,14,0,0"
+            Padding="14,10"
+            Classes="card">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Button Grid.Column="0" Command="{Binding OpenHelpCommand}" MinWidth="92" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.HelpIcon}" Width="16" Height="16" />
+            <TextBlock Text="{Binding HelpLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="1" Click="OnImportClicked" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.ImportIcon}" Width="16" Height="16" />
+            <TextBlock Text="Import JSON..." VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Click="OnExportClicked" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.ExportIcon}" Width="16" Height="16" />
+            <TextBlock Text="Export JSON..." VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <TextBlock Grid.Column="3"
+                   Text="{Binding StatusMessage}"
+                   VerticalAlignment="Center"
+                   Margin="10,0"
+                   TextWrapping="Wrap" />
+        <Button Grid.Column="4" Command="{Binding CancelCommand}" MinWidth="100" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="14" Height="14" />
+            <TextBlock Text="{Binding CancelLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="5" Command="{Binding SaveCommand}" Classes="accent" MinWidth="126" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.SaveIcon}" Width="16" Height="16" />
+            <TextBlock Text="{Binding SaveChangesLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Main 2-column split: Tabs on Left/Center | Live Preview on Right -->
+    <Grid ColumnDefinitions="*,380" ColumnSpacing="16">
+      <TabControl x:Name="MainTabControl" Grid.Column="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+        <TabControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Orientation="Horizontal" Spacing="8" />
+          </ItemsPanelTemplate>
+        </TabControl.ItemsPanel>
+        <!-- TAB 1: MENU EDITOR -->
+        <TabItem VerticalContentAlignment="Stretch">
+          <TabItem.Header>
+            <TextBlock Text="{Binding MenuEditorTabTitle}" VerticalAlignment="Center" />
+          </TabItem.Header>
+          <DockPanel Margin="0,12,0,0">
+            <Border DockPanel.Dock="Top" Classes="card" Padding="10" Margin="0,0,0,12">
+              <WrapPanel Orientation="Horizontal">
+                <ComboBox ItemsSource="{Binding EditingProfiles}"
+                          SelectedItem="{Binding ActiveEditingProfile, Mode=TwoWay}"
+                          MinWidth="150"
+                          MinHeight="48"
+                          Margin="0,0,8,4"
+                          ToolTip.Tip="Select profile to edit" />
+                <Button Command="{Binding AddCategoryCommand}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="Category" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding AddAppCommand}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="App" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding AddShortcutCommand}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="Shortcut" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding AddSubCategoryCommand}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="Sub-category" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Click="OnAddInstalledAppsClicked" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
+                    <TextBlock Text="Add from Installed Apps..." VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding DuplicateCommand}" IsEnabled="{Binding HasSelection}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.CopyIcon}" Width="14" Height="14" />
+                    <TextBlock Text="Duplicate" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding DeleteCommand}" IsEnabled="{Binding HasSelection}" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Delete}" Width="14" Height="14" />
+                    <TextBlock Text="Delete" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding MoveUpCommand}" IsEnabled="{Binding HasSelection}" MinHeight="48" Margin="0,0,6,4" ToolTip.Tip="Move Up">
+                  <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowUp}" Width="16" Height="16" />
+                </Button>
+                <Button Command="{Binding MoveDownCommand}" IsEnabled="{Binding HasSelection}" MinHeight="48" Margin="0,0,0,4" ToolTip.Tip="Move Down">
+                  <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowDown}" Width="16" Height="16" />
+                </Button>
+              </WrapPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="270,*" ColumnSpacing="14">
+              <!-- TreeView -->
+              <Border Grid.Column="0" Classes="card" Padding="10">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top"
+                             Text="Menu Structure"
+                             FontWeight="SemiBold"
+                             FontSize="14"
+                             Margin="6,2,6,8" />
+                  <TreeView x:Name="MenuTreeView"
+                            ItemsSource="{Binding TopLevelNodes}"
+                            SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                    <TreeView.ItemTemplate>
+                      <TreeDataTemplate DataType="vm:MenuNodeViewModel" ItemsSource="{Binding Children}">
+                        <Border Padding="6,6"
+                                Background="Transparent"
+                                DragDrop.AllowDrop="True"
+                                PointerPressed="OnTreeItemPointerPressed"
+                                DragDrop.DragOver="OnTreeItemDragOver"
+                                DragDrop.Drop="OnTreeItemDrop">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border CornerRadius="5"
+                                    Padding="6,2"
+                                    Background="{DynamicResource ThemeSurfaceBrush}"
+                                    BorderThickness="1"
+                                    BorderBrush="{DynamicResource ThemeBorderBrush}">
+                              <TextBlock Text="{Binding TypeBadge}" FontSize="10" FontWeight="Bold" />
+                            </Border>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                            <TextBlock Text="!"
+                                       IsVisible="{Binding HasValidationError}"
+                                       Foreground="#EF4444"
+                                       FontWeight="Bold"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Border>
+                      </TreeDataTemplate>
+                    </TreeView.ItemTemplate>
+                  </TreeView>
+                </DockPanel>
+              </Border>
+
+              <!-- Form -->
+              <Border Grid.Column="1" Classes="card" Padding="18">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+                  <StackPanel Spacing="14" IsVisible="{Binding HasSelection}">
+                    <TextBlock Text="Item Details" FontSize="18" FontWeight="SemiBold" />
+
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Name *" FontWeight="Medium" />
+                      <TextBox Text="{Binding SelectedNode.Name, Mode=TwoWay}" Watermark="Display name in menu" MinHeight="40" />
+                      <TextBlock Text="{Binding NameError}"
+                                 IsVisible="{Binding NameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="#EF4444"
+                                 FontSize="12"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <CheckBox Content="Enabled (uncheck to grey out in menu)"
+                              IsChecked="{Binding SelectedNode.IsEnabled, Mode=TwoWay}"
+                              MinHeight="48" />
+
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Menu Shortcut Key (optional)" FontWeight="Medium" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding SelectedNode.ShortcutKey, Mode=TwoWay}"
+                                 MaxLength="8"
+                                 Watermark="e.g. 1, A, or F1 (must be unique in this layer)"
+                                 MinHeight="40" />
+                        <Button Grid.Column="1"
+                                ToolTip.Tip="Create a desktop/system shortcut to launch this app or open this category directly"
+                                Command="{Binding CreateSelectedNodeShortcutCommand}"
+                                MinHeight="40">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.LinkIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Create OS Shortcut" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                      <TextBlock Text="{Binding ShortcutError}"
+                                 IsVisible="{Binding ShortcutError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="#EF4444"
+                                 FontSize="12"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Icon Path (optional)" FontWeight="Medium" />
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <TextBox Grid.Column="0" Text="{Binding SelectedNode.IconPath, Mode=TwoWay}" Watermark="PNG/ICO/JPG path or builtin:*" MinHeight="40" />
+                        <Button Grid.Column="1" Click="OnPickIconClicked" MinHeight="48">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.PhotoIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Pick..." VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Command="{Binding DetectIconCommand}" IsVisible="{Binding IsSelectedRegularApp}" MinHeight="48">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.SearchIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Detect" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Grid.Column="3" Click="OnClearIconClicked" MinHeight="48">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
+                            <TextBlock Text="Clear" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </StackPanel>
+
+                    <StackPanel Spacing="12" IsVisible="{Binding IsSelectedShortcut}">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="Captured Keyboard Shortcut *" FontWeight="Medium" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBox Grid.Column="0"
+                                   Text="{Binding SelectedNode.Command, Mode=TwoWay}"
+                                   IsReadOnly="True"
+                                   KeyDown="OnShortcutCaptureKeyDown"
+                                   Watermark="Click here and press a key combination (e.g. Ctrl+Shift+S)"
+                                   MinHeight="40" />
+                          <Button Grid.Column="1" Content="Clear" Click="OnClearCapturedShortcutClicked" MinHeight="40" />
+                        </Grid>
+                        <TextBlock Text="{Binding CommandError}"
+                                   IsVisible="{Binding CommandError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   Foreground="#EF4444"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="Click the box above and press the key combination you want this item to send when triggered."
+                                   Opacity="0.72"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+
+                      <Button Command="{Binding TestLaunchCommand}"
+                              MinWidth="150"
+                              MinHeight="48"
+                              HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                          <TextBlock Text="Test Shortcut" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+
+                    <StackPanel Spacing="12" IsVisible="{Binding IsSelectedRegularApp}">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="Launch Type" FontWeight="Medium" />
+                        <ComboBox ItemsSource="{Binding LaunchTypeOptions}"
+                                  SelectedItem="{Binding SelectedNode.LaunchType, Mode=TwoWay}"
+                                  MinHeight="40"
+                                  HorizontalAlignment="Stretch" />
+                      </StackPanel>
+
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="Command / Flatpak App ID / URL *" FontWeight="Medium" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                          <TextBox Grid.Column="0"
+                                   Text="{Binding SelectedNode.Command, Mode=TwoWay}"
+                                   Watermark="e.g. steam, com.valvesoftware.Steam, or steam://open/bigpicture"
+                                   MinHeight="40" />
+                          <Button Grid.Column="1" Click="OnPickInstalledAppForSelectedNodeClicked" MinHeight="48">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
+                              <TextBlock Text="Pick App..." VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="2" Click="OnBrowseExecutableClicked" MinHeight="48">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <PathIcon Data="{x:Static controls:BuiltInIcons.FolderOpenIcon}" Width="14" Height="14" />
+                              <TextBlock Text="Browse..." VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                        <TextBlock Text="{Binding CommandError}"
+                                   IsVisible="{Binding CommandError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   Foreground="#EF4444"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="Arguments (optional)" FontWeight="Medium" />
+                        <TextBox Text="{Binding SelectedNode.Arguments, Mode=TwoWay}"
+                                 Watermark="e.g. --profile-directory=&quot;Default&quot; https://www.youtube.com"
+                                 MinHeight="40" />
+                      </StackPanel>
+
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="Working Directory (optional)" FontWeight="Medium" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBox Grid.Column="0" Text="{Binding SelectedNode.WorkingDirectory, Mode=TwoWay}" MinHeight="40" />
+                          <Button Grid.Column="1" Content="Browse..." Click="OnBrowseWorkingDirClicked" MinHeight="48" />
+                        </Grid>
+                      </StackPanel>
+
+                      <CheckBox Content="Run in terminal" IsChecked="{Binding SelectedNode.RunInTerminal, Mode=TwoWay}" MinHeight="48" />
+                      <CheckBox Content="Ask before launching (confirmation prompt)" IsChecked="{Binding SelectedNode.RequireConfirmation, Mode=TwoWay}" MinHeight="48" />
+
+                      <Button Command="{Binding TestLaunchCommand}"
+                              MinWidth="150"
+                              MinHeight="48"
+                              HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                          <TextBlock Text="Test Launch" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8" IsVisible="{Binding IsSelectedIconPickerVisible}">
+                      <TextBlock Text="Built-in Icon" FontWeight="Medium" />
+                      <TextBox Text="{Binding IconFilterText, Mode=TwoWay}"
+                               Watermark="Search icons (e.g. folder, music, code, game...)"
+                               MinHeight="36" />
+                      <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding FilteredBuiltInIcons}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ManageViewModel+BuiltInIconOption">
+                              <Button ToolTip.Tip="{Binding Label}"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectBuiltInIconCommand}"
+                                      CommandParameter="{Binding Key}"
+                                      MinWidth="44"
+                                      MinHeight="44"
+                                      Margin="0,0,6,6">
+                                <PathIcon Data="{Binding PathData}" Width="18" Height="18" />
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                    </StackPanel>
+
+                    <StackPanel Spacing="8" IsVisible="{Binding IsSelectedCategory}">
+
+                      <TextBlock Text="Category Tint Color (optional)" FontWeight="Medium" Margin="0,4,0,0" />
+                      <ItemsControl ItemsSource="{Binding AccentColorPresets}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:ManageViewModel+AccentColorPreset">
+                            <Button ToolTip.Tip="{Binding Name}"
+                                    Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectCategoryColorCommand}"
+                                    CommandParameter="{Binding Hex}"
+                                    Background="{Binding Hex}"
+                                    Width="32"
+                                    Height="32"
+                                    CornerRadius="16"
+                                    Margin="0,0,6,4"
+                                    Padding="0" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding SelectedNode.CustomColorHex, Mode=TwoWay}" Watermark="Custom hex (e.g. #10B981)" MinHeight="38" />
+                        <Button Grid.Column="1" Content="Clear" Command="{Binding ClearCategoryColorCommand}" MinHeight="38" />
+                      </Grid>
+                      <TextBlock Text="Category selected. Add apps or sub-categories inside it using the toolbar above."
+                                 Opacity="0.75"
+                                 FontSize="12"
+                                 TextWrapping="Wrap" />
+
+                      <TextBlock Text="Slices per Ring (Radial Capacity)" FontWeight="Medium" Margin="0,4,0,0" />
+                      <ComboBox ItemsSource="{Binding RingCapacityOptions}"
+                                SelectedItem="{Binding SelectedNode.MaxSlicesPerRing, Mode=TwoWay}"
+                                PlaceholderText="Default (12)"
+                                MinHeight="38"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="Tile Size (Windows 8 Tile Mode)" FontWeight="Medium" />
+                      <ComboBox ItemsSource="{Binding TileSizeOptions}"
+                                SelectedItem="{Binding SelectedNode.TileSize, Mode=TwoWay}"
+                                MinHeight="38"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+            </Grid>
+          </DockPanel>
+        </TabItem>
+
+        <!-- TAB 2: SETTINGS -->
+        <TabItem VerticalContentAlignment="Stretch">
+          <TabItem.Header>
+            <TextBlock Text="{Binding SettingsTabTitle}" VerticalAlignment="Center" />
+          </TabItem.Header>
+          <Grid RowDefinitions="*" Margin="0,8,0,0">
+            <ScrollViewer Grid.Row="0"
+                          VerticalAlignment="Stretch"
+                          VerticalScrollBarVisibility="Visible"
+                          HorizontalScrollBarVisibility="Disabled"
+                          IsScrollInertiaEnabled="True"
+                          Background="Transparent">
+              <StackPanel Spacing="16" MaxWidth="720" Margin="4,4,18,48">
+              <!-- Card 1: Appearance & Display -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Appearance &amp; Display" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Menu style" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding MenuStyleOptions}" SelectedItem="{Binding MenuStyle, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Theme" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding Theme, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Language" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2"
+                              Grid.Column="1"
+                              ItemsSource="{Binding LanguageOptions}"
+                              SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                              DisplayMemberBinding="{Binding DisplayName}"
+                              MinHeight="40"
+                              HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Focus accent color" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8">
+                      <ItemsControl ItemsSource="{Binding AccentColorPresets}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:ManageViewModel+AccentColorPreset">
+                            <Button ToolTip.Tip="{Binding Name}"
+                                    Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectAccentColorCommand}"
+                                    CommandParameter="{Binding Hex}"
+                                    Background="{Binding Hex}"
+                                    Width="34"
+                                    Height="34"
+                                    CornerRadius="17"
+                                    Margin="0,0,8,4"
+                                    Padding="0" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding AccentColorHex, Mode=TwoWay}" Watermark="Custom hex (e.g. #F59E0B)" MinHeight="38" />
+                        <Button Grid.Column="1" Command="{Binding ResetAccentColorCommand}" MinHeight="38">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.RefreshIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Reset" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding OpacityPercent, StringFormat='Menu opacity ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="4" Grid.Column="1" Minimum="30" Maximum="100" Value="{Binding OpacityPercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding UiScalePercent, StringFormat='UI scale ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="5" Grid.Column="1" Minimum="80" Maximum="150" TickFrequency="10" Value="{Binding UiScalePercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding BlurStrengthPercent, StringFormat='Background blur ({0}%)'}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
+                      <Slider Minimum="0" Maximum="100" TickFrequency="10" Value="{Binding BlurStrengthPercent, Mode=TwoWay}" IsEnabled="{Binding IsBlurSupported}" />
+                      <TextBlock Text="0% = off (standalone centered menu); >0% = full-screen blur" IsVisible="{Binding IsBlurSupported}" Opacity="0.7" FontSize="11" />
+                      <TextBlock Text="(Not supported on this platform)" IsVisible="{Binding !IsBlurSupported}" Opacity="0.7" FontSize="12" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Target screen" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="7" Grid.Column="1" Spacing="6">
+                      <ComboBox ItemsSource="{Binding ScreenModeOptions}" SelectedItem="{Binding ScreenMode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                      <ComboBox ItemsSource="{Binding AvailableScreens}"
+                                SelectedItem="{Binding PreferredScreenName, Mode=TwoWay}"
+                                IsVisible="{Binding IsSpecificScreenSelected}"
+                                MinHeight="40"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 2: Air Mouse & Interaction -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Air Mouse &amp; Interaction" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HitTargetSizePx, StringFormat='Hit-target size ({0} px)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="0" Grid.Column="1" Minimum="48" Maximum="96" Value="{Binding HitTargetSizePx, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding HoverDelayMs, StringFormat='Hover expand delay ({0} ms)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="400" TickFrequency="50" Value="{Binding HoverDelayMs, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Dwell-to-click" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Launch app after hovering for delay (off by default)" IsChecked="{Binding DwellToClick, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Flick-to-launch" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Hold mouse button and flick toward a slice to launch on release" IsChecked="{Binding EnableFlickToLaunch, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Trackpad scrubbing" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Two-finger trackpad scroll scrubs smoothly around radial slices" IsChecked="{Binding EnableTrackpadScrubbing, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Controller vibration" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Vibrate controller when crossing slices or when timer finishes" IsChecked="{Binding EnableGamepadRumble, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Snap cursor to center" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                      <CheckBox Content="Warp pointer to center hub when menu opens" IsChecked="{Binding SnapCursorToCenter, Mode=TwoWay}" IsEnabled="{Binding IsCursorSnapSupported}" MinHeight="48" />
+                      <TextBlock Text="(Windows/macOS only)" IsVisible="{Binding !IsCursorSnapSupported}" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Sound feedback" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Play subtle hover and click sounds" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Auto-close timeout (sec)" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                      <NumericUpDown Minimum="0"
+                                     Maximum="300"
+                                     Increment="1"
+                                     FormatString="0"
+                                     Value="{Binding AutoCloseSeconds, Mode=TwoWay}"
+                                     MinWidth="120"
+                                     MinHeight="40" />
+                      <TextBlock Text="(0 = never auto-close)" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Reduce animations" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Disable fade and scale transitions" IsChecked="{Binding ReduceAnimation, Mode=TwoWay}" MinHeight="48" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 2b: Custom Radial Ring Geometry & Glass Style -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Custom Radial Ring Geometry &amp; Layout Sizing" FontSize="17" FontWeight="SemiBold" />
+                  <CheckBox Content="Enable per-category ring capacity &amp; Windows 8 tile sizes"
+                            IsChecked="{Binding EnableCustomLayoutSizing, Mode=TwoWay}"
+                            MinHeight="44" />
+                  <CheckBox Content="Enable custom radial ring geometry &amp; gradient theme (live preview)"
+                            IsChecked="{Binding EnableCustomRingGeometry, Mode=TwoWay}"
+                            MinHeight="44" />
+                  <Grid ColumnDefinitions="210,*"
+                        RowDefinitions="Auto,Auto,Auto,Auto"
+                        RowSpacing="14"
+                        ColumnSpacing="14"
+                        IsEnabled="{Binding EnableCustomRingGeometry}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RingThicknessScalePercent, StringFormat='Ring thickness ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="0" Grid.Column="1" Minimum="70" Maximum="140" TickFrequency="5" Value="{Binding RingThicknessScalePercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding RingGapPx, StringFormat='Ring gap ({0} px)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="16" TickFrequency="1" Value="{Binding RingGapPx, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding SliceSpacingDegrees, StringFormat='Slice spacing ({0}°)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" Value="{Binding SliceSpacingDegrees, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Glass gradient style" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Apply subtle gradient &amp; depth shading to radial slices" IsChecked="{Binding UseGlassGradientStyle, Mode=TwoWay}" MinHeight="48" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 3: System & Integrations -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Run in background" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep running in system tray / menu bar when windows close" IsChecked="{Binding RunInBackground, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Power Menu" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Show OS Power category (Shutdown, Restart, Sleep, etc.)" IsChecked="{Binding ShowPowerMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Media Controls" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Show Media category (Play/Pause, Next, Previous, Volume)" IsChecked="{Binding ShowMediaControls, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recent Launches" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Show Recent category with recently launched apps" IsChecked="{Binding ShowRecentMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Running Apps" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Show Running category to switch between open apps" IsChecked="{Binding ShowRunningApps, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Timer / Pomodoro" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Show Timer category with live countdown in the center hub" IsChecked="{Binding ShowTimerMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Presentation / Focus" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Show Present / Focus category (DND + hide corner docks)" IsChecked="{Binding ShowFocusMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Audio &amp; Display Devices" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="8" Grid.Column="1" Content="Show Devices category (mic mute, audio outputs, target display)" IsChecked="{Binding ShowDeviceSwitcherMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Controller support" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Enable gamepad navigation (XInput on Windows, /dev/input/js0 on Linux)" IsChecked="{Binding EnableGamepad, Mode=TwoWay}" MinHeight="48" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 3b: Open Menu Shortcut -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Open Menu Shortcut" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="Create a system shortcut to open the radial menu (--show), or copy the command for KDE Shortcuts / Karabiner / AutoHotkey."
+                             Opacity="0.75"
+                             FontSize="12"
+                             TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Preferred hotkey (Windows)" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding OpenMenuShortcut, Mode=TwoWay}" Watermark="e.g. Ctrl+Alt+R or F9" MinHeight="40" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Command" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ShowCommandPreview}" IsReadOnly="True" MinHeight="40" />
+                  </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Command="{Binding CreateMenuShortcutCommand}" Classes="accent" MinHeight="48">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.LinkIcon}" Width="15" Height="15" />
+                        <TextBlock Text="Create OS Shortcut" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Click="OnCopyShowCommandClicked" MinHeight="48">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.CopyIcon}" Width="15" Height="15" />
+                        <TextBlock Text="Copy Command" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 4: Corner Docks (1/4 Screen Circles) -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Screen Corner Docks (1/4 Circles)" FontSize="17" FontWeight="SemiBold" />
+                  <CheckBox Content="Show 1/4 circle quick-launch docks in screen corners" IsChecked="{Binding ShowCornerDocks, Mode=TwoWay}" MinHeight="48" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14" IsEnabled="{Binding ShowCornerDocks}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Top-Left corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Top-Right corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Bottom-Left corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Bottom-Right corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 5: Smart Profiles -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="{Binding SmartProfilesTitle}" FontSize="17" FontWeight="SemiBold" />
+                  <CheckBox Content="Automatically switch menu layout by context (gamepad, time, process, or external display)"
+                            IsChecked="{Binding EnableSmartProfiles, Mode=TwoWay}"
+                            MinHeight="48" />
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Command="{Binding AddCustomProfileCommand}" Classes="accent" MinHeight="44" Margin="0,0,8,4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                        <TextBlock Text="New Custom Profile" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Command="{Binding AddGamingProfileCommand}" MinHeight="44" Margin="0,0,8,4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.Games}" Width="14" Height="14" />
+                        <TextBlock Text="Gaming Preset" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Command="{Binding AddWorkProfileCommand}" MinHeight="44" Margin="0,0,8,4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.BriefcaseIcon}" Width="14" Height="14" />
+                        <TextBlock Text="Work Preset" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Command="{Binding TestProfilePopupCommand}" MinHeight="44" Margin="0,0,0,4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                        <TextBlock Text="Test Popup" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </WrapPanel>
+                  <ItemsControl ItemsSource="{Binding SmartProfilesOnly}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:ProfileSlot">
+                        <Border Padding="10"
+                                Margin="0,4"
+                                CornerRadius="8"
+                                Background="{DynamicResource ThemeSurfaceBrush}"
+                                BorderThickness="1"
+                                BorderBrush="{DynamicResource ThemeBorderBrush}">
+                          <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,165,Auto" ColumnSpacing="8">
+                              <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" Watermark="Profile name" MinHeight="38" />
+                              <ComboBox Grid.Column="1"
+                                        ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileTriggerOptions}"
+                                        SelectedItem="{Binding Trigger, Mode=TwoWay}"
+                                        MinHeight="38"
+                                        HorizontalAlignment="Stretch" />
+                              <Button Grid.Column="2"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DeleteProfileCommand}"
+                                      CommandParameter="{Binding}"
+                                      ToolTip.Tip="Delete profile"
+                                      MinHeight="38">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <PathIcon Data="{x:Static controls:BuiltInIcons.Delete}" Width="14" Height="14" />
+                                  <TextBlock Text="Delete" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </Grid>
+
+                            <!-- Contextual trigger editor: TimeRange -->
+                            <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8" IsVisible="{Binding IsTimeRangeTrigger}">
+                              <TextBlock Grid.Column="0" Text="From" VerticalAlignment="Center" Opacity="0.8" />
+                              <TimePicker Grid.Column="1" SelectedTime="{Binding StartTime, Mode=TwoWay}" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch" />
+                              <TextBlock Grid.Column="2" Text="To" VerticalAlignment="Center" Opacity="0.8" />
+                              <TimePicker Grid.Column="3" SelectedTime="{Binding EndTime, Mode=TwoWay}" ClockIdentifier="24HourClock" HorizontalAlignment="Stretch" />
+                            </Grid>
+
+                            <!-- Contextual trigger editor: ProcessRunning -->
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsProcessTrigger}">
+                              <AutoCompleteBox Grid.Column="0"
+                                               ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).InstalledProcessSuggestions}"
+                                               Text="{Binding TriggerValue, Mode=TwoWay}"
+                                               Watermark="Pick or type app/process name (e.g. steam, code)"
+                                               FilterMode="ContainsOrdinal"
+                                               MinHeight="38" />
+                              <Button Grid.Column="1" Click="OnPickAppForProfileClicked" MinHeight="38">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
+                                  <TextBlock Text="Pick App..." VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </Grid>
+
+                            <!-- Contextual trigger info: Manual / Gamepad / ExternalDisplay -->
+                            <TextBlock IsVisible="{Binding IsNoInputTrigger}"
+                                       Text="{Binding TriggerSummary}"
+                                       Opacity="0.72"
+                                       FontSize="12" />
+
+                            <!-- Per-profile theme and accent color picker -->
+                            <StackPanel Spacing="6">
+                              <Grid ColumnDefinitions="*,145,Auto" ColumnSpacing="8">
+                                <ComboBox Grid.Column="0"
+                                          ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileThemeOverrideOptions}"
+                                          SelectedItem="{Binding SelectedThemeOverride, Mode=TwoWay}"
+                                          MinHeight="36"
+                                          HorizontalAlignment="Stretch" />
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding AccentColorHexOverride, Mode=TwoWay}"
+                                         Watermark="Color (#F59E0B)"
+                                         MinHeight="36" />
+                                <Button Grid.Column="2"
+                                        Command="{Binding ClearColorCommand}"
+                                        ToolTip.Tip="Inherit global accent color"
+                                        MinHeight="36">
+                                  <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
+                                </Button>
+                              </Grid>
+                              <ItemsControl ItemsSource="{Binding ColorPresets}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                  </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate DataType="vm:ManageViewModel+AccentColorPreset">
+                                    <Button ToolTip.Tip="{Binding Name}"
+                                            Command="{Binding $parent[ItemsControl].((vm:ProfileSlot)DataContext).SelectColorCommand}"
+                                            CommandParameter="{Binding Hex}"
+                                            Background="{Binding Hex}"
+                                            Width="26"
+                                            Height="26"
+                                            CornerRadius="13"
+                                            Margin="0,0,6,2"
+                                            Padding="0" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </TabItem>
+      </TabControl>
+
+      <!-- Live Preview Panel -->
+      <Border Grid.Column="1" Classes="card" Padding="14">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top"
+                     Text="{Binding LivePreviewTitle}"
+                     FontSize="15"
+                     FontWeight="SemiBold"
+                     HorizontalAlignment="Center"
+                     Margin="0,0,0,4" />
+          <TextBlock DockPanel.Dock="Top"
+                     Text="{Binding LivePreviewHint}"
+                     FontSize="11"
+                     Opacity="0.7"
+                     HorizontalAlignment="Center"
+                     Margin="0,0,0,10" />
+
+          <Border x:Name="PreviewBackdropBorder"
+                  CornerRadius="10"
+                  Padding="8"
+                  ClipToBounds="True">
+            <Grid>
+              <controls:RadialMenuControl x:Name="PreviewRadialControl"
+                                          ViewModel="{Binding PreviewViewModel}"
+                                          IsPreviewMode="True"
+                                          IsVisible="{Binding IsRadialPreview}"
+                                          MinHeight="340" />
+              <ContentControl x:Name="PreviewStyleHost"
+                              IsVisible="{Binding !IsRadialPreview}"
+                              HorizontalContentAlignment="Stretch"
+                              VerticalContentAlignment="Stretch" />
+            </Grid>
+          </Border>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

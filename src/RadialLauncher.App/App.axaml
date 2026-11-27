@@ -1,0 +1,52 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RadialLauncher.App.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <Color x:Key="ThemeSurfaceColor">#23262B</Color>
+          <Color x:Key="ThemeHubColor">#1E2126</Color>
+          <Color x:Key="ThemeSliceColor">#2F343C</Color>
+          <Color x:Key="ThemeCategoryColor">#39404A</Color>
+          <Color x:Key="ThemeHoverColor">#4A4232</Color>
+          <Color x:Key="ThemeBorderColor">#4E5561</Color>
+          <Color x:Key="ThemeTextColor">#E8EAED</Color>
+          <Color x:Key="ThemeMutedTextColor">#A8B0BC</Color>
+          <Color x:Key="ThemeDisabledColor">#2A2D33</Color>
+          <Color x:Key="ThemeAccentColor">#F59E0B</Color>
+          <Color x:Key="ThemeLabelBackingColor">#CC1B1E23</Color>
+          <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#23262B" />
+          <SolidColorBrush x:Key="ThemeCardBrush" Color="#2F343C" />
+          <SolidColorBrush x:Key="ThemeTextBrush" Color="#E8EAED" />
+          <SolidColorBrush x:Key="ThemeMutedTextBrush" Color="#A8B0BC" />
+          <SolidColorBrush x:Key="ThemeAccentBrush" Color="#F59E0B" />
+          <SolidColorBrush x:Key="ThemeBorderBrush" Color="#4E5561" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <Color x:Key="ThemeSurfaceColor">#F5F3EE</Color>
+          <Color x:Key="ThemeHubColor">#E9E6DF</Color>
+          <Color x:Key="ThemeSliceColor">#E4E0D8</Color>
+          <Color x:Key="ThemeCategoryColor">#DAD5CB</Color>
+          <Color x:Key="ThemeHoverColor">#F6E6C9</Color>
+          <Color x:Key="ThemeBorderColor">#B9B3A7</Color>
+          <Color x:Key="ThemeTextColor">#26292E</Color>
+          <Color x:Key="ThemeMutedTextColor">#525760</Color>
+          <Color x:Key="ThemeDisabledColor">#DDDAD3</Color>
+          <Color x:Key="ThemeAccentColor">#B45309</Color>
+          <Color x:Key="ThemeLabelBackingColor">#D9F5F3EE</Color>
+          <SolidColorBrush x:Key="ThemeSurfaceBrush" Color="#F5F3EE" />
+          <SolidColorBrush x:Key="ThemeCardBrush" Color="#E4E0D8" />
+          <SolidColorBrush x:Key="ThemeTextBrush" Color="#26292E" />
+          <SolidColorBrush x:Key="ThemeMutedTextBrush" Color="#525760" />
+          <SolidColorBrush x:Key="ThemeAccentBrush" Color="#B45309" />
+          <SolidColorBrush x:Key="ThemeBorderBrush" Color="#B9B3A7" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+  </Application.Styles>
+</Application>

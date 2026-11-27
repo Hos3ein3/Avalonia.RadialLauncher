@@ -1,0 +1,14 @@
+# .NET build artifacts
+bin/
+obj/
+publish/
+dist/
+*.user
+*.suo
+.vs/
+.idea/
+.DS_Store
+
+# Personal splash assets (ignore everything in Assets except tray-icon)
+src/RadialLauncher.App/Assets/*
+!src/RadialLauncher.App/Assets/tray-icon.*

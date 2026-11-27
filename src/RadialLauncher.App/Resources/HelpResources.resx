@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="WindowTitle">
+    <value>RadialLauncher Help</value>
+  </data>
+  <data name="SectionATitle">
+    <value>Section A: How to use RadialLauncher</value>
+  </data>
+  <data name="SectionA_OverviewTitle">
+    <value>What RadialLauncher does</value>
+  </data>
+  <data name="SectionA_OverviewBody">
+    <value>RadialLauncher runs in the background and shows a circular menu of apps and categories. It is designed for an air mouse or remote control, so you only need to move the pointer and click.</value>
+  </data>
+  <data name="SectionA_OpenMenuTitle">
+    <value>How to open the menu</value>
+  </data>
+  <data name="SectionA_OpenMenuBody">
+    <value>1. Click the RadialLauncher tray icon and choose Show Menu.
+2. Or run the command: RadialLauncher --show
+3. Hover over any slice to highlight it.
+4. Click a category slice to open its inner layer. Click the centre button to go back one layer.
+5. Click an app slice to launch it and close the menu.
+6. Press Escape or click outside the circle to close the menu.</value>
+  </data>
+  <data name="SectionA_ManageTitle">
+    <value>How to use the Manage window</value>
+  </data>
+  <data name="SectionA_ManageBody">
+    <value>1. Open Manage from the tray icon or run: RadialLauncher --manage
+2. Use Add Category, Add App, or Add Sub-category to build as many layers as you want.
+3. Select any item on the left to edit its name, icon, command, arguments, or working folder on the right.
+4. Click Test launch to check that an app starts.
+5. Watch the live radial preview on the right as you edit.
+6. Click Save to write your changes and update the radial menu right away.</value>
+  </data>
+  <data name="SectionA_ConfigTitle">
+    <value>Where your config file is stored</value>
+  </data>
+  <data name="SectionA_ConfigWindows">
+    <value>Windows: %APPDATA%\RadialLauncher\menu.json</value>
+  </data>
+  <data name="SectionA_ConfigLinux">
+    <value>Linux: $XDG_CONFIG_HOME/RadialLauncher/menu.json (usually ~/.config/RadialLauncher/menu.json)</value>
+  </data>
+  <data name="SectionA_ConfigMac">
+    <value>macOS: ~/Library/Application Support/RadialLauncher/menu.json</value>
+  </data>
+  <data name="SectionA_TroubleshootingTitle">
+    <value>Troubleshooting</value>
+  </data>
+  <data name="SectionA_TroubleshootingBody">
+    <value>1. If an app does not start, open Manage and click Test launch to see the error.
+2. Make sure the executable path is correct or the command is on your system PATH.
+3. Check the log files inside the logs folder next to menu.json.
+4. If menu.json becomes corrupted, RadialLauncher backs it up and loads default items.</value>
+  </data>
+
+  <data name="SectionBTitle">
+    <value>Section B: Remapping a remote or air-mouse button</value>
+  </data>
+  <data name="SectionB_ImportantNotesTitle">
+    <value>Important notes before you start</value>
+  </data>
+  <data name="SectionB_ImportantNotesBody">
+    <value>1. Test if the button reaches your PC first. Some remote buttons only send infrared (IR) signals to a TV. For example, the Power button and the four coloured buttons on many MX3-style air mice are often IR-only and do not go through the USB dongle.
+2. When you remap a key, that key stops doing its original job while the mapping is active.
+3. Steps for third-party tools depend on your OS version. Verify on your system.</value>
+  </data>
+
+  <data name="Windows_Title">
+    <value>Windows Guide</value>
+  </data>
+  <data name="Windows_TestChecklistTitle">
+    <value>Test your remote button (Checklist)</value>
+  </data>
+  <data name="Windows_TestChecklist">
+    <value>1. Plug in your air-mouse USB dongle.
+2. Open a key-test tool (such as PowerToys Keyboard Manager or AutoHotkey Key History).
+3. Press the remote button you want to remap.
+4. Confirm a key event appears. If nothing appears, the button may be IR-only (Power and coloured buttons on MX3-style remotes often only send infrared to a TV).
+5. Remember: once remapped, that key stops doing its original job while the mapping is active.</value>
+  </data>
+  <data name="Windows_RemapSteps">
+    <value>1. Plug in your air-mouse USB dongle and test the button with a key-test tool (or PowerToys / AutoHotkey key history) to confirm Windows receives a key event. (Verify on your system.)
+2. Option 1 (AutoHotkey v2): Create a small script that maps your chosen key to run RadialLauncher --show. For example, bind a function key like F9 to Run("C:\Path\To\RadialLauncher.exe --show"). (Verify on your system.)
+3. Option 2 (PowerToys Keyboard Manager): Open PowerToys, go to Keyboard Manager &gt; Remap a key, and map your remote button to a shortcut key such as Ctrl+Alt+F9. Then create a Windows desktop shortcut to RadialLauncher.exe --show and set its Shortcut key in Properties to Ctrl+Alt+F9. (Verify on your system.)</value>
+  </data>
+
+  <data name="Linux_Title">
+    <value>Linux (Bazzite / KDE Plasma on Wayland) Guide</value>
+  </data>
+  <data name="Linux_TestChecklistTitle">
+    <value>Test your remote button (Checklist)</value>
+  </data>
+  <data name="Linux_TestChecklist">
+    <value>1. Plug in your air-mouse USB dongle.
+2. Open input-remapper and select your USB receiver from the device list.
+3. Press the remote button you want to remap and check if an input event appears.
+4. If nothing appears, the button may be IR-only (Power and coloured buttons on MX3-style remotes often only send infrared to a TV).
+5. Remember: once remapped, that key stops doing its original job while the mapping is active.</value>
+  </data>
+  <data name="Linux_RemapSteps">
+    <value>1. Open input-remapper and check the device list. Press your remote button to confirm the USB dongle sends a key event to Linux. (Verify on your system.)
+2. In input-remapper, map that remote button to a keyboard combination such as Ctrl+Alt+F9, then save and apply the preset.
+3. Open KDE System Settings &gt; Keyboard &gt; Shortcuts.
+4. Click Add New &gt; Command. Note: KDE Plasma 6 does not have the old "Custom Shortcuts" section, so always use Shortcuts &gt; Add New &gt; Command. (Verify on your system.)
+5. Enter the full path to RadialLauncher with --show (for example: /path/to/RadialLauncher --show).
+6. Bind that command to Ctrl+Alt+F9 and click Apply.
+7. Important: KDE must handle the global key press. RadialLauncher cannot capture global hotkeys on Wayland by itself.
+8. Note: Steam Gaming Mode is not part of this setup. RadialLauncher is for the KDE desktop session.</value>
+  </data>
+
+  <data name="Mac_Title">
+    <value>macOS Guide</value>
+  </data>
+  <data name="Mac_TestChecklistTitle">
+    <value>Test your remote button (Checklist)</value>
+  </data>
+  <data name="Mac_TestChecklist">
+    <value>1. Plug in your air-mouse USB dongle.
+2. Open Karabiner-EventViewer (included with Karabiner-Elements).
+3. Press the remote button you want to remap and confirm an event appears.
+4. If nothing appears, the button may be IR-only (Power and coloured buttons on MX3-style remotes often only send infrared to a TV).
+5. Remember: once remapped, that key stops doing its original job while the mapping is active.</value>
+  </data>
+  <data name="Mac_RemapSteps">
+    <value>1. Plug in your air-mouse USB dongle and open Karabiner-EventViewer (part of Karabiner-Elements) to test whether your remote button sends a key event to macOS. (Verify on your system.)
+2. In Karabiner-Elements, add a Simple Modification or Complex Modification to remap that remote button to a rarely used key combination, such as Ctrl+Option+F9. (Verify on your system.)
+3. Open the Shortcuts app (or Automator) and create an action named "Open RadialLauncher" that runs the shell command: /path/to/RadialLauncher --show
+4. In the shortcut's details (or macOS System Settings &gt; Keyboard &gt; Keyboard Shortcuts &gt; Services), assign Ctrl+Option+F9 to run it. (Verify on your system; exact menus vary by macOS version.)</value>
+  </data>
+</root>

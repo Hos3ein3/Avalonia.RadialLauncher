@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:RadialLauncher.App.Controls"
+        x:Class="RadialLauncher.App.Views.SpotlightMenuWindow"
+        Title="RadialLauncher — Spotlight"
+        Width="580"
+        SizeToContent="Height"
+        CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="AcrylicBlur,Blur,Transparent"
+        Background="Transparent"
+        Foreground="{DynamicResource ThemeTextBrush}"
+        WindowStartupLocation="CenterScreen">
+  <Border x:Name="SurfaceBorder"
+          Margin="12"
+          Padding="16"
+          CornerRadius="16"
+          BorderThickness="1.5"
+          BorderBrush="{DynamicResource ThemeAccentBrush}"
+          Background="{DynamicResource ThemeSurfaceBrush}">
+    <StackPanel Spacing="12">
+      <!-- Top Search Bar -->
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+        <Button x:Name="BackButton"
+                Grid.Column="0"
+                IsVisible="False"
+                MinWidth="40"
+                MinHeight="40"
+                ToolTip.Tip="Back (Backspace)"
+                Click="OnBackClicked">
+          <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="14" Height="14" />
+        </Button>
+        <PathIcon Grid.Column="1"
+                  Data="{x:Static controls:BuiltInIcons.SearchIcon}"
+                  Width="18"
+                  Height="18"
+                  Foreground="{DynamicResource ThemeAccentBrush}"
+                  VerticalAlignment="Center" />
+        <TextBox x:Name="SearchBox"
+                 Grid.Column="2"
+                 MinHeight="44"
+                 FontSize="15"
+                 Watermark="Search apps, categories, shortcuts..."
+                 TextChanged="OnSearchTextChanged" />
+        <Border x:Name="TimerBadge"
+                Grid.Column="3"
+                IsVisible="False"
+                Padding="8,4"
+                CornerRadius="10"
+                VerticalAlignment="Center"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ThemeAccentBrush}"
+                Background="{DynamicResource ThemeCardBrush}">
+          <TextBlock x:Name="TimerBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
+        </Border>
+        <Button Grid.Column="4" MinWidth="40" MinHeight="40" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
+          <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
+        </Button>
+        <Button Grid.Column="5" MinWidth="40" MinHeight="40" ToolTip.Tip="Settings" Click="OnSettingsClicked">
+          <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="14" Height="14" />
+        </Button>
+        <Button Grid.Column="6" MinWidth="40" MinHeight="40" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
+          <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
+        </Button>
+      </Grid>
+
+      <!-- Results -->
+      <ListBox x:Name="ResultsList"
+               MaxHeight="340"
+               DoubleTapped="OnResultDoubleTapped" />
+    </StackPanel>
+  </Border>
+</Window>

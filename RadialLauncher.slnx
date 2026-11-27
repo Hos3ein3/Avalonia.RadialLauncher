@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/RadialLauncher.App/RadialLauncher.App.csproj" />
+  <Project Path="src/RadialLauncher.Core/RadialLauncher.Core.csproj" />
+  <Project Path="src/RadialLauncher.Infrastructure/RadialLauncher.Infrastructure.csproj" />
+  <Project Path="tests/RadialLauncher.Tests/RadialLauncher.Tests.csproj" />
+</Solution>

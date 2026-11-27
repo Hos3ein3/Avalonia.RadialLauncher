@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RadialLauncher.App.Views.StartupSplashWindow"
+        Title="RadialLauncher"
+        Width="480"
+        Height="512"
+        CanResize="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        WindowStartupLocation="CenterScreen">
+  <Border x:Name="CardBorder"
+          CornerRadius="24"
+          ClipToBounds="True"
+          Opacity="0">
+    <Image x:Name="SplashImage"
+           Stretch="Uniform" />
+  </Border>
+</Window>

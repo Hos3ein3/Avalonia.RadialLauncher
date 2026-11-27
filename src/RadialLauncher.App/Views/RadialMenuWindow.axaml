@@ -1,0 +1,66 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:RadialLauncher.App.Controls"
+        xmlns:vm="using:RadialLauncher.App.ViewModels"
+        x:Class="RadialLauncher.App.Views.RadialMenuWindow"
+        x:DataType="vm:RadialMenuViewModel"
+        Title="RadialLauncher"
+        Width="540"
+        Height="540"
+        CanResize="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Focusable="True"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <controls:RadialMenuControl x:Name="RadialControl"
+                                ViewModel="{Binding}"
+                                IsPreviewMode="False"
+                                Focusable="True" />
+
+    <Border x:Name="QuickSearchOverlay"
+            IsVisible="False"
+            Width="370"
+            MaxHeight="340"
+            VerticalAlignment="Center"
+            HorizontalAlignment="Center"
+            Padding="12"
+            CornerRadius="16"
+            Background="{DynamicResource ThemeSurfaceBrush}"
+            BorderBrush="{DynamicResource ThemeAccentBrush}"
+            BorderThickness="1.5">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <PathIcon Grid.Column="0"
+                    Data="{x:Static controls:BuiltInIcons.SearchIcon}"
+                    Width="16"
+                    Height="16"
+                    VerticalAlignment="Center"
+                    Foreground="{DynamicResource ThemeAccentBrush}" />
+          <TextBox x:Name="QuickSearchBox"
+                   Grid.Column="1"
+                   MinHeight="38"
+                   Watermark="Search apps, categories, shortcuts..."
+                   TextChanged="OnQuickSearchTextChanged" />
+          <Button Grid.Column="2"
+                  MinWidth="38"
+                  MinHeight="38"
+                  ToolTip.Tip="Close Search (Esc)"
+                  Click="OnCloseQuickSearchClicked">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
+          </Button>
+        </Grid>
+
+        <ListBox x:Name="QuickSearchList"
+                 MaxHeight="240"
+                 DoubleTapped="OnQuickSearchDoubleTapped" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

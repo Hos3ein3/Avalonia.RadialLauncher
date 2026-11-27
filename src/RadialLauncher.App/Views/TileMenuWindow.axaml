@@ -1,0 +1,125 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:RadialLauncher.App.Controls"
+        x:Class="RadialLauncher.App.Views.TileMenuWindow"
+        Title="RadialLauncher — Start"
+        Width="900"
+        Height="640"
+        CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Foreground="{DynamicResource ThemeTextBrush}"
+        Focusable="True"
+        WindowStartupLocation="Manual">
+  <Window.Styles>
+    <Style Selector="Button.metro-tile">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Button.metro-tile:pointerover">
+      <Setter Property="BorderBrush" Value="White" />
+    </Style>
+    <Style Selector="Button.metro-tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="White" />
+    </Style>
+    <Style Selector="Button.metro-tile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="White" />
+    </Style>
+    <Style Selector="Button.metro-tile.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
+      <Setter Property="BorderThickness" Value="3" />
+    </Style>
+  </Window.Styles>
+
+  <Border x:Name="SurfaceBorder"
+          CornerRadius="0"
+          BorderThickness="0"
+          RenderTransformOrigin="0.5,0.5"
+          Background="Transparent">
+    <DockPanel Margin="44,36">
+    <!-- Start Header -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,18">
+      <Button x:Name="BackButton"
+              Grid.Column="0"
+              MinWidth="44"
+              MinHeight="44"
+              CornerRadius="22"
+              Click="OnBackClicked">
+        <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="16" Height="16" />
+      </Button>
+
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock Text="Start" FontSize="26" FontWeight="Light" VerticalAlignment="Center" />
+          <Border x:Name="TimerBadge"
+                  IsVisible="False"
+                  Padding="10,4"
+                  CornerRadius="12"
+                  VerticalAlignment="Center"
+                  BorderThickness="1"
+                  BorderBrush="{DynamicResource ThemeAccentBrush}"
+                  Background="{DynamicResource ThemeCardBrush}">
+            <TextBlock x:Name="TimerBadgeText"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource ThemeAccentBrush}" />
+          </Border>
+        </StackPanel>
+        <StackPanel x:Name="BreadcrumbPanel" Orientation="Horizontal" Spacing="6" />
+      </StackPanel>
+
+      <TextBox x:Name="SearchBox"
+               Grid.Column="2"
+               Width="220"
+               MinHeight="40"
+               CornerRadius="4"
+               Watermark="Type to filter tiles..."
+               VerticalAlignment="Center"
+               TextChanged="OnSearchTextChanged" />
+
+      <Button Grid.Column="3"
+              MinWidth="44"
+              MinHeight="44"
+              CornerRadius="22"
+              ToolTip.Tip="Manage Menu"
+              Click="OnManageClicked">
+        <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />
+      </Button>
+
+      <Button Grid.Column="4"
+              MinWidth="44"
+              MinHeight="44"
+              CornerRadius="22"
+              ToolTip.Tip="Settings"
+              Click="OnSettingsClicked">
+        <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="15" Height="15" />
+      </Button>
+
+      <Button Grid.Column="5"
+              MinWidth="44"
+              MinHeight="44"
+              CornerRadius="22"
+              ToolTip.Tip="Close (Esc)"
+              Click="OnCloseClicked">
+        <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="14" Height="14" />
+      </Button>
+    </Grid>
+
+    <!-- Metro Tile Grid -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+      <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" />
+    </ScrollViewer>
+    </DockPanel>
+  </Border>
+</Window>

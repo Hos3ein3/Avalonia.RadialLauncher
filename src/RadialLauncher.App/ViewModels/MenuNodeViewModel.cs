@@ -1,0 +1,123 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using RadialLauncher.Core.Models;
+
+namespace RadialLauncher.App.ViewModels;
+
+public partial class MenuNodeViewModel : ObservableObject
+{
+    public Guid Id { get; }
+    public MenuNodeType Type { get; }
+
+    [ObservableProperty]
+    private string _name = string.Empty;
+
+    [ObservableProperty]
+    private string? _iconPath;
+
+    [ObservableProperty]
+    private string? _shortcutKey;
+
+    [ObservableProperty]
+    private string? _customColorHex;
+
+    [ObservableProperty]
+    private TileSize _tileSize = TileSize.Auto;
+
+    [ObservableProperty]
+    private int? _maxSlicesPerRing;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsShortcut))]
+    [NotifyPropertyChangedFor(nameof(IsRegularApp))]
+    [NotifyPropertyChangedFor(nameof(TypeBadge))]
+    private LaunchType _launchType = LaunchType.Executable;
+
+    [ObservableProperty]
+    private string _command = string.Empty;
+
+    [ObservableProperty]
+    private string? _arguments;
+
+    [ObservableProperty]
+    private string? _workingDirectory;
+
+    [ObservableProperty]
+    private bool _runInTerminal;
+
+    [ObservableProperty]
+    private bool _requireConfirmation;
+
+    [ObservableProperty]
+    private bool _isEnabled = true;
+
+    [ObservableProperty]
+    private bool _isExpanded = true;
+
+    [ObservableProperty]
+    private bool _hasValidationError;
+
+    public bool IsApp => Type == MenuNodeType.App;
+    public bool IsCategory => Type == MenuNodeType.Category;
+    public bool IsShortcut => IsApp && LaunchType == LaunchType.KeyboardShortcut;
+    public bool IsRegularApp => IsApp && !IsShortcut;
+    public string TypeBadge => IsCategory ? "CAT" : (IsShortcut ? "KEY" : "APP");
+
+    public ObservableCollection<MenuNodeViewModel> Children { get; } = new();
+
+    public MenuNodeViewModel(MenuNode model)
+    {
+        Id = model.Id;
+        Type = model.Type;
+        _name = model.Name;
+        _iconPath = model.IconPath;
+        _shortcutKey = model.ShortcutKey;
+        _customColorHex = model.CustomColorHex;
+        _tileSize = model.TileSize;
+        _maxSlicesPerRing = model.MaxSlicesPerRing;
+        _isEnabled = model.IsEnabled;
+
+        if (model.AppDetails is not null)
+        {
+            _launchType = model.AppDetails.LaunchType;
+            _command = model.AppDetails.Command;
+            _arguments = model.AppDetails.Arguments;
+            _workingDirectory = model.AppDetails.WorkingDirectory;
+            _runInTerminal = model.AppDetails.RunInTerminal;
+            _requireConfirmation = model.AppDetails.RequireConfirmation;
+        }
+
+        foreach (var child in model.Children)
+        {
+            Children.Add(new MenuNodeViewModel(child));
+        }
+    }
+
+    public MenuNode ToModel()
+    {
+        return new MenuNode
+        {
+            Id = Id,
+            Name = Name.Trim(),
+            IconPath = string.IsNullOrWhiteSpace(IconPath) ? null : IconPath.Trim(),
+            ShortcutKey = string.IsNullOrWhiteSpace(ShortcutKey) ? null : ShortcutKey.Trim().ToUpperInvariant(),
+            CustomColorHex = string.IsNullOrWhiteSpace(CustomColorHex) ? null : CustomColorHex.Trim(),
+            Type = Type,
+            TileSize = TileSize,
+            MaxSlicesPerRing = MaxSlicesPerRing,
+            IsEnabled = IsEnabled,
+            AppDetails = Type == MenuNodeType.App
+                ? new AppItemDetails
+                {
+                    LaunchType = LaunchType,
+                    Command = Command.Trim(),
+                    Arguments = string.IsNullOrWhiteSpace(Arguments) ? null : Arguments,
+                    WorkingDirectory = string.IsNullOrWhiteSpace(WorkingDirectory) ? null : WorkingDirectory.Trim(),
+                    RunInTerminal = RunInTerminal,
+                    RequireConfirmation = RequireConfirmation
+                }
+                : null,
+            Children = Children.Select(c => c.ToModel()).ToList()
+        };
+    }
+}

@@ -1,0 +1,97 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using RadialLauncher.App.Services;
+using RadialLauncher.App.Views;
+using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Core.Models;
+
+namespace RadialLauncher.App;
+
+public partial class App : Application
+{
+    private readonly IServiceProvider? _services;
+    private readonly AppCommand? _initialCommand;
+    private readonly Guid? _initialLaunchNodeId;
+
+    public App()
+    {
+    }
+
+    public App(IServiceProvider services, AppCommand? initialCommand, Guid? initialLaunchNodeId = null)
+    {
+        _services = services;
+        _initialCommand = initialCommand;
+        _initialLaunchNodeId = initialLaunchNodeId;
+    }
+
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+    }
+
+    public override async void OnFrameworkInitializationCompleted()
+    {
+        try
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && _services is not null)
+            {
+                desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+                var coordinator = _services.GetRequiredService<AppCoordinator>();
+                var trayService = _services.GetRequiredService<TrayIconService>();
+                var logger = _services.GetRequiredService<ILogger<App>>();
+
+                await coordinator.InitializeAsync();
+#if !DEBUG
+                StartupSplashWindow.ShowIfAvailable();
+#endif
+
+                var trayInitialized = trayService.TryInitialize(
+                    this,
+                    onShowMenu: coordinator.ShowRadialMenu,
+                    onManage: () => coordinator.ShowManageWindow(0),
+                    onHelp: coordinator.ShowHelpWindow,
+                    onSwitchStyle: coordinator.SwitchMenuStyle,
+                    onQuit: () => coordinator.Quit(desktop));
+
+                if (!trayInitialized)
+                {
+                    logger.LogWarning("Tray icon is not supported on this desktop. Opening Manage window on launch.");
+                    if (_initialCommand is null && _initialLaunchNodeId is null)
+                        coordinator.ShowManageWindow(0);
+                }
+
+                if (_initialLaunchNodeId is { } launchNodeId)
+                {
+                    await coordinator.HandleLaunchNodeByIdAsync(launchNodeId);
+                }
+                else if (_initialCommand is not null)
+                {
+                    await coordinator.HandleCommandAsync(_initialCommand.Value);
+                }
+
+                desktop.Exit += async (_, _) =>
+                {
+                    trayService.Dispose();
+                    if (_services.GetService<ISingleInstanceService>() is { } ipc)
+                        await ipc.DisposeAsync();
+                    if (_services is IAsyncDisposable asyncDisposable)
+                        await asyncDisposable.DisposeAsync();
+                    else if (_services is IDisposable disposable)
+                        disposable.Dispose();
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.ToString());
+            _services?.GetService<ILogger<App>>()?.LogCritical(ex, "Fatal error during OnFrameworkInitializationCompleted.");
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+}
