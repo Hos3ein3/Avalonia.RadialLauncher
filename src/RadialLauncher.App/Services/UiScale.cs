@@ -16,7 +16,8 @@ internal static class UiScale
 
     public static void Apply(Window window, AppSettings settings, double? baseWidth = null, double? baseHeight = null)
     {
-        var factor = Math.Clamp(settings.UiScalePercent / 100.0, 0.5, 3.0);
+        ScreenScale.ResolveInto(window, settings);
+        var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
 
         if (!Hosts.TryGetValue(window, out var host))
         {
@@ -29,9 +30,22 @@ internal static class UiScale
 
         host.LayoutTransform = new ScaleTransform(factor, factor);
 
+        // Never grow a window past the screen it opens on.
+        double maxW = double.PositiveInfinity, maxH = double.PositiveInfinity;
+        try
+        {
+            if (window.Screens.Primary is { } screen)
+            {
+                var unit = WindowFocusHelper.UnitsPerDip(screen.Scaling);
+                maxW = screen.WorkingArea.Width / unit;
+                maxH = screen.WorkingArea.Height / unit;
+            }
+        }
+        catch { }
+
         if (baseWidth is { } w)
-            window.Width = w * factor;
+            window.Width = Math.Min(w * factor, maxW);
         if (baseHeight is { } h)
-            window.Height = h * factor;
+            window.Height = Math.Min(h * factor, maxH);
     }
 }

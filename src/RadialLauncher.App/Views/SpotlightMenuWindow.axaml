@@ -3,7 +3,7 @@
         xmlns:controls="using:RadialLauncher.App.Controls"
         x:Class="RadialLauncher.App.Views.SpotlightMenuWindow"
         Title="RadialLauncher — Spotlight"
-        Width="580"
+        Width="840"
         SizeToContent="Height"
         CanResize="False"
         Topmost="True"
@@ -35,7 +35,7 @@
                 Click="OnBackClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="14" Height="14" />
         </Button>
-        <PathIcon Grid.Column="1"
+        <PathIcon x:Name="SpotlightSearchIcon" Grid.Column="1"
                   Data="{x:Static controls:BuiltInIcons.SearchIcon}"
                   Width="18"
                   Height="18"
@@ -43,8 +43,8 @@
                   VerticalAlignment="Center" />
         <TextBox x:Name="SearchBox"
                  Grid.Column="2"
-                 MinHeight="44"
-                 FontSize="15"
+                 MinHeight="54"
+                 FontSize="18"
                  Watermark="Search apps, categories, shortcuts..."
                  TextChanged="OnSearchTextChanged" />
         <Border x:Name="TimerBadge"
@@ -58,13 +58,13 @@
                 Background="{DynamicResource ThemeCardBrush}">
           <TextBlock x:Name="TimerBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
         </Border>
-        <Button Grid.Column="4" MinWidth="40" MinHeight="40" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
+        <Button x:Name="SpotlightManageBtn" Grid.Column="4" MinWidth="40" MinHeight="40" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
         </Button>
-        <Button Grid.Column="5" MinWidth="40" MinHeight="40" ToolTip.Tip="Settings" Click="OnSettingsClicked">
+        <Button x:Name="SpotlightSettingsBtn" Grid.Column="5" MinWidth="40" MinHeight="40" ToolTip.Tip="Settings" Click="OnSettingsClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="14" Height="14" />
         </Button>
-        <Button Grid.Column="6" MinWidth="40" MinHeight="40" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
+        <Button x:Name="SpotlightCloseBtn" Grid.Column="6" MinWidth="40" MinHeight="40" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
         </Button>
       </Grid>
@@ -82,9 +82,9 @@
 
       <!-- Results -->
       <ListBox x:Name="ResultsList"
-               MaxHeight="340"
+               MaxHeight="560"
                DoubleTapped="OnResultDoubleTapped" />
-      <controls:InputHintsBar Margin="0,4,0,0" />
+      <controls:InputHintsBar x:Name="SpotlightHints" Margin="0,4,0,0" />
     </StackPanel>
   </Border>
 </Window>

@@ -34,6 +34,29 @@ public static class AppStrings
         CultureInfo.DefaultThreadCurrentUICulture = target;
     }
 
+    private static readonly ResourceManager UiTextManager =
+        new("RadialLauncher.App.Resources.UiText", typeof(AppStrings).Assembly);
+
+    /// <summary>
+    /// Translates a UI text written in English (the resource key is the English text itself).
+    /// Returns the input unchanged when no translation exists, so untranslated text never disappears.
+    /// </summary>
+    public static string Translate(string english)
+    {
+        if (string.IsNullOrEmpty(english))
+            return english;
+        try
+        {
+            return UiTextManager.GetString(english, CultureInfo.CurrentUICulture) ?? english;
+        }
+        catch (MissingManifestResourceException)
+        {
+            return english;
+        }
+    }
+
+    public static bool IsEnglishUi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("en", StringComparison.OrdinalIgnoreCase);
+
     public static string Get(string key) =>
         ResourceManager.GetString(key, CultureInfo.CurrentUICulture) ?? key;
 

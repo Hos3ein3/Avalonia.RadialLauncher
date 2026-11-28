@@ -248,6 +248,11 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService
             "F10" => 109,
             "F11" => 103,
             "F12" => 111,
+            "COMMA" => 43,
+            // Digit row: key codes (not keystroke) so modifiers like Shift don't turn "4" into "$"
+            // and so macOS system hotkeys (e.g. Cmd+Ctrl+Shift+4) are recognised.
+            "1" => 18, "2" => 19, "3" => 20, "4" => 21, "5" => 23,
+            "6" => 22, "7" => 26, "8" => 28, "9" => 25, "0" => 29,
             _ => -1
         };
         return code >= 0;
@@ -269,6 +274,8 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService
         "PAGEDOWN" => "Page_Down",
         "HOME" => "Home",
         "END" => "End",
+        "PRINTSCREEN" or "PRINT" or "SNAPSHOT" => "Print",
+        "COMMA" => "comma",
         _ when key.Length == 1 => key.ToLowerInvariant(),
         _ => key
     };
@@ -302,6 +309,7 @@ public sealed class KeyboardShortcutService : IKeyboardShortcutService
             "RIGHT" => 0x27,
             "DOWN" => 0x28,
             "INSERT" => 0x2D,
+            "PRINTSCREEN" or "PRINT" or "SNAPSHOT" => 0x2C,
             "DELETE" or "DEL" => 0x2E,
             "F1" => 0x70,
             "F2" => 0x71,

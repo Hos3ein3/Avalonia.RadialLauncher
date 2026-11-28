@@ -39,6 +39,10 @@
       <Setter Property="Background" Value="{DynamicResource ThemeCardBrush}" />
       <Setter Property="Padding" Value="16" />
     </Style>
+    <Style Selector="Button.rootRow.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
     <Style Selector="TabControl > TabItem">
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -48,6 +52,33 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <!-- Level 2 (Settings sub-tabs): plain tabs, separated from the page below by a divider -->
+    <Style Selector="TabControl.level2 > TabItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="TabControl.level2 /template/ ContentPresenter#PART_SelectedContentHost">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+      <Setter Property="Padding" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="TabControl.level3 /template/ ContentPresenter#PART_SelectedContentHost">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Margin" Value="0,6,0,0" />
+      <Setter Property="Padding" Value="0,10,0,0" />
+    </Style>
+    <!-- Level 3 (Themes sub-tabs): small, underlined, indented under an accent bar -->
+    <Style Selector="TabControl.level3 > TabItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="10,4" />
     </Style>
   </Window.Styles>
 
@@ -155,12 +186,6 @@
                     <TextBlock Text="Shortcut" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Command="{Binding AddSubCategoryCommand}" MinHeight="48" Margin="0,0,6,4">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
-                    <TextBlock Text="Sub-category" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
                 <Button Click="OnAddInstalledAppsClicked" MinHeight="48" Margin="0,0,6,4">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
@@ -197,9 +222,28 @@
                              FontWeight="SemiBold"
                              FontSize="14"
                              Margin="6,2,6,8" />
+                  <TextBlock DockPanel.Dock="Top" Text="{Binding AddTargetLabel}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="6,0,6,6" />
+                  <Button DockPanel.Dock="Top"
+                          Command="{Binding SelectRootCommand}"
+                          HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Left"
+                          Classes="rootRow"
+                          Classes.selected="{Binding IsRootSelected}"
+                          Margin="0,0,0,6"
+                          MinHeight="40">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
+                      <TextBlock Text="Root (Home)" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                   <TreeView x:Name="MenuTreeView"
                             ItemsSource="{Binding TopLevelNodes}"
                             SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+                    <TreeView.Styles>
+                      <Style Selector="TreeViewItem" x:DataType="vm:MenuNodeViewModel">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                      </Style>
+                    </TreeView.Styles>
                     <TreeView.ItemTemplate>
                       <TreeDataTemplate DataType="vm:MenuNodeViewModel" ItemsSource="{Binding Children}">
                         <Border Padding="6,6"
@@ -253,13 +297,14 @@
 
                     <StackPanel Spacing="4">
                       <TextBlock Text="Menu Shortcut Key (optional)" FontWeight="Medium" />
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0"
                                  Text="{Binding SelectedNode.ShortcutKey, Mode=TwoWay}"
                                  MaxLength="8"
                                  Watermark="e.g. 1, A, or F1 (must be unique in this layer)"
                                  MinHeight="40" />
-                        <Button Grid.Column="1"
+                        <Button Grid.Column="1" Content="Capture" Click="OnCaptureItemShortcutKeyClicked" MinWidth="90" MinHeight="40" Classes="accent" />
+                        <Button Grid.Column="2"
                                 ToolTip.Tip="Create a desktop/system shortcut to launch this app or open this category directly"
                                 Command="{Binding CreateSelectedNodeShortcutCommand}"
                                 MinHeight="40">
@@ -308,10 +353,9 @@
                           <TextBox x:Name="ShortcutCaptureBox"
                                    Grid.Column="0"
                                    Text="{Binding SelectedNode.Command, Mode=TwoWay}"
-                                   IsReadOnly="True"
                                    KeyDown="OnShortcutCaptureKeyDown"
                                    LostFocus="OnShortcutCaptureBoxLostFocus"
-                                   Watermark="Press Capture, then press a key combination"
+                                   Watermark="Press Capture, or type e.g. Cmd+Ctrl+Shift+4"
                                    MinHeight="40" />
                           <Button x:Name="ShortcutCaptureBtn"
                                   Grid.Column="1"
@@ -496,7 +540,7 @@
           <TabItem.Header>
             <TextBlock Text="{Binding SettingsTabTitle}" VerticalAlignment="Center" />
           </TabItem.Header>
-          <TabControl Margin="0,8,0,0" TabStripPlacement="Top">
+          <TabControl Classes="level2" Margin="0,12,0,0" TabStripPlacement="Top">
             <TabItem Header="Appearance &amp; Fonts">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
@@ -504,7 +548,7 @@
               <Border Classes="card">
                 <StackPanel Spacing="14">
                   <TextBlock Text="Appearance &amp; Display" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Menu style" VerticalAlignment="Center" />
                     <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding MenuStyleOptions}" SelectedItem="{Binding MenuStyle, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
 
@@ -563,7 +607,22 @@
                     <Slider Grid.Row="6" Grid.Column="1" Minimum="30" Maximum="100" Value="{Binding OpacityPercent, Mode=TwoWay}" />
 
                     <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding UiScalePercent, StringFormat='UI scale ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="7" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding UiScalePercent, Mode=TwoWay}" />
+                    <StackPanel Grid.Row="7" Grid.Column="1" Spacing="8">
+                      <Slider Minimum="50" Maximum="550" TickFrequency="10" Value="{Binding UiScalePercent, Mode=TwoWay}" />
+                      <CheckBox Content="Remember a different scale for each screen / output device and menu style" IsChecked="{Binding SaveScalePerScreen, Mode=TwoWay}" MinHeight="36" />
+                      <StackPanel Spacing="6" IsVisible="{Binding SaveScalePerScreen}">
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                          <ComboBox Grid.Column="0" ItemsSource="{Binding AvailableScreens}" SelectedItem="{Binding ScaleEditScreen, Mode=TwoWay}" MinHeight="38" HorizontalAlignment="Stretch" />
+                          <ComboBox Grid.Column="1" ItemsSource="{Binding ScaleStyleOptions}" SelectedItem="{Binding ScaleEditStyle, Mode=TwoWay}" MinHeight="38" HorizontalAlignment="Stretch" />
+                        </Grid>
+                        <TextBlock Text="{Binding ScreenScalePercent, StringFormat='Scale for this screen + menu style ({0}%)'}" />
+                        <Slider Minimum="50" Maximum="550" TickFrequency="10" Value="{Binding ScreenScalePercent, Mode=TwoWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Button Content="Use default scale for this screen + style" Command="{Binding ClearScreenScaleCommand}" IsEnabled="{Binding HasScreenScale}" MinHeight="36" />
+                        </StackPanel>
+                        <TextBlock Text="Each menu style remembers its own scale on each screen. Screen + style pairs without a saved scale use the default above." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
 
                     <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding BlurStrengthPercent, StringFormat='Background blur ({0}%)'}" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="8" Grid.Column="1" Spacing="4">
@@ -572,8 +631,23 @@
                       <TextBlock Text="(Not supported on this platform)" IsVisible="{Binding !IsBlurSupported}" Opacity="0.7" FontSize="12" />
                     </StackPanel>
 
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Target screen" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Background color" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="9" Grid.Column="1" Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Text="{Binding BackgroundColorHex, Mode=TwoWay}" Watermark="Empty = theme default (e.g. #1E2A3A)" MinHeight="40" />
+                        <ColorPicker Grid.Column="1" Color="{Binding BackgroundColorValue, Mode=TwoWay}" MinHeight="40" MinWidth="64" />
+                        <Button Grid.Column="2" Command="{Binding ResetBackgroundColorCommand}" MinHeight="40">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.RefreshIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Reset" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                      <TextBlock Text="Recolors every menu, window and dialog; text and borders adapt automatically." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="Target screen" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="10" Grid.Column="1" Spacing="6">
                       <ComboBox ItemsSource="{Binding ScreenModeOptions}" SelectedItem="{Binding ScreenMode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
                       <ComboBox ItemsSource="{Binding AvailableScreens}"
                                 SelectedItem="{Binding PreferredScreenName, Mode=TwoWay}"
@@ -584,6 +658,449 @@
                   </Grid>
                 </StackPanel>
               </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Themes">
+              <Border Margin="12,10,0,0" Padding="12,0,0,0" BorderThickness="3,0,0,0" BorderBrush="{DynamicResource ThemeAccentBrush}">
+              <TabControl Classes="level3" TabStripPlacement="Top">
+                <TabItem Header="Radial">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Radial Menu" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Concentric rings around a center hub. Opacity, blur and UI scale come from Appearance &amp; Fonts." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <Button Content="Use Radial as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="Radial" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Radial Appearance" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RadialIconScalePercent, StringFormat='Icon size ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="0" Grid.Column="1" Minimum="50" Maximum="160" TickFrequency="5" Value="{Binding RadialIconScalePercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding RadialHubSizePercent, StringFormat='Center hub size ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="70" Maximum="140" TickFrequency="5" Value="{Binding RadialHubSizePercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding RadialSliceOpacityPercent, StringFormat='Slice fill opacity ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="30" Maximum="100" TickFrequency="5" Value="{Binding RadialSliceOpacityPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding RadialBorderWidthPercent, StringFormat='Slice border width ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding RadialBorderWidthPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding RadialHoverEmphasisPercent, StringFormat='Hover emphasis ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="200" TickFrequency="10" Value="{Binding RadialHoverEmphasisPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding RadialLabelFontScalePercent, StringFormat='Label font size ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="70" Maximum="160" TickFrequency="5" Value="{Binding RadialLabelFontScalePercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding RadialLabelMaxChars, StringFormat='Label max characters ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="6" Maximum="24" TickFrequency="1" Value="{Binding RadialLabelMaxChars, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding RadialLabelBackingPercent, StringFormat='Label backing opacity ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding RadialLabelBackingPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="Hover tint" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="8" Grid.Column="1" Content="Tint the icon with the accent color on hover" IsChecked="{Binding RadialIconTintOnHover, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="Labels" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="9" Grid.Column="1" Content="Show a slice label only while hovering it (cleaner look)" IsChecked="{Binding RadialLabelsOnHoverOnly, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Shortcut keys" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the shortcut-key pill next to labels" IsChecked="{Binding RadialShowShortcutPills, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Center hub" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the folder title and subtitle in the center hub" IsChecked="{Binding RadialShowCenterTitle, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="Pagination" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="12" Grid.Column="1" Content="Show page dots when a ring has more than one page" IsChecked="{Binding RadialShowPagination, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Radial Interaction" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HoverDelayMs, StringFormat='Hover expand delay ({0} ms)'}" VerticalAlignment="Center" />
+                            <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="400" TickFrequency="50" Value="{Binding HoverDelayMs, Mode=TwoWay}" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Dwell-to-click" VerticalAlignment="Center" />
+                            <CheckBox Grid.Row="1" Grid.Column="1" Content="Launch app after hovering for delay (off by default)" IsChecked="{Binding DwellToClick, Mode=TwoWay}" MinHeight="48" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Flick-to-launch" VerticalAlignment="Center" />
+                            <CheckBox Grid.Row="2" Grid.Column="1" Content="Hold mouse button and flick toward a slice to launch on release" IsChecked="{Binding EnableFlickToLaunch, Mode=TwoWay}" MinHeight="48" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Trackpad scrubbing" VerticalAlignment="Center" />
+                            <CheckBox Grid.Row="3" Grid.Column="1" Content="Two-finger trackpad scroll scrubs smoothly around radial slices" IsChecked="{Binding EnableTrackpadScrubbing, Mode=TwoWay}" MinHeight="48" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Snap cursor to center" VerticalAlignment="Center" />
+                            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                              <CheckBox Content="Warp pointer to center hub when menu opens" IsChecked="{Binding SnapCursorToCenter, Mode=TwoWay}" IsEnabled="{Binding IsCursorSnapSupported}" MinHeight="48" />
+                              <TextBlock Text="(Windows/macOS only)" IsVisible="{Binding !IsCursorSnapSupported}" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
+                            </StackPanel>
+                          </Grid>
+                          <CheckBox Content="Shrink outer rings on deep layers (off = every ring keeps the same size, however many sub-categories are open)"
+                                    IsChecked="{Binding ShrinkDeepRings, Mode=TwoWay}"
+                                    MinHeight="44" />
+                        </StackPanel>
+                      </Border>
+              <!-- Card 2b: Custom Radial Ring Geometry & Glass Style -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Custom Radial Ring Geometry &amp; Layout Sizing" FontSize="17" FontWeight="SemiBold" />
+                  <CheckBox Content="Enable per-category ring capacity &amp; Windows 8 tile sizes"
+                            IsChecked="{Binding EnableCustomLayoutSizing, Mode=TwoWay}"
+                            MinHeight="44" />
+                  <CheckBox Content="Enable custom radial ring geometry &amp; gradient theme (live preview)"
+                            IsChecked="{Binding EnableCustomRingGeometry, Mode=TwoWay}"
+                            MinHeight="44" />
+                  <Grid ColumnDefinitions="210,*"
+                        RowDefinitions="Auto,Auto,Auto,Auto"
+                        RowSpacing="14"
+                        ColumnSpacing="14"
+                        IsEnabled="{Binding EnableCustomRingGeometry}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RingThicknessScalePercent, StringFormat='Ring thickness ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="0" Grid.Column="1" Minimum="70" Maximum="140" TickFrequency="5" Value="{Binding RingThicknessScalePercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding RingGapPx, StringFormat='Ring gap ({0} px)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="16" TickFrequency="1" Value="{Binding RingGapPx, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding SliceSpacingDegrees, StringFormat='Slice spacing ({0}°)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" Value="{Binding SliceSpacingDegrees, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Glass gradient style" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Apply subtle gradient &amp; depth shading to radial slices" IsChecked="{Binding UseGlassGradientStyle, Mode=TwoWay}" MinHeight="48" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Classic">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Classic Window" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Full-screen tile grid with search, breadcrumbs and keyboard navigation. Follows UI scale, opacity and blur." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <Button Content="Use Classic as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="Classic" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Classic Cards" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ClassicCardWidthPx, StringFormat='Card width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="0" Grid.Column="1" Minimum="110" Maximum="300" TickFrequency="10" Value="{Binding ClassicCardWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding ClassicCardHeightPx, StringFormat='Card height ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="90" Maximum="260" TickFrequency="10" Value="{Binding ClassicCardHeightPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ClassicCardSpacingPx, StringFormat='Card spacing ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="30" TickFrequency="1" Value="{Binding ClassicCardSpacingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding ClassicCardCornerRadiusPx, StringFormat='Card corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="28" TickFrequency="1" Value="{Binding ClassicCardCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding ClassicCardBorderWidthPx, StringFormat='Card border width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="5" TickFrequency="1" Value="{Binding ClassicCardBorderWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding ClassicHeaderCornerRadiusPx, StringFormat='Header corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="28" TickFrequency="1" Value="{Binding ClassicHeaderCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding ClassicIconSizePx, StringFormat='Icon size ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="20" Maximum="80" TickFrequency="2" Value="{Binding ClassicIconSizePx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding ClassicLabelFontSize, StringFormat='Label font size ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="11" Maximum="22" TickFrequency="1" Value="{Binding ClassicLabelFontSize, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding ClassicLabelMaxLines, StringFormat='Label max lines ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="8" Grid.Column="1" Minimum="1" Maximum="4" TickFrequency="1" Value="{Binding ClassicLabelMaxLines, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="Breadcrumbs" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="9" Grid.Column="1" Content="Show the breadcrumb trail in the header" IsChecked="{Binding ClassicShowBreadcrumbs, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Filter box" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the filter box in the header" IsChecked="{Binding ClassicShowSearchBox, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Header buttons" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show Manage / Settings / Close in the header" IsChecked="{Binding ClassicShowHeaderButtons, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="Folder badge" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the FOLDER badge on category cards" IsChecked="{Binding ClassicShowFolderBadge, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="Shortcut keys" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="13" Grid.Column="1" Content="Show the shortcut-key badge beside card names" IsChecked="{Binding ClassicShowShortcutBadges, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="14" Grid.Column="0" Text="Filter scope" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="14" Grid.Column="1" Content="Filter also searches inside sub-folders of the current folder" IsChecked="{Binding ClassicSearchSubfolders, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Windows 8 Tiles">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Windows 8 Tiles" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Full-screen Start-style tiles with a blurred backdrop. Follows UI scale, opacity and blur." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <Button Content="Use Windows 8 Tiles as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="Windows8Tiles" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+                          <CheckBox Content="Enable per-category tile sizes (Windows 8 style)" IsChecked="{Binding EnableCustomLayoutSizing, Mode=TwoWay}" MinHeight="44" />
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Tile Behaviour" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="Open folders" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="0" Grid.Column="1" Content="Open a folder as a new page (off = expand it as a row of tiles below, like Windows 8)" IsChecked="{Binding TileOpenFoldersInNewPage, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding TileScalePercent, StringFormat='Tile size ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="60" Maximum="160" TickFrequency="5" Value="{Binding TileScalePercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding TileSpacingPx, StringFormat='Tile spacing ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="20" TickFrequency="1" Value="{Binding TileSpacingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding TileCornerRadiusPx, StringFormat='Tile corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="20" TickFrequency="1" Value="{Binding TileCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding TileIconSizePx, StringFormat='Icon size ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="20" Maximum="80" TickFrequency="2" Value="{Binding TileIconSizePx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding TileLabelFontSize, StringFormat='Label font size ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="10" Maximum="20" TickFrequency="1" Value="{Binding TileLabelFontSize, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding TileHeaderFontSize, StringFormat='Header title size ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="16" Maximum="48" TickFrequency="2" Value="{Binding TileHeaderFontSize, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding TileBrightnessPercent, StringFormat='Tile color brightness ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="50" Maximum="130" TickFrequency="5" Value="{Binding TileBrightnessPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="Tile colors" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="8" Grid.Column="1" Content="Pick random tile colors every time the menu opens (off = fixed palette order)" IsChecked="{Binding TileRandomColors, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="Shortcut keys" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="9" Grid.Column="1" Content="Show [key] prefixes in tile labels" IsChecked="{Binding TileShowShortcutKeys, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Folder counts" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the N items label on folder tiles" IsChecked="{Binding TileShowItemCount, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Header title" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the Start title in the header" IsChecked="{Binding TileShowTitle, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="Filter box" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the filter box in the header" IsChecked="{Binding TileShowSearchBox, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="Header buttons" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="13" Grid.Column="1" Content="Show Manage / Settings / Close in the header" IsChecked="{Binding TileShowHeaderButtons, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Spotlight">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Spotlight Search" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Large search bar with a result list, centered on screen. Follows UI scale, opacity and blur." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <Button Content="Use Spotlight as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="Spotlight" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Spotlight Results" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding SpotlightWidthPx, StringFormat='Window width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="0" Grid.Column="1" Minimum="520" Maximum="1400" TickFrequency="20" Value="{Binding SpotlightWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding SpotlightMaxResults, StringFormat='Max results ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="5" Maximum="60" TickFrequency="5" Value="{Binding SpotlightMaxResults, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding SpotlightMaxListHeightPx, StringFormat='Result list height ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="200" Maximum="900" TickFrequency="20" Value="{Binding SpotlightMaxListHeightPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding SpotlightCornerRadiusPx, StringFormat='Corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding SpotlightCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding SpotlightBorderWidthPx, StringFormat='Border width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="6" TickFrequency="1" Value="{Binding SpotlightBorderWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding SpotlightPaddingPx, StringFormat='Inner padding ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="4" Maximum="40" TickFrequency="2" Value="{Binding SpotlightPaddingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding SpotlightSearchFontSize, StringFormat='Search box font size ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="12" Maximum="30" TickFrequency="1" Value="{Binding SpotlightSearchFontSize, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding SpotlightResultFontSize, StringFormat='Result font size ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="12" Maximum="26" TickFrequency="1" Value="{Binding SpotlightResultFontSize, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding SpotlightIconSizePx, StringFormat='Result icon size ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="8" Grid.Column="1" Minimum="16" Maximum="48" TickFrequency="2" Value="{Binding SpotlightIconSizePx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="{Binding SpotlightRowPaddingPx, StringFormat='Result row padding ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="9" Grid.Column="1" Minimum="0" Maximum="16" TickFrequency="1" Value="{Binding SpotlightRowPaddingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Position" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Open in the upper part of the screen (off = centered)" IsChecked="{Binding SpotlightUpperPosition, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Search icon" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the magnifier icon in the search bar" IsChecked="{Binding SpotlightShowSearchIcon, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="Result path" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the folder path under each result" IsChecked="{Binding SpotlightShowPath, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="Badges" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="13" Grid.Column="1" Content="Show APP / KEY / item-count badges" IsChecked="{Binding SpotlightShowBadges, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="14" Grid.Column="0" Text="Buttons" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="14" Grid.Column="1" Content="Show Manage / Settings / Close buttons" IsChecked="{Binding SpotlightShowUtilityButtons, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="15" Grid.Column="0" Text="Input hints" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="15" Grid.Column="1" Content="Show the keyboard / controller hint bar" IsChecked="{Binding SpotlightShowHints, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="16" Grid.Column="0" Text="Search scope" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="16" Grid.Column="1" Content="Typing searches every folder (off = only the current folder)" IsChecked="{Binding SpotlightSearchAllFolders, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Dock Bar">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Dock Bar" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="A floating icon bar at the bottom of the screen. It scrolls when there are more items than fit, shows a compact clock, and blurs the whole screen when Blur is on." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <Button Content="Use Dock Bar as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="DockBar" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Dock Layout" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="Position" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="0" Grid.Column="1" Content="Place the dock at the top of the screen (off = bottom)" IsChecked="{Binding DockAtTop, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding DockEdgeMarginPx, StringFormat='Distance from screen edge ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="80" TickFrequency="2" Value="{Binding DockEdgeMarginPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding DockIconSizePx, StringFormat='Icon button size ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="36" Maximum="110" TickFrequency="2" Value="{Binding DockIconSizePx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding DockItemCornerRadiusPx, StringFormat='Icon button corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="28" TickFrequency="1" Value="{Binding DockItemCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding DockUtilitySizePx, StringFormat='Back / utility button size ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="30" Maximum="64" TickFrequency="2" Value="{Binding DockUtilitySizePx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding DockSpacingPx, StringFormat='Icon spacing ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="2" Maximum="24" TickFrequency="1" Value="{Binding DockSpacingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding DockPaddingPx, StringFormat='Inner padding ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="2" Maximum="30" TickFrequency="1" Value="{Binding DockPaddingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding DockCornerRadiusPx, StringFormat='Dock corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding DockCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding DockBorderWidthPercent, StringFormat='Border width ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="8" Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding DockBorderWidthPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="Tooltips" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="9" Grid.Column="1" Content="Show item names as tooltips" IsChecked="{Binding DockShowTooltips, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Separator" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the divider before the utility buttons" IsChecked="{Binding DockShowSeparator, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Buttons" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show Manage / Settings / Close buttons on the dock" IsChecked="{Binding DockShowUtilityButtons, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="Input hints" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the keyboard / controller hint bar" IsChecked="{Binding DockShowHints, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Carousel">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <Border Classes="card">
+                        <StackPanel Spacing="12">
+                          <TextBlock Text="Carousel" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="One row of large cards; the focused card is enlarged in the middle. Use the arrow keys, mouse wheel, or click a card. It follows UI scale (also per screen), blur, opacity, background color, accent, fonts and language." Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                          <Button Content="Use Carousel as the menu style" Command="{Binding UseMenuStyleCommand}" CommandParameter="Carousel" HorizontalAlignment="Left" MinHeight="44" Classes="accent" />
+                        </StackPanel>
+                      </Border>
+                      <Border Classes="card">
+                        <StackPanel Spacing="14">
+                          <TextBlock Text="Carousel Cards" FontSize="17" FontWeight="SemiBold" />
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding CarouselCardWidthPx, StringFormat='Card width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="0" Grid.Column="1" Minimum="120" Maximum="360" TickFrequency="10" Value="{Binding CarouselCardWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding CarouselCardHeightPx, StringFormat='Card height ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="1" Grid.Column="1" Minimum="120" Maximum="420" TickFrequency="10" Value="{Binding CarouselCardHeightPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding CarouselCardCornerRadiusPx, StringFormat='Card corner radius ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="1" Value="{Binding CarouselCardCornerRadiusPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding CarouselCenterScalePercent, StringFormat='Focused card scale ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="100" Maximum="200" TickFrequency="5" Value="{Binding CarouselCenterScalePercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding CarouselSpacingPx, StringFormat='Card spacing ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="-40" Maximum="80" TickFrequency="2" Value="{Binding CarouselSpacingPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding CarouselVisibleCards, StringFormat='Visible cards ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="3" Maximum="9" TickFrequency="2" Value="{Binding CarouselVisibleCards, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding CarouselSideOpacityPercent, StringFormat='Side card opacity ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="20" Maximum="100" TickFrequency="5" Value="{Binding CarouselSideOpacityPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding CarouselVerticalPositionPercent, StringFormat='Vertical position ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="7" Grid.Column="1" Minimum="20" Maximum="80" TickFrequency="5" Value="{Binding CarouselVerticalPositionPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="{Binding CarouselAnimationMs, StringFormat='Slide animation ({0} ms)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="8" Grid.Column="1" Minimum="0" Maximum="600" TickFrequency="20" Value="{Binding CarouselAnimationMs, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="Card colors" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="9" Grid.Column="1" Content="Use colorful tiles (off = plain theme cards)" IsChecked="{Binding CarouselUseTileColors, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Labels" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the item name on each card" IsChecked="{Binding CarouselShowLabels, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Folder counts" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the item count on folder cards" IsChecked="{Binding CarouselShowItemCount, Mode=TwoWay}" MinHeight="44" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="Corner Docks">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                    <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
+                      <!-- Card 4: Corner Docks (1/4 Screen Circles) -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Screen Corner Docks (1/4 Circles)" FontSize="17" FontWeight="SemiBold" />
+                  <CheckBox Content="Show 1/4 circle quick-launch docks in screen corners" IsChecked="{Binding ShowCornerDocks, Mode=TwoWay}" MinHeight="48" />
+                      <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowCornerDocks}">
+                        <TextBlock Grid.Column="0" Text="{Binding CornerDockSizePx, StringFormat='Quarter-circle size ({0} px)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Minimum="80" Maximum="280" TickFrequency="10" Value="{Binding CornerDockSizePx, Mode=TwoWay}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14" IsEnabled="{Binding ShowCornerDocks}">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding CornerDockOpacityPercent, StringFormat='Fill opacity ({0}%)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="0" Grid.Column="1" Minimum="30" Maximum="100" Value="{Binding CornerDockOpacityPercent, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding CornerDockHoverGrowPx, StringFormat='Hover grow ({0} px)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="30" Value="{Binding CornerDockHoverGrowPx, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Label" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="2" Grid.Column="1" Content="Show the item name inside the quarter circle" IsChecked="{Binding CornerDockShowLabel, Mode=TwoWay}" MinHeight="40" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding CornerDockIconSizePx, StringFormat='Icon size ({0} px)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="3" Grid.Column="1" Minimum="16" Maximum="64" Value="{Binding CornerDockIconSizePx, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding CornerDockBorderPercent, StringFormat='Border width ({0}%)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding CornerDockBorderPercent, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding CornerDockOffsetPx, StringFormat='Distance from corner ({0} px)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="5" Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding CornerDockOffsetPx, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding CornerDockFontSize, StringFormat='Label font size ({0})'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="6" Grid.Column="1" Minimum="8" Maximum="16" Value="{Binding CornerDockFontSize, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="{Binding CornerDockLabelMaxChars, StringFormat='Label max characters ({0})'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="7" Grid.Column="1" Minimum="4" Maximum="16" Value="{Binding CornerDockLabelMaxChars, Mode=TwoWay}" />
+                        <TextBlock Grid.Row="8" Grid.Column="0" Text="Visibility" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="8" Grid.Column="1" Content="Fade the quarter circles out until the pointer is over them" IsChecked="{Binding CornerDockHideUntilHover, Mode=TwoWay}" MinHeight="40" />
+                        <TextBlock Grid.Row="9" Grid.Column="0" Text="Border" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="9" Grid.Column="1" Content="Draw an outline around each quarter circle" IsChecked="{Binding CornerDockShowBorder, Mode=TwoWay}" MinHeight="40" />
+                        <TextBlock Grid.Row="10" Grid.Column="0" Text="Fill color" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="10" Grid.Column="1" Text="{Binding CornerDockFillColorHex, Mode=TwoWay}" Watermark="Empty = theme color (e.g. #2F343C)" MinHeight="40" />
+                      </Grid>
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14" IsEnabled="{Binding ShowCornerDocks}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Top-Left corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Top-Right corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Bottom-Left corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Bottom-Right corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+              </TabControl>
+              </Border>
+            </TabItem>
+
+            <TabItem Header="{x:Static res:AppStrings.AccessibilityTab}">
+              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+                  <Border Classes="card">
+                    <StackPanel Spacing="14">
+                      <TextBlock Text="{x:Static res:AppStrings.AccessibilityTab}" FontSize="17" FontWeight="SemiBold" />
+                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="High contrast theme" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="0" Grid.Column="1" Content="Strong contrast colors &amp; thick focus borders" IsChecked="{Binding HighContrastTheme, Mode=TwoWay}" MinHeight="40" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Color-blind accent" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ColorBlindAccentOptions}" SelectedItem="{Binding ColorBlindAccent, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding FontScalePercent, StringFormat='Font scale ({0}%)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="2" Grid.Column="1" Minimum="80" Maximum="200" TickFrequency="10" Value="{Binding FontScalePercent, Mode=TwoWay}" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding SoundVolumePercent, StringFormat='Sound cue volume ({0}%)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding SoundVolumePercent, Mode=TwoWay}" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Voice narration" VerticalAlignment="Center" />
+                        <StackPanel Grid.Row="4" Grid.Column="1" Spacing="4">
+                          <CheckBox Content="Speak focused item names and confirmations" IsChecked="{Binding EnableNarration, Mode=TwoWay}" IsEnabled="{Binding IsNarrationAvailable}" MinHeight="40" />
+                          <TextBlock Text="{Binding NarrationAvailabilityReason}" IsVisible="{Binding !IsNarrationAvailable}" Opacity="0.72" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -624,221 +1141,25 @@
                     </StackPanel>
                   </Border>
 
-              <!-- Card 2: Air Mouse & Interaction -->
+              <!-- Interaction (all styles) -->
               <Border Classes="card">
                 <StackPanel Spacing="14">
-                  <TextBlock Text="Air Mouse &amp; Interaction" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <TextBlock Text="Interaction &amp; Behaviour" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HitTargetSizePx, StringFormat='Hit-target size ({0} px)'}" VerticalAlignment="Center" />
                     <Slider Grid.Row="0" Grid.Column="1" Minimum="48" Maximum="96" Value="{Binding HitTargetSizePx, Mode=TwoWay}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding HoverDelayMs, StringFormat='Hover expand delay ({0} ms)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="400" TickFrequency="50" Value="{Binding HoverDelayMs, Mode=TwoWay}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Sound feedback" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Play subtle hover and click sounds" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="48" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Dwell-to-click" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Launch app after hovering for delay (off by default)" IsChecked="{Binding DwellToClick, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Flick-to-launch" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Hold mouse button and flick toward a slice to launch on release" IsChecked="{Binding EnableFlickToLaunch, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Trackpad scrubbing" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Two-finger trackpad scroll scrubs smoothly around radial slices" IsChecked="{Binding EnableTrackpadScrubbing, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Snap cursor to center" VerticalAlignment="Center" />
-                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                      <CheckBox Content="Warp pointer to center hub when menu opens" IsChecked="{Binding SnapCursorToCenter, Mode=TwoWay}" IsEnabled="{Binding IsCursorSnapSupported}" MinHeight="48" />
-                      <TextBlock Text="(Windows/macOS only)" IsVisible="{Binding !IsCursorSnapSupported}" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Sound feedback" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Play subtle hover and click sounds" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Auto-close timeout (sec)" VerticalAlignment="Center" />
-                    <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                      <NumericUpDown Minimum="0"
-                                     Maximum="300"
-                                     Increment="1"
-                                     FormatString="0"
-                                     Value="{Binding AutoCloseSeconds, Mode=TwoWay}"
-                                     MinWidth="120"
-                                     MinHeight="40" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Auto-close timeout (sec)" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                      <NumericUpDown Minimum="0" Maximum="300" Increment="1" FormatString="0" Value="{Binding AutoCloseSeconds, Mode=TwoWay}" MinWidth="120" MinHeight="40" />
                       <TextBlock Text="(0 = never auto-close)" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
                     </StackPanel>
 
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Reduce animations" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Disable fade and scale transitions" IsChecked="{Binding ReduceAnimation, Mode=TwoWay}" MinHeight="48" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 2b: Custom Radial Ring Geometry & Glass Style -->
-              <Border Classes="card">
-                <StackPanel Spacing="14">
-                  <TextBlock Text="Custom Radial Ring Geometry &amp; Layout Sizing" FontSize="17" FontWeight="SemiBold" />
-                  <CheckBox Content="Enable per-category ring capacity &amp; Windows 8 tile sizes"
-                            IsChecked="{Binding EnableCustomLayoutSizing, Mode=TwoWay}"
-                            MinHeight="44" />
-                  <CheckBox Content="Enable custom radial ring geometry &amp; gradient theme (live preview)"
-                            IsChecked="{Binding EnableCustomRingGeometry, Mode=TwoWay}"
-                            MinHeight="44" />
-                  <Grid ColumnDefinitions="210,*"
-                        RowDefinitions="Auto,Auto,Auto,Auto"
-                        RowSpacing="14"
-                        ColumnSpacing="14"
-                        IsEnabled="{Binding EnableCustomRingGeometry}">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RingThicknessScalePercent, StringFormat='Ring thickness ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="0" Grid.Column="1" Minimum="70" Maximum="140" TickFrequency="5" Value="{Binding RingThicknessScalePercent, Mode=TwoWay}" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding RingGapPx, StringFormat='Ring gap ({0} px)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="16" TickFrequency="1" Value="{Binding RingGapPx, Mode=TwoWay}" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding SliceSpacingDegrees, StringFormat='Slice spacing ({0}°)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" Value="{Binding SliceSpacingDegrees, Mode=TwoWay}" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Glass gradient style" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Apply subtle gradient &amp; depth shading to radial slices" IsChecked="{Binding UseGlassGradientStyle, Mode=TwoWay}" MinHeight="48" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-                </StackPanel>
-              </ScrollViewer>
-            </TabItem>
-
-            <TabItem Header="Features &amp; System">
-              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
-                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
-              <!-- Card 3: System & Integrations -->
-              <Border Classes="card">
-                <StackPanel Spacing="14">
-                  <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Run in background" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep running in system tray / menu bar when windows close" IsChecked="{Binding RunInBackground, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Power Menu" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Show OS Power category (Shutdown, Restart, Sleep, etc.)" IsChecked="{Binding ShowPowerMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Media Controls" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Show Media category (Play/Pause, Next, Previous, Volume)" IsChecked="{Binding ShowMediaControls, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recent Launches" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Show Recent category with recently launched apps" IsChecked="{Binding ShowRecentMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Running Apps" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Show Running category to switch between open apps" IsChecked="{Binding ShowRunningApps, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Timer / Pomodoro" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Show Timer category with live countdown in the center hub" IsChecked="{Binding ShowTimerMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Presentation / Focus" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Show Present / Focus category (DND + hide corner docks)" IsChecked="{Binding ShowFocusMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Audio &amp; Display Devices" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="8" Grid.Column="1" Content="Show Devices category (mic mute, audio outputs, target display)" IsChecked="{Binding ShowDeviceSwitcherMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Show date and time" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Show live system date and time in all menu styles" IsChecked="{Binding ShowDateAndTime, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding ClockScalePercent, StringFormat='Clock scale ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="10" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding ClockScalePercent, Mode=TwoWay}" IsEnabled="{Binding ShowDateAndTime}" />
-
-                    <TextBlock Grid.Row="11" Grid.Column="0" Text="Show in taskbar" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="11" Grid.Column="1" Content="Show RadialLauncher in the OS taskbar / Dock (Windows/Linux/macOS)" IsChecked="{Binding ShowInTaskbar, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="12" Grid.Column="0" Text="Show in status bar" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="12" Grid.Column="1" Content="Show RadialLauncher icon in the system tray / status bar (Windows/Linux/macOS)" IsChecked="{Binding ShowInStatusBar, Mode=TwoWay}" MinHeight="48" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 3a2: Startup Splash Screen -->
-              <Border Classes="card">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Startup Splash Screen" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Splash screen image" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Show random splash image on startup" IsChecked="{Binding EnableSplashImage, Mode=TwoWay}" MinHeight="44" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Splash screen sound" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Play random splash sound on startup" IsChecked="{Binding EnableSplashSound, Mode=TwoWay}" MinHeight="44" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Splash assets" VerticalAlignment="Center" />
-                    <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
-                      <Button Click="OnAddSplashImageClicked" MinHeight="44" Margin="0,0,8,4">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <PathIcon Data="{x:Static controls:BuiltInIcons.PhotoIcon}" Width="14" Height="14" />
-                          <TextBlock Text="Add Image" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                      <Button Click="OnAddSplashSoundClicked" MinHeight="44" Margin="0,0,8,4">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
-                          <TextBlock Text="Add Sound" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                      <Button Click="OnManageSplashAssetsClicked" MinHeight="44" Margin="0,0,0,4">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <PathIcon Data="{x:Static controls:BuiltInIcons.Delete}" Width="14" Height="14" />
-                          <TextBlock Text="Manage / Remove Assets..." VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                    </WrapPanel>
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 3b: Open Menu Shortcut -->
-              <Border Classes="card">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Open Menu Shortcut" FontSize="17" FontWeight="SemiBold" />
-                  <TextBlock Text="Create a system shortcut to open the radial menu (--show), or copy the command for KDE Shortcuts / Karabiner / AutoHotkey."
-                             Opacity="0.75"
-                             FontSize="12"
-                             TextWrapping="Wrap" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="14">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Preferred hotkey (Windows)" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding OpenMenuShortcut, Mode=TwoWay}" Watermark="e.g. Ctrl+Alt+R or F9" MinHeight="40" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Command" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ShowCommandPreview}" IsReadOnly="True" MinHeight="40" />
-                  </Grid>
-                  <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Button Command="{Binding CreateMenuShortcutCommand}" Classes="accent" MinHeight="48">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{x:Static controls:BuiltInIcons.LinkIcon}" Width="15" Height="15" />
-                        <TextBlock Text="Create OS Shortcut" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button Click="OnCopyShowCommandClicked" MinHeight="48">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{x:Static controls:BuiltInIcons.CopyIcon}" Width="15" Height="15" />
-                        <TextBlock Text="Copy Command" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 4: Corner Docks (1/4 Screen Circles) -->
-              <Border Classes="card">
-                <StackPanel Spacing="14">
-                  <TextBlock Text="Screen Corner Docks (1/4 Circles)" FontSize="17" FontWeight="SemiBold" />
-                  <CheckBox Content="Show 1/4 circle quick-launch docks in screen corners" IsChecked="{Binding ShowCornerDocks, Mode=TwoWay}" MinHeight="48" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14" IsEnabled="{Binding ShowCornerDocks}">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Top-Left corner" VerticalAlignment="Center" />
-                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Top-Right corner" VerticalAlignment="Center" />
-                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding TopRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Bottom-Left corner" VerticalAlignment="Center" />
-                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomLeftNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Bottom-Right corner" VerticalAlignment="Center" />
-                    <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CornerNodeOptions}" SelectedItem="{Binding BottomRightNode, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Reduce animations" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Disable fade and scale transitions" IsChecked="{Binding ReduceAnimation, Mode=TwoWay}" MinHeight="48" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -1056,47 +1377,270 @@
               </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="{x:Static res:AppStrings.PermissionsTab}">
+            <TabItem Header="Features &amp; System">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+              <!-- Behaviour (all systems) -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Menu Behaviour" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Remember folder" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Reopen the menu in the folder you last used (off = always start at Home)" IsChecked="{Binding RememberLastFolder, Mode=TwoWay}" MinHeight="44" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Focus" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Close the menu when it loses focus" IsChecked="{Binding CloseOnFocusLoss, Mode=TwoWay}" MinHeight="44" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Launch feedback" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Show a notification after an item launches" IsChecked="{Binding ShowLaunchToast, Mode=TwoWay}" MinHeight="44" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- System & OS -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="System &amp; OS Integration" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="System notifications" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                      <CheckBox Content="Use the OS notification system instead of in-app toasts" IsChecked="{Binding UseNativeNotifications, Mode=TwoWay}" IsEnabled="{Binding SupportsNativeNotifications}" MinHeight="44" />
+                      <TextBlock Text="macOS: Notification Center • Linux: notify-send • Windows: in-app toasts are always used" Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Fullscreen apps" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                      <CheckBox Content="Do not open the menu while an exclusive-fullscreen app has focus" IsChecked="{Binding BlockMenuInFullscreen, Mode=TwoWay}" IsEnabled="{Binding IsWindowsHost}" MinHeight="44" />
+                      <TextBlock Text="Windows only (exclusive fullscreen detection)" Opacity="0.7" FontSize="11" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="This system" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="macOS: grant Accessibility and Screen Recording under Permissions for shortcuts and blur." IsVisible="{Binding IsMacHost}" TextWrapping="Wrap" FontSize="12" />
+                      <TextBlock Text="Windows: key shortcuts use SendInput; run the launcher as the same user as the target app." IsVisible="{Binding IsWindowsHost}" TextWrapping="Wrap" FontSize="12" />
+                      <TextBlock Text="Linux: shortcuts need xdotool (X11); Wayland compositors may block focus stealing." IsVisible="{Binding IsLinuxHost}" TextWrapping="Wrap" FontSize="12" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+              <!-- Card 3: System & Integrations -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Run in background" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep running in system tray / menu bar when windows close" IsChecked="{Binding RunInBackground, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Power Menu" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Show OS Power category (Shutdown, Restart, Sleep, etc.)" IsChecked="{Binding ShowPowerMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Media Controls" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Show Media category (Play/Pause, Next, Previous, Volume)" IsChecked="{Binding ShowMediaControls, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recent Launches" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Show Recent category with recently launched apps" IsChecked="{Binding ShowRecentMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Running Apps" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Show Running category to switch between open apps" IsChecked="{Binding ShowRunningApps, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Timer / Pomodoro" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Show Timer category with live countdown in the center hub" IsChecked="{Binding ShowTimerMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Presentation / Focus" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Show Present / Focus category (DND + hide corner docks)" IsChecked="{Binding ShowFocusMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Audio &amp; Display Devices" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="8" Grid.Column="1" Content="Show Devices category (mic mute, audio outputs, target display)" IsChecked="{Binding ShowDeviceSwitcherMenu, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Show date and time" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Show live system date and time in all menu styles" IsChecked="{Binding ShowDateAndTime, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding ClockScalePercent, StringFormat='Clock scale ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="10" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding ClockScalePercent, Mode=TwoWay}" IsEnabled="{Binding ShowDateAndTime}" />
+
+                    <TextBlock Grid.Row="11" Grid.Column="0" Text="Show in taskbar" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="11" Grid.Column="1" Content="Show RadialLauncher in the OS taskbar / Dock (Windows/Linux/macOS)" IsChecked="{Binding ShowInTaskbar, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="12" Grid.Column="0" Text="Show in status bar" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="12" Grid.Column="1" Content="Show RadialLauncher icon in the system tray / status bar (Windows/Linux/macOS)" IsChecked="{Binding ShowInStatusBar, Mode=TwoWay}" MinHeight="48" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 3a2: Startup Splash Screen -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Startup Splash Screen" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Splash screen image" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Show random splash image on startup" IsChecked="{Binding EnableSplashImage, Mode=TwoWay}" MinHeight="44" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Splash screen sound" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Play random splash sound on startup" IsChecked="{Binding EnableSplashSound, Mode=TwoWay}" MinHeight="44" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Splash assets" VerticalAlignment="Center" />
+                    <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                      <Button Click="OnAddSplashImageClicked" MinHeight="44" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.PhotoIcon}" Width="14" Height="14" />
+                          <TextBlock Text="Add Image" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Click="OnAddSplashSoundClicked" MinHeight="44" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                          <TextBlock Text="Add Sound" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Click="OnManageSplashAssetsClicked" MinHeight="44" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{x:Static controls:BuiltInIcons.Delete}" Width="14" Height="14" />
+                          <TextBlock Text="Manage / Remove Assets..." VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </WrapPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card 3b: Open Menu Shortcut -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Open Menu Shortcut" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="Create a system shortcut to open the radial menu (--show), or copy the command for KDE Shortcuts / Karabiner / AutoHotkey."
+                             Opacity="0.75"
+                             FontSize="12"
+                             TextWrapping="Wrap" />
+                  <Grid ColumnDefinitions="210,*,Auto" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Preferred hotkey (Windows)" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding OpenMenuShortcut, Mode=TwoWay}" Watermark="e.g. Ctrl+Alt+R or F9" MinHeight="40" />
+                    <Button Grid.Row="0" Grid.Column="2" Content="Capture" Click="OnCaptureOpenMenuShortcutClicked" MinWidth="110" MinHeight="40" Classes="accent" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Command" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding ShowCommandPreview}" IsReadOnly="True" MinHeight="40" />
+                  </Grid>
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Command="{Binding CreateMenuShortcutCommand}" Classes="accent" MinHeight="48">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.LinkIcon}" Width="15" Height="15" />
+                        <TextBlock Text="Create OS Shortcut" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Click="OnCopyShowCommandClicked" MinHeight="48">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{x:Static controls:BuiltInIcons.CopyIcon}" Width="15" Height="15" />
+                        <TextBlock Text="Copy Command" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="I/O Devices">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                <StackPanel Spacing="12" MaxWidth="780" Margin="4,8,18,48">
                   <Border Classes="card">
-                    <StackPanel Spacing="12">
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Grid.Column="0" Text="{x:Static res:AppStrings.PermissionsTab}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="{x:Static res:AppStrings.RecheckPermissions}" Command="{Binding RefreshPermissionsCommand}" MinHeight="40" />
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="Input &amp; Output Devices" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Every display, sound device, keyboard, mouse and controller the system reports. Use the buttons to change what the OS lets us change."
+                                     Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Command="{Binding RefreshDevicesCommand}" IsEnabled="{Binding !IsScanningDevices}" MinHeight="40" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.RefreshIcon}" Width="14" Height="14" />
+                            <TextBlock Text="Rescan" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
                       </Grid>
-                      <ItemsControl ItemsSource="{Binding PermissionItems}">
+                      <TextBlock Text="{Binding DeviceStatus}" IsVisible="{Binding DeviceStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="210,*" ColumnSpacing="10" IsVisible="{Binding SupportsVolumeControl}">
+                        <TextBlock Grid.Column="0" Text="{Binding OutputVolumePercent, StringFormat='Output volume ({0}%)'}" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding OutputVolumePercent, Mode=TwoWay}" />
+                      </Grid>
+                      <Button Content="Toggle microphone mute" Command="{Binding ToggleMicMuteCommand}" HorizontalAlignment="Left" MinHeight="36" />
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="card">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Text="This computer" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Copy system info" Click="OnCopySystemInfoClicked" MinHeight="36" />
+                      </Grid>
+                      <ItemsControl ItemsSource="{Binding SystemInfoGroups}">
                         <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <Border Padding="12" Margin="0,4" CornerRadius="8" Background="{DynamicResource ThemeSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}">
-                              <StackPanel Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                  <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                  <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="Bold" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBlock Text="{Binding Reason}" Opacity="0.82" TextWrapping="Wrap" FontSize="12" />
-                                <TextBlock Text="{Binding FixInstructions}" Opacity="0.72" TextWrapping="Wrap" FontSize="12" />
-                                <WrapPanel Orientation="Horizontal">
-                                  <Button Content="{x:Static res:AppStrings.OpenSystemSettings}"
-                                          Tag="{Binding SystemSettingsTarget}"
-                                          Click="OnOpenPermissionSettingsClicked"
-                                          IsVisible="{Binding CanOpenSystemSettings}"
-                                          MinHeight="36"
-                                          Margin="0,4,8,0" />
-                                  <Button Content="{x:Static res:AppStrings.CopyRule}"
-                                          Tag="{Binding CopyableSnippet}"
-                                          Click="OnCopyPermissionRuleClicked"
-                                          IsVisible="{Binding CopyableSnippet, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                          MinHeight="36"
-                                          Margin="0,4,0,0" />
-                                </WrapPanel>
-                              </StackPanel>
-                            </Border>
+                          <DataTemplate DataType="vm:SystemInfoGroupViewModel">
+                            <StackPanel Spacing="4" Margin="0,4,0,8">
+                              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
+                              <ItemsControl ItemsSource="{Binding Items}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Grid ColumnDefinitions="190,*" ColumnSpacing="12" Margin="0,2">
+                                      <TextBlock Grid.Column="0" Text="{Binding Label}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                      <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" IsHitTestVisible="True" />
+                                    </Grid>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
                     </StackPanel>
                   </Border>
+
+                  <ItemsControl ItemsSource="{Binding DeviceSections}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:DeviceSectionViewModel">
+                        <Border Classes="card" Margin="0,0,0,10">
+                          <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                              <TextBlock Grid.Column="0" Text="{Binding Heading}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                              <Button Grid.Column="1" Content="Open OS settings"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).OpenOsSettingsForCommand}"
+                                      CommandParameter="{Binding}" MinHeight="34" />
+                            </Grid>
+                            <TextBlock Text="{Binding EmptyText}" IsVisible="{Binding IsEmpty}" Opacity="0.65" FontSize="12" />
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:DeviceRowViewModel">
+                                  <Border Padding="10,8" Margin="0,2" CornerRadius="8" BorderThickness="1"
+                                          BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeSurfaceBrush}">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                      <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                          <Border IsVisible="{Binding IsDefault}" CornerRadius="6" Padding="6,1" VerticalAlignment="Center"
+                                                  Background="{DynamicResource ThemeAccentBrush}">
+                                            <TextBlock Text="DEFAULT" FontSize="10" FontWeight="Bold" Foreground="White" />
+                                          </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Detail}" Opacity="0.65" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                      </StackPanel>
+                                      <Button Grid.Column="1" Content="Set as default" IsVisible="{Binding IsAudio}" IsEnabled="{Binding !IsDefault}" MinHeight="34"
+                                              Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SetDefaultAudioCommand}" CommandParameter="{Binding}" />
+                                      <Button Grid.Column="1" Content="Test rumble" IsVisible="{Binding IsController}" MinHeight="34"
+                                              Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).TestRumbleCommand}" />
+                                      <Button Grid.Column="1" Content="Use as target screen" IsVisible="{Binding IsDisplay}" MinHeight="34"
+                                              Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).UseDisplayAsTargetCommand}" CommandParameter="{Binding}" />
+                                      <Button Grid.Column="2" Content="Scale…" IsVisible="{Binding IsDisplay}" MinHeight="34"
+                                              Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).EditScaleForDisplayCommand}" CommandParameter="{Binding}" />
+                                    </Grid>
+                                  </Border>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -1144,31 +1688,96 @@
               </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="{x:Static res:AppStrings.AccessibilityTab}">
+            <TabItem Header="Predefined Shortcuts">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
+                <StackPanel Spacing="12" MaxWidth="740" Margin="4,8,18,48">
+                  <TextBlock Text="Common system shortcuts. Copy one, then paste it into a Shortcut item in the Menu Editor."
+                             Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding ShortcutSearchText, Mode=TwoWay}"
+                           Watermark="Search shortcuts by name, keys or description..."
+                           MinHeight="42" />
+                  <TextBlock Text="No shortcuts match your search."
+                             IsVisible="{Binding HasNoShortcutMatches}"
+                             Opacity="0.7" HorizontalAlignment="Center" Margin="0,12" />
+                  <TextBlock Text="Dev mode (--dev): showing every OS."
+                             IsVisible="{Binding IsDevLaunch}"
+                             Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" />
+                  <ItemsControl ItemsSource="{Binding PredefinedShortcutGroups}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:PredefinedShortcutGroup">
+                        <StackPanel Spacing="8" Margin="0,0,0,12">
+                          <Border Classes="card" Padding="12,10">
+                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" />
+                          </Border>
+                      <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:PredefinedShortcut">
+                            <Border Classes="card" Margin="0,0,0,8" Padding="12">
+                              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                  <TextBlock Text="{Binding Description}" Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox Grid.Column="1" Text="{Binding Keys, Mode=OneWay}" IsReadOnly="True" MinWidth="200" MinHeight="38" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Tag="{Binding Keys}" Click="OnCopyPredefinedShortcutClicked" MinHeight="38" VerticalAlignment="Center">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{x:Static controls:BuiltInIcons.CopyIcon}" Width="14" Height="14" />
+                                    <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="{x:Static res:AppStrings.PermissionsTab}">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
                   <Border Classes="card">
-                    <StackPanel Spacing="14">
-                      <TextBlock Text="{x:Static res:AppStrings.AccessibilityTab}" FontSize="17" FontWeight="SemiBold" />
-                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="High contrast theme" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="0" Grid.Column="1" Content="Strong contrast colors &amp; thick focus borders" IsChecked="{Binding HighContrastTheme, Mode=TwoWay}" MinHeight="40" />
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Color-blind accent" VerticalAlignment="Center" />
-                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ColorBlindAccentOptions}" SelectedItem="{Binding ColorBlindAccent, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding FontScalePercent, StringFormat='Font scale ({0}%)'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="2" Grid.Column="1" Minimum="80" Maximum="200" TickFrequency="10" Value="{Binding FontScalePercent, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding SoundVolumePercent, StringFormat='Sound cue volume ({0}%)'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding SoundVolumePercent, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Voice narration" VerticalAlignment="Center" />
-                        <StackPanel Grid.Row="4" Grid.Column="1" Spacing="4">
-                          <CheckBox Content="Speak focused item names and confirmations" IsChecked="{Binding EnableNarration, Mode=TwoWay}" IsEnabled="{Binding IsNarrationAvailable}" MinHeight="40" />
-                          <TextBlock Text="{Binding NarrationAvailabilityReason}" IsVisible="{Binding !IsNarrationAvailable}" Opacity="0.72" FontSize="12" TextWrapping="Wrap" />
-                        </StackPanel>
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{x:Static res:AppStrings.PermissionsTab}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="{x:Static res:AppStrings.RecheckPermissions}" Command="{Binding RefreshPermissionsCommand}" MinHeight="40" />
                       </Grid>
+                      <ItemsControl ItemsSource="{Binding PermissionItems}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Padding="12" Margin="0,4" CornerRadius="8" Background="{DynamicResource ThemeSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                              <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                  <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Status}" FontWeight="Bold" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBlock Text="{Binding Reason}" Opacity="0.82" TextWrapping="Wrap" FontSize="12" />
+                                <TextBlock Text="{Binding FixInstructions}" Opacity="0.72" TextWrapping="Wrap" FontSize="12" />
+                                <WrapPanel Orientation="Horizontal">
+                                  <Button Content="{x:Static res:AppStrings.OpenSystemSettings}"
+                                          Tag="{Binding SystemSettingsTarget}"
+                                          Click="OnOpenPermissionSettingsClicked"
+                                          IsVisible="{Binding CanOpenSystemSettings}"
+                                          MinHeight="36"
+                                          Margin="0,4,8,0" />
+                                  <Button Content="{x:Static res:AppStrings.CopyRule}"
+                                          Tag="{Binding CopyableSnippet}"
+                                          Click="OnCopyPermissionRuleClicked"
+                                          IsVisible="{Binding CopyableSnippet, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                          MinHeight="36"
+                                          Margin="0,4,0,0" />
+                                </WrapPanel>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -1296,9 +1905,22 @@
                 </StackPanel>
               </Border>
 
-              <TabControl>
+              <TabControl Classes="level2">
                 <TabItem Header="Mouse and Keyboard">
-                  <Border Classes="card" Margin="0,10,0,0">
+                  <StackPanel Spacing="12" Margin="0,10,0,0">
+                  <Border Classes="card">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="Open Menu Hotkey" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Click Capture, then press the key combination. OS-reserved combos can't be captured; type them instead."
+                                 Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                      <Grid ColumnDefinitions="210,*,Auto" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Text="Open menu" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding OpenMenuShortcut, Mode=TwoWay}" Watermark="e.g. Ctrl+Alt+R" MinHeight="38" />
+                        <Button Grid.Column="2" Content="Capture" Click="OnCaptureOpenMenuShortcutClicked" MinWidth="120" MinHeight="38" Classes="accent" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="card">
                     <StackPanel Spacing="12">
                       <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Grid.Column="0" Spacing="2">
@@ -1346,6 +1968,7 @@
                       </Grid>
                     </StackPanel>
                   </Border>
+                  </StackPanel>
                 </TabItem>
 
                 <TabItem Header="Xbox Controller">

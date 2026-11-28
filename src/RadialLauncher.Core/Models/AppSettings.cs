@@ -8,7 +8,7 @@ public sealed class AppSettings
     public const int MinHoverDelayMs = 100;
     public const int MaxHoverDelayMs = 400;
     public const int MinUiScalePercent = 50;
-    public const int MaxUiScalePercent = 250;
+    public const int MaxUiScalePercent = 550;
 
     public MenuStyleMode MenuStyle { get; set; } = MenuStyleMode.Auto;
     public ThemePreference Theme { get; set; } = ThemePreference.FollowSystem;
@@ -40,6 +40,22 @@ public sealed class AppSettings
     public bool EnableSoundFeedback { get; set; }
     public bool SnapCursorToCenter { get; set; }
     public int UiScalePercent { get; set; } = 100;
+
+    /// <summary>When true, <see cref="UiScaleByScreen"/> overrides <see cref="UiScalePercent"/> per target screen.</summary>
+    public bool SaveScalePerScreen { get; set; }
+    public Dictionary<string, int> UiScaleByScreen { get; set; } = new();
+
+    /// <summary>Key used in <see cref="UiScaleByScreen"/>: one entry per screen and menu style ("Screen 1|Radial").</summary>
+    public static string ScaleKey(string screenName, MenuStyleMode style) =>
+        $"{screenName}|{(style == MenuStyleMode.Auto ? MenuStyleMode.Radial : style)}";
+
+    /// <summary>Scale for the screen a menu is currently opening on (not persisted).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? RuntimeUiScaleOverride { get; set; }
+
+    /// <summary>The scale rendering code should use: the per-screen override when set, otherwise the global scale.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int EffectiveUiScalePercent => Math.Clamp(RuntimeUiScaleOverride ?? UiScalePercent, MinUiScalePercent, MaxUiScalePercent);
     public bool ShowRecentMenu { get; set; }
     public bool ShowMediaControls { get; set; }
     public bool ShowRunningApps { get; set; }
@@ -59,6 +75,112 @@ public sealed class AppSettings
     public int RingGapPx { get; set; } = 5;
     public int SliceSpacingDegrees { get; set; } = 2;
     public bool UseGlassGradientStyle { get; set; }
+    /// <summary>When false (default) deep radial layers keep their ring size instead of shrinking to fit.</summary>
+    public bool ShrinkDeepRings { get; set; }
+
+    // Per-menu-style options (Settings -> Themes)
+    public int RadialIconScalePercent { get; set; } = 100;
+    public bool RadialLabelsOnHoverOnly { get; set; } = false;
+    public bool TileOpenFoldersInNewPage { get; set; } = true;
+    public int TileScalePercent { get; set; } = 100;
+    public int ClassicCardWidthPx { get; set; } = 164;
+    public bool ClassicSearchSubfolders { get; set; } = false;
+    public int SpotlightMaxResults { get; set; } = 40;
+    public bool SpotlightShowPath { get; set; } = true;
+    public bool DockAtTop { get; set; } = false;
+    public int DockIconSizePx { get; set; } = 56;
+    public int CornerDockSizePx { get; set; } = 116;
+    public bool RadialShowCenterTitle { get; set; } = true;
+    public int RadialHoverEmphasisPercent { get; set; } = 100;
+    public bool RadialShowShortcutPills { get; set; } = true;
+    public int ClassicCardHeightPx { get; set; } = 116;
+    public bool ClassicShowFolderBadge { get; set; } = true;
+    public bool ClassicShowShortcutBadges { get; set; } = true;
+    public bool TileRandomColors { get; set; } = true;
+    public bool TileShowItemCount { get; set; } = true;
+    public int TileSpacingPx { get; set; } = 5;
+    public int SpotlightWidthPx { get; set; } = 840;
+    public bool SpotlightShowBadges { get; set; } = true;
+    public bool SpotlightSearchAllFolders { get; set; } = true;
+    public bool DockShowHints { get; set; } = true;
+    public int DockSpacingPx { get; set; } = 8;
+    public bool DockShowUtilityButtons { get; set; } = true;
+    public int CornerDockOpacityPercent { get; set; } = 100;
+    public int CornerDockHoverGrowPx { get; set; } = 6;
+    public bool CornerDockShowLabel { get; set; } = true;
+    public int RadialHubSizePercent { get; set; } = 100;
+    public int RadialBorderWidthPercent { get; set; } = 100;
+    public bool ClassicShowBreadcrumbs { get; set; } = true;
+    public int ClassicCardCornerRadiusPx { get; set; } = 12;
+    public int ClassicLabelFontSize { get; set; } = 14;
+    public int TileCornerRadiusPx { get; set; } = 3;
+    public bool TileShowShortcutKeys { get; set; } = true;
+    public int TileLabelFontSize { get; set; } = 13;
+    public int SpotlightSearchFontSize { get; set; } = 18;
+    public int SpotlightResultFontSize { get; set; } = 17;
+    public bool SpotlightUpperPosition { get; set; } = false;
+    public int DockCornerRadiusPx { get; set; } = 22;
+    public int DockEdgeMarginPx { get; set; } = 16;
+    public int CornerDockBorderPercent { get; set; } = 100;
+    public int CornerDockIconSizePx { get; set; } = 26;
+    public int RadialSliceOpacityPercent { get; set; } = 100;
+    public int RadialLabelFontScalePercent { get; set; } = 100;
+    public bool RadialShowPagination { get; set; } = true;
+    public int RadialLabelMaxChars { get; set; } = 14;
+    public int ClassicCardSpacingPx { get; set; } = 6;
+    public int ClassicIconSizePx { get; set; } = 36;
+    public bool ClassicShowSearchBox { get; set; } = true;
+    public int ClassicLabelMaxLines { get; set; } = 2;
+    public int TileIconSizePx { get; set; } = 40;
+    public bool TileShowSearchBox { get; set; } = true;
+    public bool TileShowTitle { get; set; } = true;
+    public int TileBrightnessPercent { get; set; } = 100;
+    public int SpotlightRowPaddingPx { get; set; } = 3;
+    public int SpotlightIconSizePx { get; set; } = 30;
+    public bool SpotlightShowHints { get; set; } = true;
+    public int SpotlightCornerRadiusPx { get; set; } = 16;
+    public bool SpotlightShowUtilityButtons { get; set; } = true;
+    public bool DockShowTooltips { get; set; } = true;
+    public int DockPaddingPx { get; set; } = 12;
+    public int DockBorderWidthPercent { get; set; } = 100;
+    public bool DockShowSeparator { get; set; } = true;
+    public int CornerDockOffsetPx { get; set; } = 0;
+    public int CornerDockLabelMaxChars { get; set; } = 10;
+    public bool CornerDockHideUntilHover { get; set; } = false;
+    public bool RadialIconTintOnHover { get; set; } = true;
+    public int RadialLabelBackingPercent { get; set; } = 100;
+    public int ClassicHeaderCornerRadiusPx { get; set; } = 12;
+    public bool ClassicShowHeaderButtons { get; set; } = true;
+    public int ClassicCardBorderWidthPx { get; set; } = 1;
+    public int TileHeaderFontSize { get; set; } = 26;
+    public bool TileShowHeaderButtons { get; set; } = true;
+    public int SpotlightMaxListHeightPx { get; set; } = 560;
+    public int SpotlightBorderWidthPx { get; set; } = 2;
+    public bool SpotlightShowSearchIcon { get; set; } = true;
+    public int SpotlightPaddingPx { get; set; } = 16;
+    public int DockItemCornerRadiusPx { get; set; } = 14;
+    public int DockUtilitySizePx { get; set; } = 44;
+    public bool CornerDockShowBorder { get; set; } = true;
+    public string? CornerDockFillColorHex { get; set; }
+    public bool RememberLastFolder { get; set; } = false;
+    public bool ShowLaunchToast { get; set; } = false;
+    public bool UseNativeNotifications { get; set; } = false;
+    public bool BlockMenuInFullscreen { get; set; } = false;
+    public bool CloseOnFocusLoss { get; set; } = false;
+    public string? BackgroundColorHex { get; set; }
+    public int CarouselCardWidthPx { get; set; } = 200;
+    public int CarouselCardHeightPx { get; set; } = 240;
+    public int CarouselVisibleCards { get; set; } = 5;
+    public int CarouselCenterScalePercent { get; set; } = 140;
+    public int CarouselSpacingPx { get; set; } = 16;
+    public int CarouselCardCornerRadiusPx { get; set; } = 18;
+    public int CarouselSideOpacityPercent { get; set; } = 60;
+    public int CarouselAnimationMs { get; set; } = 180;
+    public int CarouselVerticalPositionPercent { get; set; } = 50;
+    public bool CarouselShowLabels { get; set; } = true;
+    public bool CarouselUseTileColors { get; set; } = true;
+    public bool CarouselShowItemCount { get; set; } = true;
+    public int CornerDockFontSize { get; set; } = 11;
     public bool EnableFlickToLaunch { get; set; }
     public bool EnableCustomLayoutSizing { get; set; }
     public bool EnableTrackpadScrubbing { get; set; }
@@ -135,8 +257,70 @@ public sealed class AppSettings
         HoverDelayMs = HoverDelayMs <= 0 ? 0 : Math.Clamp(HoverDelayMs, MinHoverDelayMs, MaxHoverDelayMs);
         AutoCloseSeconds = Math.Max(0, AutoCloseSeconds);
         UiScalePercent = Math.Clamp(UiScalePercent, MinUiScalePercent, MaxUiScalePercent);
+        UiScaleByScreen ??= new Dictionary<string, int>();
+        foreach (var key in UiScaleByScreen.Keys.ToList())
+            UiScaleByScreen[key] = Math.Clamp(UiScaleByScreen[key], MinUiScalePercent, MaxUiScalePercent);
         RingThicknessScalePercent = Math.Clamp(RingThicknessScalePercent, 70, 140);
         RingGapPx = Math.Clamp(RingGapPx, 0, 16);
+        RadialLabelBackingPercent = Math.Clamp(RadialLabelBackingPercent, 0, 100);
+        ClassicHeaderCornerRadiusPx = Math.Clamp(ClassicHeaderCornerRadiusPx, 0, 28);
+        ClassicCardBorderWidthPx = Math.Clamp(ClassicCardBorderWidthPx, 0, 5);
+        TileHeaderFontSize = Math.Clamp(TileHeaderFontSize, 16, 48);
+        SpotlightMaxListHeightPx = Math.Clamp(SpotlightMaxListHeightPx, 200, 900);
+        SpotlightBorderWidthPx = Math.Clamp(SpotlightBorderWidthPx, 0, 6);
+        SpotlightPaddingPx = Math.Clamp(SpotlightPaddingPx, 4, 40);
+        DockItemCornerRadiusPx = Math.Clamp(DockItemCornerRadiusPx, 0, 28);
+        DockUtilitySizePx = Math.Clamp(DockUtilitySizePx, 30, 64);
+        CarouselCardWidthPx = Math.Clamp(CarouselCardWidthPx, 120, 360);
+        CarouselCardHeightPx = Math.Clamp(CarouselCardHeightPx, 120, 420);
+        CarouselVisibleCards = Math.Clamp(CarouselVisibleCards, 3, 9);
+        CarouselCenterScalePercent = Math.Clamp(CarouselCenterScalePercent, 100, 200);
+        CarouselSpacingPx = Math.Clamp(CarouselSpacingPx, -40, 80);
+        CarouselCardCornerRadiusPx = Math.Clamp(CarouselCardCornerRadiusPx, 0, 40);
+        CarouselSideOpacityPercent = Math.Clamp(CarouselSideOpacityPercent, 20, 100);
+        CarouselAnimationMs = Math.Clamp(CarouselAnimationMs, 0, 600);
+        CarouselVerticalPositionPercent = Math.Clamp(CarouselVerticalPositionPercent, 20, 80);
+        RadialSliceOpacityPercent = Math.Clamp(RadialSliceOpacityPercent, 30, 100);
+        RadialLabelFontScalePercent = Math.Clamp(RadialLabelFontScalePercent, 70, 160);
+        RadialLabelMaxChars = Math.Clamp(RadialLabelMaxChars, 6, 24);
+        ClassicCardSpacingPx = Math.Clamp(ClassicCardSpacingPx, 0, 30);
+        ClassicIconSizePx = Math.Clamp(ClassicIconSizePx, 20, 80);
+        ClassicLabelMaxLines = Math.Clamp(ClassicLabelMaxLines, 1, 4);
+        TileIconSizePx = Math.Clamp(TileIconSizePx, 20, 80);
+        TileBrightnessPercent = Math.Clamp(TileBrightnessPercent, 50, 130);
+        SpotlightRowPaddingPx = Math.Clamp(SpotlightRowPaddingPx, 0, 16);
+        SpotlightIconSizePx = Math.Clamp(SpotlightIconSizePx, 16, 48);
+        SpotlightCornerRadiusPx = Math.Clamp(SpotlightCornerRadiusPx, 0, 40);
+        DockPaddingPx = Math.Clamp(DockPaddingPx, 2, 30);
+        DockBorderWidthPercent = Math.Clamp(DockBorderWidthPercent, 0, 300);
+        CornerDockOffsetPx = Math.Clamp(CornerDockOffsetPx, 0, 60);
+        CornerDockLabelMaxChars = Math.Clamp(CornerDockLabelMaxChars, 4, 16);
+        CornerDockFontSize = Math.Clamp(CornerDockFontSize, 8, 16);
+        RadialHubSizePercent = Math.Clamp(RadialHubSizePercent, 70, 140);
+        RadialBorderWidthPercent = Math.Clamp(RadialBorderWidthPercent, 0, 300);
+        ClassicCardCornerRadiusPx = Math.Clamp(ClassicCardCornerRadiusPx, 0, 28);
+        ClassicLabelFontSize = Math.Clamp(ClassicLabelFontSize, 11, 22);
+        TileCornerRadiusPx = Math.Clamp(TileCornerRadiusPx, 0, 20);
+        TileLabelFontSize = Math.Clamp(TileLabelFontSize, 10, 20);
+        SpotlightSearchFontSize = Math.Clamp(SpotlightSearchFontSize, 12, 30);
+        SpotlightResultFontSize = Math.Clamp(SpotlightResultFontSize, 12, 26);
+        DockCornerRadiusPx = Math.Clamp(DockCornerRadiusPx, 0, 40);
+        DockEdgeMarginPx = Math.Clamp(DockEdgeMarginPx, 0, 80);
+        CornerDockBorderPercent = Math.Clamp(CornerDockBorderPercent, 0, 300);
+        CornerDockIconSizePx = Math.Clamp(CornerDockIconSizePx, 16, 64);
+        RadialHoverEmphasisPercent = Math.Clamp(RadialHoverEmphasisPercent, 0, 200);
+        ClassicCardHeightPx = Math.Clamp(ClassicCardHeightPx, 90, 260);
+        TileSpacingPx = Math.Clamp(TileSpacingPx, 0, 20);
+        SpotlightWidthPx = Math.Clamp(SpotlightWidthPx, 520, 1400);
+        DockSpacingPx = Math.Clamp(DockSpacingPx, 2, 24);
+        CornerDockOpacityPercent = Math.Clamp(CornerDockOpacityPercent, 30, 100);
+        CornerDockHoverGrowPx = Math.Clamp(CornerDockHoverGrowPx, 0, 30);
+        RadialIconScalePercent = Math.Clamp(RadialIconScalePercent, 50, 160);
+        TileScalePercent = Math.Clamp(TileScalePercent, 60, 160);
+        ClassicCardWidthPx = Math.Clamp(ClassicCardWidthPx, 110, 300);
+        SpotlightMaxResults = Math.Clamp(SpotlightMaxResults, 5, 60);
+        DockIconSizePx = Math.Clamp(DockIconSizePx, 36, 110);
+        CornerDockSizePx = Math.Clamp(CornerDockSizePx, 80, 280);
         SliceSpacingDegrees = Math.Clamp(SliceSpacingDegrees, 0, 8);
         CornerAssignments ??= new Dictionary<ScreenCorner, Guid?>();
         RemovedSplashAssets ??= new List<string>();
@@ -189,6 +373,9 @@ public sealed class AppSettings
         EnableSoundFeedback = EnableSoundFeedback,
         SnapCursorToCenter = SnapCursorToCenter,
         UiScalePercent = UiScalePercent,
+        SaveScalePerScreen = SaveScalePerScreen,
+        UiScaleByScreen = new Dictionary<string, int>(UiScaleByScreen ?? new Dictionary<string, int>()),
+        RuntimeUiScaleOverride = RuntimeUiScaleOverride,
         ShowRecentMenu = ShowRecentMenu,
         ShowMediaControls = ShowMediaControls,
         ShowRunningApps = ShowRunningApps,
@@ -208,6 +395,109 @@ public sealed class AppSettings
         RingGapPx = RingGapPx,
         SliceSpacingDegrees = SliceSpacingDegrees,
         UseGlassGradientStyle = UseGlassGradientStyle,
+        ShrinkDeepRings = ShrinkDeepRings,
+        RadialIconScalePercent = RadialIconScalePercent,
+        RadialLabelsOnHoverOnly = RadialLabelsOnHoverOnly,
+        TileOpenFoldersInNewPage = TileOpenFoldersInNewPage,
+        TileScalePercent = TileScalePercent,
+        ClassicCardWidthPx = ClassicCardWidthPx,
+        ClassicSearchSubfolders = ClassicSearchSubfolders,
+        SpotlightMaxResults = SpotlightMaxResults,
+        SpotlightShowPath = SpotlightShowPath,
+        DockAtTop = DockAtTop,
+        DockIconSizePx = DockIconSizePx,
+        CornerDockSizePx = CornerDockSizePx,
+        RadialShowCenterTitle = RadialShowCenterTitle,
+        RadialHoverEmphasisPercent = RadialHoverEmphasisPercent,
+        RadialShowShortcutPills = RadialShowShortcutPills,
+        ClassicCardHeightPx = ClassicCardHeightPx,
+        ClassicShowFolderBadge = ClassicShowFolderBadge,
+        ClassicShowShortcutBadges = ClassicShowShortcutBadges,
+        TileRandomColors = TileRandomColors,
+        TileShowItemCount = TileShowItemCount,
+        TileSpacingPx = TileSpacingPx,
+        SpotlightWidthPx = SpotlightWidthPx,
+        SpotlightShowBadges = SpotlightShowBadges,
+        SpotlightSearchAllFolders = SpotlightSearchAllFolders,
+        DockShowHints = DockShowHints,
+        DockSpacingPx = DockSpacingPx,
+        DockShowUtilityButtons = DockShowUtilityButtons,
+        CornerDockOpacityPercent = CornerDockOpacityPercent,
+        CornerDockHoverGrowPx = CornerDockHoverGrowPx,
+        CornerDockShowLabel = CornerDockShowLabel,
+        RadialHubSizePercent = RadialHubSizePercent,
+        RadialBorderWidthPercent = RadialBorderWidthPercent,
+        ClassicShowBreadcrumbs = ClassicShowBreadcrumbs,
+        ClassicCardCornerRadiusPx = ClassicCardCornerRadiusPx,
+        ClassicLabelFontSize = ClassicLabelFontSize,
+        TileCornerRadiusPx = TileCornerRadiusPx,
+        TileShowShortcutKeys = TileShowShortcutKeys,
+        TileLabelFontSize = TileLabelFontSize,
+        SpotlightSearchFontSize = SpotlightSearchFontSize,
+        SpotlightResultFontSize = SpotlightResultFontSize,
+        SpotlightUpperPosition = SpotlightUpperPosition,
+        DockCornerRadiusPx = DockCornerRadiusPx,
+        DockEdgeMarginPx = DockEdgeMarginPx,
+        CornerDockBorderPercent = CornerDockBorderPercent,
+        CornerDockIconSizePx = CornerDockIconSizePx,
+        RadialSliceOpacityPercent = RadialSliceOpacityPercent,
+        RadialLabelFontScalePercent = RadialLabelFontScalePercent,
+        RadialShowPagination = RadialShowPagination,
+        RadialLabelMaxChars = RadialLabelMaxChars,
+        ClassicCardSpacingPx = ClassicCardSpacingPx,
+        ClassicIconSizePx = ClassicIconSizePx,
+        ClassicShowSearchBox = ClassicShowSearchBox,
+        ClassicLabelMaxLines = ClassicLabelMaxLines,
+        TileIconSizePx = TileIconSizePx,
+        TileShowSearchBox = TileShowSearchBox,
+        TileShowTitle = TileShowTitle,
+        TileBrightnessPercent = TileBrightnessPercent,
+        SpotlightRowPaddingPx = SpotlightRowPaddingPx,
+        SpotlightIconSizePx = SpotlightIconSizePx,
+        SpotlightShowHints = SpotlightShowHints,
+        SpotlightCornerRadiusPx = SpotlightCornerRadiusPx,
+        SpotlightShowUtilityButtons = SpotlightShowUtilityButtons,
+        DockShowTooltips = DockShowTooltips,
+        DockPaddingPx = DockPaddingPx,
+        DockBorderWidthPercent = DockBorderWidthPercent,
+        DockShowSeparator = DockShowSeparator,
+        CornerDockOffsetPx = CornerDockOffsetPx,
+        CornerDockLabelMaxChars = CornerDockLabelMaxChars,
+        CornerDockHideUntilHover = CornerDockHideUntilHover,
+        RadialIconTintOnHover = RadialIconTintOnHover,
+        RadialLabelBackingPercent = RadialLabelBackingPercent,
+        ClassicHeaderCornerRadiusPx = ClassicHeaderCornerRadiusPx,
+        ClassicShowHeaderButtons = ClassicShowHeaderButtons,
+        ClassicCardBorderWidthPx = ClassicCardBorderWidthPx,
+        TileHeaderFontSize = TileHeaderFontSize,
+        TileShowHeaderButtons = TileShowHeaderButtons,
+        SpotlightMaxListHeightPx = SpotlightMaxListHeightPx,
+        SpotlightBorderWidthPx = SpotlightBorderWidthPx,
+        SpotlightShowSearchIcon = SpotlightShowSearchIcon,
+        SpotlightPaddingPx = SpotlightPaddingPx,
+        DockItemCornerRadiusPx = DockItemCornerRadiusPx,
+        DockUtilitySizePx = DockUtilitySizePx,
+        CornerDockShowBorder = CornerDockShowBorder,
+        CornerDockFillColorHex = CornerDockFillColorHex,
+        RememberLastFolder = RememberLastFolder,
+        ShowLaunchToast = ShowLaunchToast,
+        UseNativeNotifications = UseNativeNotifications,
+        BlockMenuInFullscreen = BlockMenuInFullscreen,
+        CloseOnFocusLoss = CloseOnFocusLoss,
+        BackgroundColorHex = BackgroundColorHex,
+        CarouselCardWidthPx = CarouselCardWidthPx,
+        CarouselCardHeightPx = CarouselCardHeightPx,
+        CarouselVisibleCards = CarouselVisibleCards,
+        CarouselCenterScalePercent = CarouselCenterScalePercent,
+        CarouselSpacingPx = CarouselSpacingPx,
+        CarouselCardCornerRadiusPx = CarouselCardCornerRadiusPx,
+        CarouselSideOpacityPercent = CarouselSideOpacityPercent,
+        CarouselAnimationMs = CarouselAnimationMs,
+        CarouselVerticalPositionPercent = CarouselVerticalPositionPercent,
+        CarouselShowLabels = CarouselShowLabels,
+        CarouselUseTileColors = CarouselUseTileColors,
+        CarouselShowItemCount = CarouselShowItemCount,
+        CornerDockFontSize = CornerDockFontSize,
         EnableFlickToLaunch = EnableFlickToLaunch,
         EnableCustomLayoutSizing = EnableCustomLayoutSizing,
         EnableTrackpadScrubbing = EnableTrackpadScrubbing,

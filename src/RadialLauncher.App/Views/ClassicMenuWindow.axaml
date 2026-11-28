@@ -3,13 +3,16 @@
         xmlns:controls="using:RadialLauncher.App.Controls"
         x:Class="RadialLauncher.App.Views.ClassicMenuWindow"
         Title="RadialLauncher"
-        Width="780"
-        Height="600"
-        MinWidth="500"
-        MinHeight="400"
+        CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
         Background="{DynamicResource ThemeSurfaceBrush}"
         Foreground="{DynamicResource ThemeTextBrush}"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="Manual">
   <Window.Styles>
     <Style Selector="Button.tile">
       <Setter Property="Background" Value="{DynamicResource ThemeCardBrush}" />
@@ -63,7 +66,7 @@
     </Border>
 
     <!-- Header bar: Back + Breadcrumbs + Filter + Close -->
-    <Border DockPanel.Dock="Top"
+    <Border x:Name="HeaderBorder" DockPanel.Dock="Top"
             Margin="0,0,0,16"
             Padding="12,10"
             CornerRadius="12"
@@ -83,7 +86,8 @@
           </StackPanel>
         </Button>
 
-        <ScrollViewer Grid.Column="1"
+        <ScrollViewer x:Name="BreadcrumbScroll"
+                      Grid.Column="1"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Disabled"
                       VerticalAlignment="Center">
@@ -110,7 +114,7 @@
                  Watermark="Filter items..."
                  TextChanged="OnSearchTextChanged" />
 
-        <Button Grid.Column="4"
+        <Button x:Name="HdrManageBtn" Grid.Column="4"
                 MinHeight="44"
                 MinWidth="44"
                 CornerRadius="8"
@@ -119,7 +123,7 @@
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />
         </Button>
 
-        <Button Grid.Column="5"
+        <Button x:Name="HdrSettingsBtn" Grid.Column="5"
                 MinHeight="44"
                 MinWidth="44"
                 CornerRadius="8"
@@ -128,7 +132,7 @@
           <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="15" Height="15" />
         </Button>
 
-        <Button Grid.Column="6"
+        <Button x:Name="HdrCloseBtn" Grid.Column="6"
                 MinHeight="44"
                 MinWidth="44"
                 CornerRadius="8"

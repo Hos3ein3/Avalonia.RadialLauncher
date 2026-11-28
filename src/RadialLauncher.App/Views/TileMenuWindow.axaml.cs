@@ -32,12 +32,30 @@ public partial class TileMenuWindow : Window
 
     private readonly Dictionary<string, Bitmap?> _iconCache = new(StringComparer.Ordinal);
     private Avalonia.Threading.DispatcherTimer? _clockTimer;
-    private readonly List<Button> _tileButtons = new();
-    private readonly List<MenuNode> _tileNodes = new();
+    // A scope is a group of tiles that arrow keys move within: the main grid, or a folder expanded below a row.
+    private sealed class TileScope
+    {
+        public required Panel Panel { get; init; }
+        public List<Button> Buttons { get; } = new();
+        public List<MenuNode> Nodes { get; } = new();
+        public int Selected { get; set; } = -1;
+        public Button? Anchor { get; init; }
+        public Border? Block { get; init; }
+        public MenuNode? Folder { get; init; }
+    }
+
+    private TileScope? _main;
+    private TileScope Main => _main ??= new TileScope { Panel = TilesPanel };
+    private List<Button> _tileButtons => Main.Buttons;
+    private List<MenuNode> _tileNodes => Main.Nodes;
+    private readonly List<TileScope> _stack = new();   // expanded folders; _stack[0] hangs off the main grid
+    private int _activeDepth;                          // 0 = main grid, n = _stack[n-1]
+    private TileScope Active => _activeDepth <= 0 || _activeDepth > _stack.Count ? Main : _stack[_activeDepth - 1];
+    private int DepthOf(TileScope scope) => ReferenceEquals(scope, Main) ? 0 : _stack.IndexOf(scope) + 1;
     private readonly ICapabilityService? _capabilities;
     private readonly ISoundFeedbackService? _soundFeedback;
     private RadialMenuViewModel? _vm;
-    private int _selectedTileIndex = -1;
+    private int _selectedTileIndex { get => Main.Selected; set => Main.Selected = value; }
 
     private bool _isClosing;
 
@@ -65,9 +83,11 @@ public partial class TileMenuWindow : Window
 
     public void PrepareAndShow()
     {
+        _randomColors.Clear(); // new random tile colors every time the menu opens
         _isClosing = false;
         SearchBox.Text = string.Empty;
-        _vm?.ResetToRoot();
+        if (_vm?.Settings.RememberLastFolder != true)
+            _vm?.ResetToRoot();
         if (_vm is not null)
         {
             PositionFullScreen(_vm.Settings);
@@ -214,6 +234,10 @@ public partial class TileMenuWindow : Window
             return;
 
         BackButton.IsEnabled = _vm.CanGoBack;
+        SearchBox.IsVisible = _vm.Settings.TileShowSearchBox;
+        TileTitleText.IsVisible = _vm.Settings.TileShowTitle;
+        TileTitleText.FontSize = Math.Clamp(_vm.Settings.TileHeaderFontSize, 16, 48);
+        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.TileShowHeaderButtons;
         BreadcrumbPanel.Children.Clear();
         for (var i = 0; i < _vm.OpenRingCategories.Count; i++)
         {
@@ -248,6 +272,8 @@ public partial class TileMenuWindow : Window
         _tileButtons.Clear();
         _tileNodes.Clear();
         _selectedTileIndex = -1;
+        _stack.Clear();
+        _activeDepth = 0;
 
         var query = SearchBox.Text?.Trim() ?? string.Empty;
         var items = string.IsNullOrEmpty(query)
@@ -258,118 +284,10 @@ public partial class TileMenuWindow : Window
         {
             var node = items[i];
             var available = _vm.IsNodeAvailable(node);
-            var (tileWidth, tileHeight) = ResolveTileDimensions(node, _vm.Settings.EnableCustomLayoutSizing);
-            var tileBg = ResolveMetroColor(node, i);
+            var button = CreateTileButton(node, i, available);
 
-            var bmp = GetCachedBitmap(node.IconPath);
-            Control iconControl;
-            if (bmp is not null)
-            {
-                iconControl = new Image
-                {
-                    Source = bmp,
-                    Width = 42,
-                    Height = 42,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-            }
-            else
-            {
-                var iconKey = node.Type == MenuNodeType.Category
-                    ? (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "builtin:folder")
-                    : (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "ui:app");
-
-                iconControl = new PathIcon
-                {
-                    Data = BuiltInIcons.GetGeometry(iconKey),
-                    Width = 36,
-                    Height = 36,
-                    Foreground = Brushes.White,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-            }
-
-            var footerText = string.IsNullOrWhiteSpace(node.ShortcutKey)
-                ? node.Name
-                : $"[{node.ShortcutKey}] {node.Name}";
-
-            var badgeText = node.Type == MenuNodeType.Category
-                ? $"{node.Children.Count} items"
-                : (node.AppDetails?.LaunchType == LaunchType.KeyboardShortcut ? "KEY" : string.Empty);
-
-            var footerGrid = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                ColumnSpacing = 6,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = footerText,
-                        Foreground = Brushes.White,
-                        FontWeight = FontWeight.SemiBold,
-                        FontSize = 13,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        VerticalAlignment = VerticalAlignment.Bottom
-                    },
-                    new TextBlock
-                    {
-                        Text = badgeText,
-                        Foreground = Brushes.White,
-                        Opacity = 0.78,
-                        FontSize = 11,
-                        VerticalAlignment = VerticalAlignment.Bottom
-                    }
-                }
-            };
-            Grid.SetColumn(footerGrid.Children[1], 1);
-
-            var tileGrid = new Grid
-            {
-                RowDefinitions = new RowDefinitions("*,Auto"),
-                Children = { iconControl, footerGrid }
-            };
-            Grid.SetRow(footerGrid, 1);
-
-            var tileSurface = new Border
-            {
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(14),
-                Background = new SolidColorBrush(tileBg),
-                Child = tileGrid
-            };
-
-            var button = new Button
-            {
-                Width = tileWidth,
-                Height = tileHeight,
-                Margin = new Thickness(5),
-                Background = Brushes.Transparent,
-                IsEnabled = available,
-                Opacity = available ? 1.0 : 0.45,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-                Content = tileSurface
-            };
-            button.Classes.Add("metro-tile");
-
-            var tileIdx = _tileButtons.Count;
-            button.PointerEntered += (_, _) =>
-            {
-                if (available && _selectedTileIndex != tileIdx)
-                {
-                    _selectedTileIndex = tileIdx;
-                    for (var j = 0; j < _tileButtons.Count; j++)
-                        _tileButtons[j].Classes.Set("selected", j == _selectedTileIndex);
-                    PlayHoverSound();
-                }
-            };
+            HookTile(Main, button, node, available);
             button.Click += (_, _) => ActivateTile(node, available);
-
-            _tileButtons.Add(button);
-            _tileNodes.Add(node);
             TilesPanel.Children.Add(button);
         }
 
@@ -377,7 +295,297 @@ public partial class TileMenuWindow : Window
             UpdateTileSelection(0, playSound: false);
     }
 
-    private static (double Width, double Height) ResolveTileDimensions(MenuNode node, bool customSizing)
+    /// <summary>Registers a tile in a scope and makes hover select it.</summary>
+    private void HookTile(TileScope scope, Button button, MenuNode node, bool available)
+    {
+        var idx = scope.Buttons.Count;
+        button.PointerEntered += (_, _) =>
+        {
+            if (available && scope.Selected != idx)
+            {
+                var depth = DepthOf(scope);
+                if (depth >= 0)
+                    _activeDepth = depth;
+                SelectIn(scope, idx, playSound: true);
+            }
+        };
+        scope.Buttons.Add(button);
+        scope.Nodes.Add(node);
+    }
+
+    /// <summary>
+    /// Expands <paramref name="folder"/> as a full-width block directly below the row holding <paramref name="anchor"/>.
+    /// Clicking the same folder again collapses it; opening another folder at the same level replaces it.
+    /// The new block becomes the active keyboard scope.
+    /// </summary>
+    private void ToggleInlineFolder(TileScope parent, Button anchor, MenuNode folder)
+    {
+        if (_vm is null)
+            return;
+
+        var panel = parent.Panel;
+        var anchorIndex = panel.Children.IndexOf(anchor);
+        var parentDepth = DepthOf(parent);
+        if (anchorIndex < 0 || parentDepth < 0)
+            return;
+
+        // Last tile that shares the anchor's row (children are laid out in order).
+        var rowY = anchor.Bounds.Y;
+        var insertAt = anchorIndex;
+        for (var i = anchorIndex + 1; i < panel.Children.Count; i++)
+        {
+            if (panel.Children[i] is not Button b || Math.Abs(b.Bounds.Y - rowY) > 2)
+                break;
+            insertAt = i;
+        }
+        insertAt++;
+
+        var sameOpen = _stack.Count > parentDepth && _stack[parentDepth].Folder?.Id == folder.Id;
+        if (_stack.Count > parentDepth)
+        {
+            var old = _stack[parentDepth];
+            if (old.Block is not null)
+            {
+                var oldIdx = panel.Children.IndexOf(old.Block);
+                if (oldIdx >= 0)
+                {
+                    panel.Children.RemoveAt(oldIdx);
+                    if (oldIdx < insertAt)
+                        insertAt--;
+                }
+            }
+            _stack.RemoveRange(parentDepth, _stack.Count - parentDepth);
+        }
+
+        foreach (var b in panel.Children.OfType<Button>())
+            b.Classes.Set("expanded", false);
+
+        _activeDepth = parentDepth;
+        if (sameOpen)
+        {
+            SelectIn(parent, parent.Buttons.IndexOf(anchor), playSound: false);
+            return;
+        }
+
+        anchor.Classes.Set("expanded", true);
+
+        var inner = new WrapPanel { Orientation = Orientation.Horizontal };
+        var accent = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? Brushes.Orange;
+        var block = new Border
+        {
+            Width = Math.Max(240, panel.Bounds.Width - 10),
+            Margin = new Thickness(5, 0, 5, 8),
+            Padding = new Thickness(10, 8),
+            BorderThickness = new Thickness(0, 2, 0, 0),
+            BorderBrush = accent,
+            Child = new StackPanel
+            {
+                Spacing = 4,
+                Children =
+                {
+                    new TextBlock { Text = folder.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(6, 0) },
+                    inner
+                }
+            }
+        };
+
+        var scope = new TileScope { Panel = inner, Anchor = anchor, Block = block, Folder = folder };
+        var children = folder.Children.Where(c => c.IsEnabled).ToList();
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            var available = _vm.IsNodeAvailable(child);
+            var btn = CreateTileButton(child, i, available);
+            var childIndex = scope.Buttons.Count;
+            HookTile(scope, btn, child, available);
+            btn.Click += (_, _) => ActivateScopeItem(scope, childIndex);
+            inner.Children.Add(btn);
+        }
+
+        if (children.Count == 0)
+            inner.Children.Add(new TextBlock { Text = "This folder is empty.", Opacity = 0.7, Margin = new Thickness(8) });
+
+        panel.Children.Insert(Math.Min(insertAt, panel.Children.Count), block);
+        _stack.Add(scope);
+        block.AttachedToVisualTree += (_, _) => block.BringIntoView();
+
+        if (scope.Buttons.Count > 0)
+        {
+            _activeDepth = _stack.Count;
+            SelectIn(scope, 0, playSound: false);
+        }
+    }
+
+    private void ActivateScopeItem(TileScope scope, int index)
+    {
+        if (_vm is null || index < 0 || index >= scope.Nodes.Count)
+            return;
+
+        var node = scope.Nodes[index];
+        if (!_vm.IsNodeAvailable(node))
+            return;
+
+        PlayClickSound();
+        if (node.Type == MenuNodeType.Category)
+            ToggleInlineFolder(scope, scope.Buttons[index], node);
+        else
+            AnimatedClose(() => AppLaunchRequested?.Invoke(node));
+    }
+
+    /// <summary>Collapses the expanded folder that currently has keyboard focus (or the outermost one).</summary>
+    private bool CollapseInlineFolder()
+    {
+        if (_stack.Count == 0)
+            return false;
+
+        var depth = _activeDepth > 0 ? _activeDepth : 1;
+        var scope = _stack[depth - 1];
+        var parent = depth == 1 ? Main : _stack[depth - 2];
+        if (scope.Anchor is null || scope.Folder is null)
+            return false;
+
+        ToggleInlineFolder(parent, scope.Anchor, scope.Folder);
+        return true;
+    }
+
+    /// <summary>Nearest enabled tile in the next row up (dir &lt; 0) or down (dir &gt; 0), by horizontal distance.</summary>
+    private static int FindVertical(TileScope scope, int current, int dir)
+    {
+        var cur = scope.Buttons[current];
+        var cx = cur.Bounds.Center.X;
+        var y = cur.Bounds.Y;
+        var best = -1;
+        var bestRow = double.MaxValue;
+        var bestDx = double.MaxValue;
+        for (var i = 0; i < scope.Buttons.Count; i++)
+        {
+            var b = scope.Buttons[i];
+            if (!b.IsEnabled)
+                continue;
+            var dy = b.Bounds.Y - y;
+            if (dir > 0 ? dy <= 2 : dy >= -2)
+                continue;
+            var row = Math.Abs(dy);
+            var dx = Math.Abs(b.Bounds.Center.X - cx);
+            if (best < 0 || row < bestRow - 2 || (Math.Abs(row - bestRow) <= 2 && dx < bestDx))
+            {
+                best = i;
+                bestRow = row;
+                bestDx = dx;
+            }
+        }
+        return best;
+    }
+
+    private Button CreateTileButton(MenuNode node, int i, bool available)
+    {
+        var (tileWidth, tileHeight) = ResolveTileDimensions(node, _vm.Settings.EnableCustomLayoutSizing, _vm.Settings.TileScalePercent / 100.0);
+        var tileBg = ResolveMetroColor(node, i);
+
+        var bmp = GetCachedBitmap(node.IconPath);
+        Control iconControl;
+        if (bmp is not null)
+        {
+            iconControl = new Image
+            {
+                Source = bmp,
+                Width = Math.Clamp(_vm?.Settings.TileIconSizePx ?? 40, 20, 80),
+                Height = Math.Clamp(_vm?.Settings.TileIconSizePx ?? 40, 20, 80),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+        else
+        {
+            var iconKey = node.Type == MenuNodeType.Category
+                ? (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "builtin:folder")
+                : (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "ui:app");
+
+            iconControl = new PathIcon
+            {
+                Data = BuiltInIcons.GetGeometry(iconKey),
+                Width = Math.Round(Math.Clamp(_vm?.Settings.TileIconSizePx ?? 40, 20, 80) * 0.86),
+                Height = Math.Round(Math.Clamp(_vm?.Settings.TileIconSizePx ?? 40, 20, 80) * 0.86),
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        var footerText = string.IsNullOrWhiteSpace(node.ShortcutKey) || _vm?.Settings.TileShowShortcutKeys == false
+            ? node.Name
+            : $"[{node.ShortcutKey}] {node.Name}";
+
+        var badgeText = node.Type == MenuNodeType.Category
+            ? (_vm?.Settings.TileShowItemCount == false ? string.Empty : $"{node.Children.Count} items")
+            : (node.AppDetails?.LaunchType == LaunchType.KeyboardShortcut ? "KEY" : string.Empty);
+
+        var footerGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 6,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = footerText,
+                    Foreground = Brushes.White,
+                    FontWeight = FontWeight.SemiBold,
+                    FontSize = Math.Clamp(_vm?.Settings.TileLabelFontSize ?? 13, 10, 20),
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Bottom
+                },
+                new TextBlock
+                {
+                    Text = badgeText,
+                    Foreground = Brushes.White,
+                    Opacity = 0.78,
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Bottom
+                }
+            }
+        };
+        Grid.SetColumn(footerGrid.Children[1], 1);
+
+        var tileGrid = new Grid
+        {
+            RowDefinitions = new RowDefinitions("*,Auto"),
+            Children = { iconControl, footerGrid }
+        };
+        Grid.SetRow(footerGrid, 1);
+
+        var tileSurface = new Border
+        {
+            CornerRadius = new CornerRadius(Math.Clamp(_vm?.Settings.TileCornerRadiusPx ?? 3, 0, 20)),
+            Padding = new Thickness(14),
+            Background = new SolidColorBrush(tileBg),
+            Child = tileGrid
+        };
+
+        var button = new Button
+        {
+            Width = tileWidth,
+            Height = tileHeight,
+            Margin = new Thickness(Math.Clamp(_vm?.Settings.TileSpacingPx ?? 5, 0, 20)),
+            Background = Brushes.Transparent,
+            IsEnabled = available,
+            Opacity = available ? 1.0 : 0.45,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Content = tileSurface
+        };
+        button.Classes.Add("metro-tile");
+        return button;
+    }
+
+    private static (double Width, double Height) ResolveTileDimensions(MenuNode node, bool customSizing, double scale = 1.0)
+    {
+        var (w, h) = ResolveBaseTileDimensions(node, customSizing);
+        scale = Math.Clamp(scale, 0.6, 1.6);
+        return (Math.Round(w * scale), Math.Round(h * scale));
+    }
+
+    private static (double Width, double Height) ResolveBaseTileDimensions(MenuNode node, bool customSizing)
     {
         if (!customSizing)
             return node.Type == MenuNodeType.Category ? (248, 136) : (136, 136);
@@ -391,12 +599,34 @@ public partial class TileMenuWindow : Window
         };
     }
 
-    private static Color ResolveMetroColor(MenuNode node, int index)
+    private readonly Dictionary<Guid, Color> _randomColors = new();
+
+    private Color ResolveMetroColor(MenuNode node, int index)
+    {
+        var c = ResolveMetroColorRaw(node, index);
+        var k = Math.Clamp((_vm?.Settings.TileBrightnessPercent ?? 100) / 100.0, 0.5, 1.3);
+        if (Math.Abs(k - 1.0) < 0.01)
+            return c;
+        byte Scale(byte v) => (byte)Math.Clamp(Math.Round(v * k), 0, 255);
+        return Color.FromArgb(c.A, Scale(c.R), Scale(c.G), Scale(c.B));
+    }
+
+    private Color ResolveMetroColorRaw(MenuNode node, int index)
     {
         if (!string.IsNullOrWhiteSpace(node.CustomColorHex) &&
             Color.TryParse(node.CustomColorHex.Trim(), out var parsed))
         {
             return parsed;
+        }
+
+        if (_vm?.Settings.TileRandomColors == true)
+        {
+            if (!_randomColors.TryGetValue(node.Id, out var random))
+            {
+                random = MetroPalette[Random.Shared.Next(MetroPalette.Length)];
+                _randomColors[node.Id] = random;
+            }
+            return random;
         }
 
         return MetroPalette[index % MetroPalette.Length];
@@ -433,6 +663,15 @@ public partial class TileMenuWindow : Window
         PlayClickSound();
         if (node.Type == MenuNodeType.Category)
         {
+            if (!_vm.Settings.TileOpenFoldersInNewPage)
+            {
+                // Windows 8 style: expand the folder as a row of tiles below the clicked tile's row.
+                var idx = _tileNodes.IndexOf(node);
+                if (idx >= 0 && idx < _tileButtons.Count)
+                    ToggleInlineFolder(Main, _tileButtons[idx], node);
+                return;
+            }
+
             SearchBox.Text = string.Empty;
             _vm.OpenCategory(node);
         }
@@ -442,20 +681,22 @@ public partial class TileMenuWindow : Window
         }
     }
 
-    private void UpdateTileSelection(int index, bool playSound = true)
+    private void UpdateTileSelection(int index, bool playSound = true) => SelectIn(Active, index, playSound);
+
+    private void SelectIn(TileScope scope, int index, bool playSound)
     {
-        if (_tileButtons.Count == 0)
+        if (scope.Buttons.Count == 0 || index < 0)
         {
-            _selectedTileIndex = -1;
+            scope.Selected = -1;
             return;
         }
 
-        var next = Math.Clamp(index, 0, _tileButtons.Count - 1);
-        var changed = next != _selectedTileIndex;
-        _selectedTileIndex = next;
-        for (var i = 0; i < _tileButtons.Count; i++)
-            _tileButtons[i].Classes.Set("selected", i == _selectedTileIndex);
-        _tileButtons[_selectedTileIndex].BringIntoView();
+        var next = Math.Clamp(index, 0, scope.Buttons.Count - 1);
+        var changed = next != scope.Selected;
+        scope.Selected = next;
+        for (var i = 0; i < scope.Buttons.Count; i++)
+            scope.Buttons[i].Classes.Set("selected", i == next);
+        scope.Buttons[next].BringIntoView();
         if (playSound && changed)
             PlayHoverSound();
     }
@@ -514,7 +755,11 @@ public partial class TileMenuWindow : Window
         }
         if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)))
         {
-            if (_vm?.CanGoBack == true)
+            if (CollapseInlineFolder())
+            {
+                PlayClickSound();
+            }
+            else if (_vm?.CanGoBack == true)
             {
                 PlayClickSound();
                 _vm.GoBack();
@@ -525,38 +770,74 @@ public partial class TileMenuWindow : Window
             return;
         }
 
-        if (_tileButtons.Count == 0)
+        var scope = Active;
+        if (scope.Buttons.Count == 0)
             return;
+
+        var current = scope.Selected >= 0 ? scope.Selected : 0;
 
         if (navAction == MenuNavAction.Confirm)
         {
-            var idx = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
-            var node = _tileNodes[idx];
-            ActivateTile(node, _vm?.IsNodeAvailable(node) ?? true);
+            if (ReferenceEquals(scope, Main))
+            {
+                var node = scope.Nodes[current];
+                ActivateTile(node, _vm?.IsNodeAvailable(node) ?? true);
+            }
+            else
+            {
+                ActivateScopeItem(scope, current);
+            }
             e.Handled = true;
             return;
         }
 
-        var cols = Math.Max(1, (int)Math.Floor(Math.Max(160, TilesPanel.Bounds.Width) / 160.0));
-        var current = _selectedTileIndex >= 0 ? _selectedTileIndex : 0;
         var allowLeftRight = !SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text);
 
         switch (navAction)
         {
             case MenuNavAction.Down:
-                UpdateTileSelection(Math.Min(_tileButtons.Count - 1, current + cols));
+            {
+                // From the row that holds the opened folder, Down enters the folder's tiles.
+                var depth = DepthOf(scope);
+                if (depth >= 0 && _stack.Count > depth && _stack[depth].Buttons.Count > 0 &&
+                    _stack[depth].Anchor is { } childAnchor &&
+                    Math.Abs(childAnchor.Bounds.Y - scope.Buttons[current].Bounds.Y) <= 2)
+                {
+                    _activeDepth = depth + 1;
+                    SelectIn(_stack[depth], 0, playSound: true);
+                }
+                else
+                {
+                    var next = FindVertical(scope, current, +1);
+                    if (next >= 0)
+                        SelectIn(scope, next, playSound: true);
+                }
                 e.Handled = true;
                 break;
+            }
             case MenuNavAction.Up:
-                UpdateTileSelection(Math.Max(0, current - cols));
+            {
+                var next = FindVertical(scope, current, -1);
+                if (next >= 0)
+                {
+                    SelectIn(scope, next, playSound: true);
+                }
+                else if (_activeDepth > 0 && scope.Anchor is not null)
+                {
+                    // Top row of an opened folder: Up returns to the folder tile it hangs from.
+                    var parent = _activeDepth == 1 ? Main : _stack[_activeDepth - 2];
+                    _activeDepth--;
+                    SelectIn(parent, parent.Buttons.IndexOf(scope.Anchor), playSound: true);
+                }
                 e.Handled = true;
                 break;
+            }
             case MenuNavAction.Right when allowLeftRight:
-                UpdateTileSelection((current + 1) % _tileButtons.Count);
+                SelectIn(scope, (current + 1) % scope.Buttons.Count, playSound: true);
                 e.Handled = true;
                 break;
             case MenuNavAction.Left when allowLeftRight:
-                UpdateTileSelection((current - 1 + _tileButtons.Count) % _tileButtons.Count);
+                SelectIn(scope, (current - 1 + scope.Buttons.Count) % scope.Buttons.Count, playSound: true);
                 e.Handled = true;
                 break;
         }

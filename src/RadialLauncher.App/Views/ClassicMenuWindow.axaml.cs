@@ -56,7 +56,8 @@ public partial class ClassicMenuWindow : Window
         }
 
         SearchBox.Text = string.Empty;
-        _vm?.ResetToRoot();
+        if (_vm?.Settings.RememberLastFolder != true)
+            _vm?.ResetToRoot();
         Opacity = _vm is not null
             ? Math.Clamp(_vm.Settings.OpacityPercent / 100.0, 0.30, 1.0)
             : 1.0;
@@ -65,7 +66,8 @@ public partial class ClassicMenuWindow : Window
         RebuildItems();
         if (_vm is not null)
         {
-            UiScale.Apply(this, _vm.Settings, baseWidth: 780, baseHeight: 600);
+            WindowFocusHelper.PositionFullScreen(this, _vm.Settings);
+            UiScale.Apply(this, _vm.Settings);
             WindowFocusHelper.ConfigureClassicBlur(this, _vm.Settings);
         }
         Show();
@@ -112,6 +114,10 @@ public partial class ClassicMenuWindow : Window
             return;
 
         BackButton.IsEnabled = _vm.CanGoBack;
+        BreadcrumbScroll.IsVisible = _vm.Settings.ClassicShowBreadcrumbs;
+        SearchBox.IsVisible = _vm.Settings.ClassicShowSearchBox;
+        HeaderBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.ClassicHeaderCornerRadiusPx, 0, 28));
+        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.ClassicShowHeaderButtons;
 
         BreadcrumbPanel.Children.Clear();
         for (var i = 0; i < _vm.OpenRingCategories.Count; i++)
@@ -173,9 +179,33 @@ public partial class ClassicMenuWindow : Window
         var hitSize = Math.Max(48, _vm.Settings.HitTargetSizePx);
         var query = SearchBox.Text?.Trim() ?? string.Empty;
 
-        var items = string.IsNullOrEmpty(query)
-            ? _vm.CurrentItems
-            : _vm.CurrentItems.Where(n => n.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        IReadOnlyList<MenuNode> items;
+        if (string.IsNullOrEmpty(query))
+        {
+            items = _vm.CurrentItems;
+        }
+        else if (_vm.Settings.ClassicSearchSubfolders && _vm.OpenRingCategories.Count > 0)
+        {
+            // Search the current folder and everything below it.
+            var found = new List<MenuNode>();
+            void Collect(MenuNode parent)
+            {
+                foreach (var child in parent.Children)
+                {
+                    if (!child.IsEnabled) continue;
+                    if (child.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        found.Add(child);
+                    if (child.Type == MenuNodeType.Category)
+                        Collect(child);
+                }
+            }
+            Collect(_vm.OpenRingCategories[^1]);
+            items = found;
+        }
+        else
+        {
+            items = _vm.CurrentItems.Where(n => n.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
 
         foreach (var node in items)
         {
@@ -188,8 +218,8 @@ public partial class ClassicMenuWindow : Window
                 iconView = new Image
                 {
                     Source = bmp,
-                    Width = 36,
-                    Height = 36,
+                    Width = Math.Clamp(_vm.Settings.ClassicIconSizePx, 20, 80),
+                    Height = Math.Clamp(_vm.Settings.ClassicIconSizePx, 20, 80),
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
             }
@@ -202,8 +232,8 @@ public partial class ClassicMenuWindow : Window
                 iconView = new PathIcon
                 {
                     Data = BuiltInIcons.GetGeometry(iconKey),
-                    Width = 30,
-                    Height = 30,
+                    Width = Math.Round(Math.Clamp(_vm.Settings.ClassicIconSizePx, 20, 80) * 0.83),
+                    Height = Math.Round(Math.Clamp(_vm.Settings.ClassicIconSizePx, 20, 80) * 0.83),
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
             }
@@ -215,7 +245,7 @@ public partial class ClassicMenuWindow : Window
                 Spacing = 4
             };
 
-            if (node.Type == MenuNodeType.Category)
+            if (node.Type == MenuNodeType.Category && _vm.Settings.ClassicShowFolderBadge)
             {
                 topBadges.Children.Add(new Border
                 {
@@ -233,7 +263,7 @@ public partial class ClassicMenuWindow : Window
                 Spacing = 6
             };
 
-            if (!string.IsNullOrWhiteSpace(node.ShortcutKey))
+            if (!string.IsNullOrWhiteSpace(node.ShortcutKey) && _vm.Settings.ClassicShowShortcutBadges)
             {
                 labelRow.Children.Add(new Border
                 {
@@ -251,10 +281,10 @@ public partial class ClassicMenuWindow : Window
                 Text = node.Name,
                 TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxLines = 2,
+                MaxLines = Math.Clamp(_vm.Settings.ClassicLabelMaxLines, 1, 4),
                 TextAlignment = TextAlignment.Center,
                 FontWeight = FontWeight.SemiBold,
-                FontSize = 13.5,
+                FontSize = Math.Clamp(_vm.Settings.ClassicLabelFontSize, 11, 22),
                 VerticalAlignment = VerticalAlignment.Center
             });
 
@@ -275,9 +305,9 @@ public partial class ClassicMenuWindow : Window
 
             var button = new Button
             {
-                Width = 164,
-                Height = Math.Max(116, hitSize + 60),
-                Margin = new Thickness(6),
+                Width = Math.Clamp(_vm.Settings.ClassicCardWidthPx, 110, 300),
+                Height = Math.Max(Math.Clamp(_vm.Settings.ClassicCardHeightPx, 90, 260), hitSize + 60),
+                Margin = new Thickness(Math.Clamp(_vm.Settings.ClassicCardSpacingPx, 0, 30)),
                 IsEnabled = available,
                 Opacity = available ? 1.0 : 0.45,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -285,6 +315,8 @@ public partial class ClassicMenuWindow : Window
                 Content = cardGrid
             };
             button.Classes.Add("tile");
+            button.BorderThickness = new Thickness(Math.Clamp(_vm.Settings.ClassicCardBorderWidthPx, 0, 5));
+            button.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.ClassicCardCornerRadiusPx, 0, 28));
 
             var tileIndex = _tileButtons.Count;
             button.PointerEntered += (_, _) =>

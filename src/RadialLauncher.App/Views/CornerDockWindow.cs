@@ -13,7 +13,6 @@ namespace RadialLauncher.App.Views;
 
 public sealed class CornerDockWindow : Window
 {
-    private const double DockSize = 116.0;
 
     private readonly ScreenCorner _corner;
     private readonly CornerQuarterControl _control;
@@ -23,8 +22,7 @@ public sealed class CornerDockWindow : Window
     public CornerDockWindow(ScreenCorner corner, MenuNode node, AppSettings settings)
     {
         _corner = corner;
-        Width = DockSize;
-        Height = DockSize;
+        ApplySize(settings);
         CanResize = false;
         SystemDecorations = SystemDecorations.None;
         ExtendClientAreaToDecorationsHint = true;
@@ -43,8 +41,21 @@ public sealed class CornerDockWindow : Window
         Opened += (_, _) => PositionAtCorner();
     }
 
+    private AppSettings _settings = new();
+
+    private void ApplySize(AppSettings settings)
+    {
+        _settings = settings;
+        RadialLauncher.App.Services.ScreenScale.ResolveInto(this, settings);
+        var size = Math.Clamp(settings.CornerDockSizePx, 80, 280) * Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
+        Width = size;
+        Height = size;
+    }
+
     public void UpdateNode(MenuNode node, AppSettings settings)
     {
+        ApplySize(settings);
+        PositionAtCorner();
         _control.Update(node, settings);
     }
 
@@ -61,13 +72,14 @@ public sealed class CornerDockWindow : Window
         var w = (int)Math.Round(Width * scale);
         var h = (int)Math.Round(Height * scale);
         var area = screen.WorkingArea;
+        var off = (int)Math.Round(Math.Clamp(_settings.CornerDockOffsetPx, 0, 60) * scale);
 
         var pos = _corner switch
         {
-            ScreenCorner.TopLeft => new PixelPoint(area.X, area.Y),
-            ScreenCorner.TopRight => new PixelPoint(area.Right - w, area.Y),
-            ScreenCorner.BottomLeft => new PixelPoint(area.X, area.Bottom - h),
-            _ => new PixelPoint(area.Right - w, area.Bottom - h)
+            ScreenCorner.TopLeft => new PixelPoint(area.X + off, area.Y + off),
+            ScreenCorner.TopRight => new PixelPoint(area.Right - w - off, area.Y + off),
+            ScreenCorner.BottomLeft => new PixelPoint(area.X + off, area.Bottom - h - off),
+            _ => new PixelPoint(area.Right - w - off, area.Bottom - h - off)
         };
 
         WindowStartupLocation = WindowStartupLocation.Manual;
@@ -137,7 +149,7 @@ public sealed class CornerDockWindow : Window
             base.OnPointerMoved(e);
             var pos = e.GetPosition(this);
             var (origin, _) = GetCornerGeometryParams();
-            var r = Math.Min(Bounds.Width, Bounds.Height) - (_isHovered ? 4 : 10);
+            var r = Math.Min(Bounds.Width, Bounds.Height) - (_isHovered ? 4 : 4 + _settings.CornerDockHoverGrowPx);
             var dist = Math.Sqrt(Math.Pow(pos.X - origin.X, 2) + Math.Pow(pos.Y - origin.Y, 2));
             var nowHovered = dist <= r;
             if (nowHovered != _isHovered)
@@ -173,25 +185,27 @@ public sealed class CornerDockWindow : Window
             if (Bounds.Width < 20 || Bounds.Height < 20)
                 return;
 
+            using var hidePush = _settings.CornerDockHideUntilHover && !_isHovered ? context.PushOpacity(0.18) : default;
             var isDark = ActualThemeVariant == ThemeVariant.Dark;
             var accent = isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309");
-            if (!string.IsNullOrWhiteSpace(_settings.AccentColorHex) &&
-                Color.TryParse(_settings.AccentColorHex.Trim(), out var custom))
+            if (Color.TryParse(RadialLauncher.App.Services.ThemeService.ResolveAccentHex(_settings) ?? string.Empty, out var custom))
             {
                 accent = custom;
             }
 
             var baseFill = isDark ? Color.Parse("#2F343C") : Color.Parse("#E4E0D8");
+            if (!string.IsNullOrWhiteSpace(_settings.CornerDockFillColorHex) && Color.TryParse(_settings.CornerDockFillColorHex.Trim(), out var customFill))
+                baseFill = customFill;
             var hoverFill = Color.FromArgb(isDark ? (byte)160 : (byte)110, accent.R, accent.G, accent.B);
             var borderColor = _isHovered ? accent : (isDark ? Color.Parse("#4E5561") : Color.Parse("#B9B3A7"));
             var textColor = isDark ? Color.Parse("#E8EAED") : Color.Parse("#26292E");
 
-            var opacity = _settings.OpacityPercent / 100.0;
+            var opacity = _settings.CornerDockOpacityPercent / 100.0;
             var fillColor = _isHovered ? hoverFill : baseFill;
-            var fillAlpha = (byte)Math.Clamp(Math.Round(fillColor.A * Math.Max(0.55, opacity)), 30, 255);
+            var fillAlpha = (byte)Math.Clamp(Math.Round(fillColor.A * Math.Max(0.3, opacity)), 30, 255);
 
             var (origin, startDeg) = GetCornerGeometryParams();
-            var radius = Math.Min(Bounds.Width, Bounds.Height) - (_isHovered ? 4 : 10);
+            var radius = Math.Min(Bounds.Width, Bounds.Height) - (_isHovered ? 4 : 4 + _settings.CornerDockHoverGrowPx);
             var startRad = startDeg * (Math.PI / 180.0);
             var endRad = (startDeg + 90.0) * (Math.PI / 180.0);
 
@@ -209,14 +223,15 @@ public sealed class CornerDockWindow : Window
 
             context.DrawGeometry(
                 new SolidColorBrush(Color.FromArgb(fillAlpha, fillColor.R, fillColor.G, fillColor.B)),
-                new Pen(new SolidColorBrush(borderColor), _isHovered ? 2.2 : 1.4),
+                new Pen(new SolidColorBrush(borderColor), _settings.CornerDockShowBorder ? (_isHovered ? 2.2 : 1.4) * Math.Clamp(_settings.CornerDockBorderPercent / 100.0, 0.0, 3.0) : 0.0),
                 geom);
 
             var midRad = (startDeg + 45.0) * (Math.PI / 180.0);
             var itemDist = radius * 0.48;
             var itemCenter = new Point(origin.X + itemDist * Math.Cos(midRad), origin.Y + itemDist * Math.Sin(midRad));
 
-            var iconRect = new Rect(itemCenter.X - 13, itemCenter.Y - 18, 26, 26);
+            var iconPx = Math.Clamp(_settings.CornerDockIconSizePx, 16, 64);
+            var iconRect = new Rect(itemCenter.X - iconPx / 2.0, itemCenter.Y - iconPx * 0.69, iconPx, iconPx);
             if (_bitmap is not null)
             {
                 context.DrawImage(_bitmap, iconRect);
@@ -229,15 +244,17 @@ public sealed class CornerDockWindow : Window
                 BuiltInIcons.DrawIcon(context, key, iconRect, new SolidColorBrush(_isHovered ? accent : textColor));
             }
 
-            var shortName = _node.Name.Length <= 10 ? _node.Name : _node.Name[..9] + "…";
+            var maxChars = Math.Clamp(_settings.CornerDockLabelMaxChars, 4, 16);
+            var shortName = _node.Name.Length <= maxChars ? _node.Name : _node.Name[..(maxChars - 1)] + "…";
             var ft = new FormattedText(
                 shortName,
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
-                new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold),
-                10.5,
+                new Typeface(RadialLauncher.App.Services.AppFont.Current, FontStyle.Normal, FontWeight.SemiBold),
+                Math.Clamp(_settings.CornerDockFontSize, 8, 16),
                 new SolidColorBrush(textColor));
-            context.DrawText(ft, new Point(itemCenter.X - ft.Width / 2, iconRect.Bottom + 2));
+            if (_settings.CornerDockShowLabel)
+                context.DrawText(ft, new Point(itemCenter.X - ft.Width / 2, iconRect.Bottom + 2));
         }
     }
 }
