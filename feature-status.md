@@ -1,6 +1,6 @@
 # RadialLauncher — Feature Status & Documentation
 
-_Last updated: 2026-11-28 (session 2) | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **70 passed, 0 failed, 0 skipped**_
+_Last updated: 2026-11-28 (session 3) | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **77 passed, 0 failed, 0 skipped**_
 
 ---
 
@@ -25,14 +25,14 @@ _Last updated: 2026-11-28 (session 2) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
 - **Status**: Implemented & Verified
 - **How it works**:
   - `Program.cs` parses `--show` (`AppCommand.Show`) and `--dev` (`Program.IsDevLaunch`). Primary instances invoke `AppCoordinator.HandleCommandAsync(AppCommand.Show)` → `ShowRadialMenu()`, and secondary instances forward commands over `SingleInstanceService` (named pipes on Windows/macOS, Unix domain sockets on Linux).
-  - `ShowRadialMenu()` dispatches to the active menu style (`Radial`, `Windows8Tiles`, `Spotlight`, `DockBar`, or `Classic`) and brings the window to the foreground.
+  - `ShowRadialMenu()` dispatches to the active menu style (`Radial`, `Windows8Tiles`, `Spotlight`, `DockBar`, `Carousel`, or `Classic`) and brings the window to the foreground.
 
 ## 2. Menu Styles, UI Scaling & Fonts per Language
 - **Status**: Implemented & Verified
 - **How it works**:
-  - 5 menu styles: **Radial**, **Classic**, **DockBar**, **Spotlight**, and **Windows 8 Tiles**.
-  - **UI Scale**: 50%–250% (`UiScalePercent`), plus **Font Scale**: 80%–200% (`FontScalePercent`).
-  - **Fonts per Language**: Separate **English / Latin Font** (`EnglishFontFamily`) and **Persian Font** (`PersianFontFamily`) pickers in Settings → **Appearance & Fonts**, applied dynamically to `AppFontFamily`.
+  - 6 menu styles: **Radial**, **Classic**, **DockBar**, **Spotlight**, **Windows 8 Tiles**, and **Carousel** (see sections 12–13). The tray menu's *Menu Mode* lists all of them.
+  - **UI Scale**: 50%–550% (`UiScalePercent`), plus **Font Scale**: 80%–200% (`FontScalePercent`). Optionally saved **per screen and per menu style** (section 12).
+  - **Fonts per Language**: Separate **English / Latin Font** (`EnglishFontFamily`) and **Persian Font** (`PersianFontFamily`) pickers in Settings → **Appearance & Fonts**, applied dynamically to `AppFontFamily`. Both lists contain curated fonts plus every installed system font; the bundled **Vazirmatn** (OFL) is always the Arabic-script fallback, and the font chain contains both languages so mixed text always has glyphs (`ThemeService`, `AppFont`).
   - **Date & Time Display**: `ShowDateAndTime` with `ClockScalePercent` across all menu windows (`MenuClockHelper.AttachClock`).
 
 ## 3. Menu Editor, Script Launching & Confirmation Media
@@ -57,6 +57,7 @@ _Last updated: 2026-11-28 (session 2) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
   - **Controller Listener**: Cross-platform listener supporting optional SDL2 `GameController` (macOS/Linux/Windows), XInput (Windows), and `/dev/input/js0` (Linux), with rumble (`SDL_GameControllerRumble` / XInput) and lightbar LED feedback (`SDL_GameControllerSetLED`).
   - **Device-Aware Hints & Battery Pill**: `InputHintsBar` switches between Keyboard/Mouse, Xbox, and PlayStation glyphs and shows laptop + multi-controller battery percentages (`BatteryStatusService`).
   - **Gamepad Mouse Mode + OSK**: Configurable chord (default `Back+Start`), stick cursor with deadzone/acceleration, scroll stick, OS input injection (`SendInput` / `/dev/uinput` / `CGEvent`), floating indicator, and controller-navigable On-Screen Keyboard (`EN`, `NL`, `IT`, `FA`).
+  - **SDL2 installer** (`Sdl2InstallService`, I/O Devices tab): *Install SDL2 with Homebrew* (macOS), *Download SDL2.dll* (Windows, SDL 2.30.9 next to the app or in the app-data folder), or the system package manager through `pkexec` (apt / dnf / pacman / zypper / `rpm-ostree` on immutable distros). The backend shows `None` until the gamepad is enabled and SDL2 (or a fallback) is available.
 
 ## 6. Platform Permissions, Focus/Fullscreen Handling & Accessibility
 - **Status**: Implemented & Verified
@@ -70,7 +71,7 @@ _Last updated: 2026-11-28 (session 2) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
 - **Status**: Implemented & Verified
 - **Files**: `src/RadialLauncher.App/Views/ManageWindow.axaml`
 - **How it works**:
-  - Settings are split into 11 dedicated tabs: **Appearance & Fonts**, **Menu Display**, **Features & System**, **Media**, **Smart Profiles**, **Permissions**, **Gamepad & Mouse**, **Accessibility**, **Updates & Diagnostics**, **Developer**.
+  - Settings are split into dedicated tabs, in this order: **Appearance & Fonts**, **Themes** (one sub-tab per menu style), **Accessibility**, **Menu Display**, **Media**, **Smart Profiles**, **Features & System**, **I/O Devices**, **Gamepad Mouse**, **Predefined Shortcuts**, **Permissions**, **Updates & Diagnostics**, **Developer** (`--dev`). Tab levels are visually separated by divider lines.
   - **Features & System Tab** includes two new live toggles:
     - **Show in Taskbar** (`ShowInTaskbar`, default `true`): on macOS uses `NSApplication setActivationPolicy:` via ObjC P/Invoke to add/remove from Dock; on Windows/Linux toggles `Window.ShowInTaskbar`.
     - **Show in Status Bar** (`ShowInStatusBar`, default `true`): toggles the system tray / menu-bar icon via `TrayIconService.SetVisible(app, bool)`.
@@ -102,3 +103,45 @@ _Last updated: 2026-11-28 (session 2) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
     - **Publish in Terminal**: Finds `RadialLauncher.App.csproj` by walking parent directories, then opens the system terminal and runs `dotnet publish` there — the **app stays running** (no shutdown). OS/CPU/output-folder/self-contained are all configurable. Terminal is launched via `osascript` (macOS), `cmd.exe /k` (Windows), or tries `konsole → gnome-terminal → x-terminal-emulator → xterm` (Linux); falls back to background `dotnet publish` if no terminal is found.
   - **Help Window**: **Remapping & Overview**, rendered Markdown **Setup Guide** (`Windows_Guide.md`, `Bazzite_Guide.md`, `macOS_Guide.md`), **Dual-Boot Scripts** (`reboot-to-windows.sh`, `reboot-to-bazzite.ps1`), and **Trigger Setup Wizard**.
 - **Personal Media & Localization**: `.gitignore` excludes `src/RadialLauncher.App/Assets/myMedia/` while tracking all other assets; `.resx` translations cover `EN`, `FA`, `IT`, `NL`.
+
+## 11. Per-Theme Settings (Settings → Themes)
+- **Status**: Implemented (visual behaviour not yet checked on every OS)
+- **Files**: `AppSettings.cs`, `ManageViewModel.cs`, `ManageWindow.axaml`, plus each menu window
+- **How it works**: every menu style has its own sub-tab. All options are persisted in `AppSettings`, validated in `Normalize()` and applied when the menu opens.
+  - **Radial**: icon size, hub size/border/opacity, slice opacity and border width, hover emphasis, label size/length/backing opacity, hover tint, labels on hover only, shortcut pills, centre title, pagination dots, *Shrink outer rings* (off = rings keep their size on deep layers), ring geometry and glass gradient.
+  - **Classic**: card width/height/spacing/corner radius/border width, header corner radius, window margin, icon size, label size/lines, breadcrumbs, filter box, header buttons, folder/shortcut badges, sub-folder search.
+  - **Windows 8 Tiles**: *open folders as a new page or as a row below the tile row* (with full arrow-key navigation inside the opened folder), tile size/spacing/corner radius/icon size/label size/header size/brightness, random colours per opening, shortcut prefixes, item counts, header title/filter/buttons, window margin.
+  - **Spotlight**: width, max results, list height, corner radius, border width, padding, search/result font sizes, icon size, row padding, upper-screen position, placeholder text, auto-select first result, search scope, search icon, path, badges, buttons, hints.
+  - **Dock Bar**: top/bottom position, edge distance, icon size/spacing/corner radius, utility button size, padding, border width, tooltips, separator, scrollbar, buttons, hints. With *Blur* on it covers the screen with a blurred backdrop.
+  - **Corner Docks**: size, fill opacity/colour, hover grow, icon size, border width/outline, distance from the corner, label size/length, fade until hover.
+
+## 12. Carousel Theme, Background Colour & Per-Screen Scale
+- **Status**: Implemented
+- **Files**: `CarouselMenuWindow.axaml(.cs)`, `ThemeService.cs`, `ScreenScale.cs`, `UiScale.cs`
+- **How it works**:
+  - **Carousel** (`MenuStyleMode.Carousel`): a row of large cards, focused card enlarged. Arrow keys / mouse wheel / click; folders open on Enter. Settings: card size, corner radius, focus scale and border, spacing, visible cards, side opacity, vertical position, animation time, colourful or plain cards, labels, item counts, wrap-around, position text. It follows UI scale (also per screen), blur, opacity, background colour, accent, fonts, language, sound and the shared header-button option.
+  - **Background colour** (Appearance & Fonts): empty by default; presets + red/green/blue sliders + hex box + Reset. `ThemeService.ApplyBackground` recolours surfaces, cards, radial slices/hub, borders and text, and switches the Fluent light/dark variant by brightness.
+  - **Scale per screen and menu style**: `AppSettings.UiScaleByScreen` keyed `"<screen>|<style>"`. `ScreenScale.ResolveInto` sets `RuntimeUiScaleOverride` for the screen a window opens on; lookup falls back to a screen-only value, then the global scale.
+  - **Full-screen dialogs** (`DialogOverlay`): confirmation, unsaved-changes, custom-timer and quit dialogs open as a blurred full-screen backdrop with the card centred, following scale, blur and opacity.
+
+## 13. I/O Devices, System Information & Predefined Shortcuts
+- **Status**: Implemented (Windows device enumeration through PowerShell is untested)
+- **Files**: `DeviceInventoryService.cs`, `SystemInfoService.cs`, `Sdl2InstallService.cs`, `PredefinedShortcut.cs`
+- **How it works**:
+  - **I/O Devices tab**: *This computer* (OS release, kernel, CPU, GPU, RAM, disk, battery, displays, session/desktop, locale, time zone, app/.NET versions and folders, with *Copy system info*), displays, audio outputs/inputs (set default where the OS allows: `pactl`, `SwitchAudioSource`; output volume on macOS/Linux; mic mute), keyboards, mice and controllers (rumble test), plus per-section *Open OS settings*. Displays can be set as the target screen or have their scale edited.
+  - **Predefined Shortcuts**: macOS / Windows / Linux (Bazzite, KDE) lists with search and copy; `--dev` shows every OS.
+  - **Capture buttons** for the menu shortcut key and the open-menu hotkey (also in Key Binding); OS-reserved combinations cannot be captured and can be typed instead.
+
+## 14. Features & System Integration
+- **Status**: Implemented
+- **How it works** (Settings → Features & System):
+  - **Menu Behaviour**: remember the last folder, close the menu on focus loss, launch notification.
+  - **Notifications & Quitting**: toast duration, position and width, delay before the menu opens, confirm before quitting.
+  - **System & OS Integration**: OS notifications (macOS Notification Center / Linux `notify-send`), *Block menu in fullscreen* (Windows exclusive fullscreen), and per-OS notes.
+  - Tray *Menu Mode* switches between all menu styles.
+
+## 15. Localization
+- **Status**: Partially localized
+- **How it works**:
+  - `AppResources*.resx` (EN, NL, IT, FA) hold the strongly-typed texts and must contain identical keys (enforced by `LocalizationTests`).
+  - `UiText*.resx` (key = the English text) is applied by `UiTranslator` when a window loads, translating tab headers, section titles, buttons, labels, tooltips and watermarks. Texts without a translation stay English; the Help pages are English only; Persian is not mirrored right-to-left.

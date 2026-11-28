@@ -10,3 +10,9 @@ This project includes third-party assets and libraries:
 - **License**: MIT License
 - **Copyright**: Wiesław Šoltés and contributors
 - **Project**: https://github.com/wieslawsoltes/Svg.Skia
+
+## Vazirmatn font
+- **License**: SIL Open Font License 1.1
+- **Copyright**: The Vazirmatn Project Authors
+- **Project**: https://github.com/rastikerdar/vazirmatn
+- **Used files**: `src/RadialLauncher.App/Assets/Fonts/Vazirmatn-{Regular,Medium,SemiBold,Bold}.ttf` (bundled Persian / Arabic-script UI font).
