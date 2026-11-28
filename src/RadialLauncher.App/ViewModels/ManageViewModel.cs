@@ -317,6 +317,10 @@ public partial class ManageViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _enableGamepad;
+    [ObservableProperty]
+    private bool _openMenuWithController = true;
+    [ObservableProperty]
+    private bool _enableTriggerWizard = true;
 
     [ObservableProperty]
     private bool _reduceAnimation;
@@ -435,6 +439,49 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty]
     private string _navBackKey = "Backspace";
 
+    [ObservableProperty]
+    private string _navCloseKey = "Escape";
+
+    [ObservableProperty]
+    private string _navTabKey = "Tab";
+
+    [ObservableProperty]
+    private bool _showDateAndTime;
+
+    [ObservableProperty]
+    private int _clockScalePercent = 100;
+
+    [ObservableProperty]
+    private string _activeControllerProfileKey = "Xbox";
+
+    public sealed record CustomControllerOption(string Key, string DisplayName)
+    {
+        public override string ToString() => DisplayName;
+    }
+
+    public IReadOnlyList<CustomControllerOption> CustomControllerOptions { get; } =
+        ControllerProfileDefaults.CustomControllerOptions
+            .Select(o => new CustomControllerOption(o.Key, o.DisplayName))
+            .ToArray();
+
+    public Dictionary<string, Dictionary<string, ControllerAction>> ControllerProfiles { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Dictionary<string, ControllerAction> GetControllerMappings(string key)
+    {
+        if (ControllerProfiles.TryGetValue(key, out var existing))
+            return new Dictionary<string, ControllerAction>(existing, StringComparer.OrdinalIgnoreCase);
+
+        return ControllerProfileDefaults.CreateDefaultMappings();
+    }
+
+    public void UpdateControllerMappings(string key, Dictionary<string, ControllerAction> mappings, bool markDirty = true)
+    {
+        ControllerProfiles[key] = new Dictionary<string, ControllerAction>(mappings, StringComparer.OrdinalIgnoreCase);
+        ActiveControllerProfileKey = key;
+        if (markDirty)
+            MarkDirty();
+    }
+
     public List<string> RemovedSplashAssets { get; } = new();
     public ObservableCollection<string> ProfileImageAssetOptions { get; } = new() { "(None)" };
     public ObservableCollection<string> ProfileSoundAssetOptions { get; } = new() { "(None)" };
@@ -495,7 +542,7 @@ public partial class ManageViewModel : ObservableObject
     public bool IsSelectedRegularApp => SelectedNode?.IsRegularApp == true;
     public bool IsSelectedShortcut => SelectedNode?.IsShortcut == true;
     public bool IsSelectedCategory => SelectedNode?.IsCategory == true;
-    public bool IsSelectedIconPickerVisible => IsSelectedCategory || IsSelectedShortcut;
+    public bool IsSelectedIconPickerVisible => HasSelection;
     public bool IsBlurSupported => _capabilities.IsBlurSupported();
     public bool IsCursorSnapSupported => !_platform.IsLinux;
     public bool IsRunningInFlatpak => _platform.IsRunningInFlatpak;
@@ -607,6 +654,8 @@ public partial class ManageViewModel : ObservableObject
         _hoverDelayMs = s.HoverDelayMs;
         _dwellToClick = s.DwellToClick;
         _enableGamepad = s.EnableGamepad;
+        _openMenuWithController = s.OpenMenuWithController;
+        _enableTriggerWizard = s.EnableTriggerWizard;
         _reduceAnimation = s.ReduceAnimation;
         _showPowerMenu = s.ShowPowerMenu;
         _autoCloseSeconds = s.AutoCloseSeconds;
@@ -641,6 +690,12 @@ public partial class ManageViewModel : ObservableObject
         _navUpKey = s.NavUpKey;
         _navConfirmKey = s.NavConfirmKey;
         _navBackKey = s.NavBackKey;
+        _navCloseKey = s.NavCloseKey;
+        _navTabKey = s.NavTabKey;
+        _showDateAndTime = s.ShowDateAndTime;
+        _clockScalePercent = s.ClockScalePercent;
+        _activeControllerProfileKey = s.ActiveControllerProfileKey;
+        ControllerProfiles = ControllerProfileDefaults.CloneProfiles(s.ControllerProfiles);
         RemovedSplashAssets.Clear();
         if (s.RemovedSplashAssets is { Count: > 0 })
             RemovedSplashAssets.AddRange(s.RemovedSplashAssets);
@@ -714,6 +769,8 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(HoverDelayMs));
         OnPropertyChanged(nameof(DwellToClick));
         OnPropertyChanged(nameof(EnableGamepad));
+        OnPropertyChanged(nameof(OpenMenuWithController));
+        OnPropertyChanged(nameof(EnableTriggerWizard));
         OnPropertyChanged(nameof(ReduceAnimation));
         OnPropertyChanged(nameof(ShowPowerMenu));
         OnPropertyChanged(nameof(AutoCloseSeconds));
@@ -749,6 +806,10 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(NavUpKey));
         OnPropertyChanged(nameof(NavConfirmKey));
         OnPropertyChanged(nameof(NavBackKey));
+        OnPropertyChanged(nameof(NavCloseKey));
+        OnPropertyChanged(nameof(NavTabKey));
+        OnPropertyChanged(nameof(ShowDateAndTime));
+        OnPropertyChanged(nameof(ClockScalePercent));
         NotifyLocalizedLabels();
         OnPropertyChanged(nameof(EffectivePreviewStyle));
         OnPropertyChanged(nameof(IsClassicPreview));
@@ -815,6 +876,8 @@ public partial class ManageViewModel : ObservableObject
     partial void OnHoverDelayMsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnDwellToClickChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableGamepadChanged(bool value) => MarkDirty();
+    partial void OnOpenMenuWithControllerChanged(bool value) => MarkDirty();
+    partial void OnEnableTriggerWizardChanged(bool value) => MarkDirty();
     partial void OnReduceAnimationChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnShowPowerMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnAutoCloseSecondsChanged(int value) => MarkDirty();
@@ -844,6 +907,10 @@ public partial class ManageViewModel : ObservableObject
     partial void OnNavUpKeyChanged(string value) => MarkDirty();
     partial void OnNavConfirmKeyChanged(string value) => MarkDirty();
     partial void OnNavBackKeyChanged(string value) => MarkDirty();
+    partial void OnNavCloseKeyChanged(string value) => MarkDirty();
+    partial void OnNavTabKeyChanged(string value) => MarkDirty();
+    partial void OnShowDateAndTimeChanged(bool value) => MarkDirty();
+    partial void OnClockScalePercentChanged(int value) => MarkDirty();
 
     [RelayCommand]
     private void ResetNavigationKeys()
@@ -854,6 +921,8 @@ public partial class ManageViewModel : ObservableObject
         NavRightKey = "Right";
         NavConfirmKey = "Enter";
         NavBackKey = "Backspace";
+        NavCloseKey = "Escape";
+        NavTabKey = "Tab";
     }
 
     private void SubscribeTree(MenuNodeViewModel node)
@@ -929,6 +998,8 @@ public partial class ManageViewModel : ObservableObject
             HoverDelayMs = HoverDelayMs,
             DwellToClick = DwellToClick,
             EnableGamepad = EnableGamepad,
+            OpenMenuWithController = OpenMenuWithController,
+            EnableTriggerWizard = EnableTriggerWizard,
             ReduceAnimation = ReduceAnimation,
             ShowPowerMenu = ShowPowerMenu,
             AutoCloseSeconds = AutoCloseSeconds,
@@ -971,7 +1042,13 @@ public partial class ManageViewModel : ObservableObject
             NavDownKey = NavDownKey,
             NavUpKey = NavUpKey,
             NavConfirmKey = NavConfirmKey,
-            NavBackKey = NavBackKey
+            NavBackKey = NavBackKey,
+            NavCloseKey = NavCloseKey,
+            NavTabKey = NavTabKey,
+            ShowDateAndTime = ShowDateAndTime,
+            ClockScalePercent = ClockScalePercent,
+            ActiveControllerProfileKey = ActiveControllerProfileKey,
+            ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles)
         };
         settings.Normalize();
 
@@ -1038,6 +1115,20 @@ public partial class ManageViewModel : ObservableObject
         var model = BuildCurrentConfig();
         var parent = GetTargetParentForSibling(model.Root);
         var added = _treeService.AddApp(parent, "New App", string.Empty);
+        ReloadKeepingSelection(model, added.Id);
+    }
+
+    public void AddScript(string title, string filePath, string? workingDir)
+    {
+        var model = BuildCurrentConfig();
+        var parent = GetTargetParentForSibling(model.Root);
+        var added = _treeService.AddApp(parent, string.IsNullOrWhiteSpace(title) ? "New Script" : title, filePath);
+        added.IconPath = "builtin:script";
+        if (added.AppDetails is not null)
+        {
+            added.AppDetails.LaunchType = LaunchType.Executable;
+            added.AppDetails.WorkingDirectory = workingDir;
+        }
         ReloadKeepingSelection(model, added.Id);
     }
 
@@ -1508,15 +1599,26 @@ public partial class ManageViewModel : ObservableObject
         }
 
         var exePath = Environment.ProcessPath ?? AppContext.BaseDirectory;
-        await _autostart.SetEnabledAsync(config.Settings.StartWithSystem, exePath);
+        var autostartError = (string?)null;
+        try
+        {
+            await _autostart.SetEnabledAsync(config.Settings.StartWithSystem, exePath);
+        }
+        catch (Exception ex)
+        {
+            // Don't lose the user's other settings if the OS refuses the autostart change.
+            autostartError = ex.Message;
+        }
         await PopulateMissingAppIconsAsync(config.Root);
         await _configStore.SaveAsync(config);
 
         _loadedConfig = config;
         LoadFromConfig(config);
         HasUnsavedChanges = false;
-        IsStatusError = false;
-        StatusMessage = "Saved. Menu and settings updated.";
+        IsStatusError = autostartError is not null;
+        StatusMessage = autostartError is null
+            ? "Saved. Menu and settings updated."
+            : $"Saved, but 'Start with system' could not be applied: {autostartError}";
         ConfigSaved?.Invoke(config);
         return true;
     }

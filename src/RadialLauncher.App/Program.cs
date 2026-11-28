@@ -136,6 +136,7 @@ internal static class Program
         collection.AddSingleton<IIconDetector, IconDetector>();
         collection.AddSingleton<IInstalledAppsProvider, InstalledAppsProvider>();
         collection.AddSingleton<IGamepadInputService, GamepadInputService>();
+        collection.AddSingleton<IBatteryStatusService, BatteryStatusService>();
         collection.AddSingleton<IProfileSelectorService, ProfileSelectorService>();
         collection.AddSingleton<ISingleInstanceService, SingleInstanceService>();
 

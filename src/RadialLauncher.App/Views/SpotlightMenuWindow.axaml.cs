@@ -23,6 +23,7 @@ public partial class SpotlightMenuWindow : Window
     private readonly ICapabilityService? _capabilities;
     private readonly ISoundFeedbackService? _soundFeedback;
     private RadialMenuViewModel? _vm;
+    private Avalonia.Threading.DispatcherTimer? _clockTimer;
 
     public event Action<MenuNode>? AppLaunchRequested;
     public event Action? ManageRequested;
@@ -101,7 +102,12 @@ public partial class SpotlightMenuWindow : Window
         SearchBox.Text = string.Empty;
         _vm?.ResetToRoot();
         if (_vm is not null)
+        {
+            UiScale.Apply(this, _vm.Settings, baseWidth: 580);
             ConfigureTransparency(_vm.Settings);
+        }
+        _clockTimer?.Stop();
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 15.0);
         RefreshResults();
         UpdateTimerBadge();
         Show();
@@ -215,12 +221,20 @@ public partial class SpotlightMenuWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
         var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
-        if (navAction == MenuNavAction.Back && string.IsNullOrEmpty(SearchBox.Text) && _vm?.CanGoBack == true)
+        if (navAction == MenuNavAction.Close || e.Key == Key.Escape) { e.Handled = true; Close(); return; }
+        if (navAction == MenuNavAction.Back && string.IsNullOrEmpty(SearchBox.Text))
         {
-            _vm.GoBack();
-            RefreshResults();
+            if (_vm?.CanGoBack == true)
+            {
+                if (_vm.Settings.EnableSoundFeedback) _soundFeedback?.PlayClick();
+                _vm.GoBack();
+                RefreshResults();
+            }
+            else
+            {
+                Close();
+            }
             e.Handled = true;
             return;
         }
@@ -255,6 +269,7 @@ public partial class SpotlightMenuWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _clockTimer?.Stop();
         if (_vm is not null) _vm.PropertyChanged -= OnViewModelPropertyChanged;
         foreach (var bmp in _iconCache.Values) bmp?.Dispose();
         _iconCache.Clear();

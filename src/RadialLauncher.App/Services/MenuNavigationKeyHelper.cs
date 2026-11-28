@@ -1,4 +1,8 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using RadialLauncher.Core.Models;
 
 namespace RadialLauncher.App.Services;
@@ -11,7 +15,9 @@ public enum MenuNavAction
     Up = 3,
     Down = 4,
     Confirm = 5,
-    Back = 6
+    Back = 6,
+    Close = 7,
+    SwitchTab = 8
 }
 
 public static class MenuNavigationKeyHelper
@@ -32,13 +38,17 @@ public static class MenuNavigationKeyHelper
         var up = settings?.NavUpKey ?? "Up";
         var confirm = settings?.NavConfirmKey ?? "Enter";
         var back = settings?.NavBackKey ?? "Backspace";
+        var close = settings?.NavCloseKey ?? "Escape";
+        var tab = settings?.NavTabKey ?? "Tab";
 
+        if (Matches(pressed, close)) return MenuNavAction.Close;
         if (Matches(pressed, back)) return MenuNavAction.Back;
         if (Matches(pressed, confirm)) return MenuNavAction.Confirm;
         if (Matches(pressed, right)) return MenuNavAction.Right;
         if (Matches(pressed, left)) return MenuNavAction.Left;
         if (Matches(pressed, down)) return MenuNavAction.Down;
         if (Matches(pressed, up)) return MenuNavAction.Up;
+        if (Matches(pressed, tab)) return MenuNavAction.SwitchTab;
 
         if (allowSpaceAsDefaultConfirm &&
             key == Key.Space &&
@@ -95,5 +105,72 @@ public static class MenuNavigationKeyHelper
             Key.Next => "PageDown",
             _ => key.ToString()
         };
+    }
+
+    public static void AttachButtonRowNavigation(
+        Window dialog,
+        AppSettings? settings,
+        int initialIndex,
+        Action onCancel,
+        params Button[] buttons)
+    {
+        if (buttons.Length == 0)
+            return;
+
+        var selectedIndex = Math.Clamp(initialIndex, 0, buttons.Length - 1);
+        var originalBorders = buttons.Select(b => (b.BorderBrush, b.BorderThickness)).ToArray();
+
+        void ApplySelection(int idx)
+        {
+            selectedIndex = ((idx % buttons.Length) + buttons.Length) % buttons.Length;
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                if (i == selectedIndex)
+                {
+                    buttons[i].BorderBrush = new SolidColorBrush(Color.Parse("#F59E0B"));
+                    buttons[i].BorderThickness = new Thickness(2.5);
+                }
+                else
+                {
+                    buttons[i].BorderBrush = originalBorders[i].BorderBrush;
+                    buttons[i].BorderThickness = originalBorders[i].BorderThickness;
+                }
+            }
+            buttons[selectedIndex].Focus();
+        }
+
+        dialog.Opened += (_, _) => ApplySelection(selectedIndex);
+        dialog.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            var nav = ResolveAction(e.Key, e.KeyModifiers, settings);
+            if (e.Key == Key.Escape || nav == MenuNavAction.Close || nav == MenuNavAction.Back)
+            {
+                e.Handled = true;
+                onCancel();
+                return;
+            }
+
+            if (e.Key is Key.Right or Key.Down || nav is MenuNavAction.Right or MenuNavAction.Down ||
+                (e.Key == Key.Tab && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) || nav == MenuNavAction.SwitchTab)
+            {
+                e.Handled = true;
+                ApplySelection(selectedIndex + 1);
+                return;
+            }
+
+            if (e.Key is Key.Left or Key.Up || nav is MenuNavAction.Left or MenuNavAction.Up ||
+                (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+            {
+                e.Handled = true;
+                ApplySelection(selectedIndex - 1);
+                return;
+            }
+
+            if (e.Key == Key.Enter || e.Key == Key.Space || nav == MenuNavAction.Confirm)
+            {
+                e.Handled = true;
+                buttons[selectedIndex].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+        }, RoutingStrategies.Tunnel);
     }
 }

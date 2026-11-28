@@ -9,6 +9,7 @@ dist/
 .idea/
 .DS_Store
 
-# Personal splash assets (ignore everything in Assets except tray-icon)
-src/RadialLauncher.App/Assets/*
-!src/RadialLauncher.App/Assets/tray-icon.*
+# Personal splash & profile media (do not commit to git)
+src/RadialLauncher.App/Assets/myMedia/
+src/RadialLauncher.App/Assets/MyMedia/
+src/RadialLauncher.App/Assets/MyMeida/

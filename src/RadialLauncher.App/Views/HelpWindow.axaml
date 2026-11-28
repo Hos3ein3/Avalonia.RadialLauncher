@@ -1,20 +1,64 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:RadialLauncher.App.Resources"
         x:Class="RadialLauncher.App.Views.HelpWindow"
         Title="RadialLauncher Help"
-        Width="820"
-        Height="680"
+        Width="860"
+        Height="700"
         MinWidth="600"
         MinHeight="480"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
-      <Button Content="Close"
-              HorizontalAlignment="Right"
-              MinWidth="100"
-              MinHeight="48"
-              Click="OnCloseClicked" />
+      <Grid ColumnDefinitions="Auto,*">
+        <Button Grid.Column="0"
+                Content="Trigger Setup Wizard..."
+                Click="OnOpenTriggerWizardClicked"
+                MinWidth="170"
+                MinHeight="48" />
+        <Button Grid.Column="1"
+                Content="{x:Static res:AppStrings.Close}"
+                HorizontalAlignment="Right"
+                MinWidth="100"
+                MinHeight="48"
+                Click="OnCloseClicked" />
+      </Grid>
     </Border>
-    <ContentControl x:Name="HelpContentHost" />
+    <TabControl x:Name="HelpTabs" Margin="8,8,8,0">
+      <TabItem Header="{x:Static res:AppStrings.HelpGeneralTab}">
+        <ContentControl x:Name="HelpContentHost" />
+      </TabItem>
+      <TabItem Header="{x:Static res:AppStrings.HelpGuideTab}">
+        <DockPanel Margin="8">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="0,0,0,10">
+            <TextBlock Text="OS Guide:" VerticalAlignment="Center" FontWeight="SemiBold" />
+            <ComboBox x:Name="GuideSelectorCombo"
+                      MinWidth="220"
+                      MinHeight="36"
+                      SelectionChanged="OnGuideSelectionChanged" />
+          </StackPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Border Padding="16"
+                    CornerRadius="10"
+                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+              <ContentControl x:Name="GuideMarkdownHost" />
+            </Border>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Dual-Boot Scripts">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8">
+          <Border Padding="16"
+                  CornerRadius="10"
+                  Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                  BorderThickness="1"
+                  BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+            <ContentControl x:Name="DualBootMarkdownHost" />
+          </Border>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
   </DockPanel>
 </Window>

@@ -47,6 +47,7 @@ public partial class ManageWindow : Window
         PreviewRadialControl.SliceReordered += (ring, from, to) => viewModel.ReorderPreviewSlice(ring, from, to);
         viewModel.PropertyChanged += OnViewModelPreviewPropertyChanged;
         viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
+        InitializeControllerMappers();
         RebuildStylePreview();
         SelectTab(initialTabIndex);
     }
@@ -212,10 +213,14 @@ public partial class ManageWindow : Window
         discardBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Discard); dialog.Close(); };
         cancelBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); };
         dialog.Closed += (_, _) => tcs.TrySetResult(UnsavedChoice.Cancel);
-        dialog.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); }
-        };
+        MenuNavigationKeyHelper.AttachButtonRowNavigation(
+            dialog,
+            _vm?.BuildCurrentConfig().Settings,
+            initialIndex: 2,
+            onCancel: () => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); },
+            cancelBtn,
+            discardBtn,
+            saveBtn);
 
         dialog.Content = new Border
         {
@@ -546,6 +551,17 @@ public partial class ManageWindow : Window
 
     private async Task<bool> ShowConfirmAsync(string title, string message)
     {
+        var settings = _vm?.BuildCurrentConfig().Settings;
+        var blurPercent = Math.Clamp(settings?.BlurStrengthPercent ?? 0, 0, 100);
+        var useBlur = blurPercent > 0 && (_vm?.IsBlurSupported ?? false);
+        var isDark = (Application.Current?.ActualThemeVariant ?? Avalonia.Styling.ThemeVariant.Dark) == Avalonia.Styling.ThemeVariant.Dark;
+        var baseSurface = isDark ? Avalonia.Media.Color.Parse("#23262B") : Avalonia.Media.Color.Parse("#F5F3EE");
+        var surfaceBrush = useBlur
+            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(
+                (byte)Math.Clamp(Math.Round(245 - (blurPercent / 100.0) * 165), 75, 245),
+                baseSurface.R, baseSurface.G, baseSurface.B))
+            : new Avalonia.Media.SolidColorBrush(baseSurface);
+
         var tcs = new TaskCompletionSource<bool>();
         var dialog = new Window
         {
@@ -553,6 +569,14 @@ public partial class ManageWindow : Window
             Width = 440,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
+            SystemDecorations = SystemDecorations.None,
+            ExtendClientAreaToDecorationsHint = true,
+            ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome,
+            ExtendClientAreaTitleBarHeightHint = -1,
+            TransparencyLevelHint = useBlur
+                ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
+                : new[] { WindowTransparencyLevel.Transparent },
+            Background = Avalonia.Media.Brushes.Transparent,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
 
@@ -562,20 +586,36 @@ public partial class ManageWindow : Window
         yesBtn.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
         noBtn.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
         dialog.Closed += (_, _) => tcs.TrySetResult(false);
+        MenuNavigationKeyHelper.AttachButtonRowNavigation(
+            dialog,
+            _vm?.BuildCurrentConfig().Settings,
+            initialIndex: 1,
+            onCancel: () => { tcs.TrySetResult(false); dialog.Close(); },
+            noBtn,
+            yesBtn);
 
-        dialog.Content = new StackPanel
+        dialog.Content = new Border
         {
-            Margin = new Thickness(20),
-            Spacing = 16,
-            Children =
+            Margin = new Thickness(10),
+            Padding = new Thickness(20),
+            CornerRadius = new CornerRadius(14),
+            Background = surfaceBrush,
+            BorderBrush = new Avalonia.Media.SolidColorBrush(isDark ? Avalonia.Media.Color.Parse("#4E5561") : Avalonia.Media.Color.Parse("#B9B3A7")),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
             {
-                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
-                new StackPanel
+                Spacing = 16,
+                Children =
                 {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Spacing = 8,
-                    Children = { noBtn, yesBtn }
+                    new TextBlock { Text = title, FontSize = 16, FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { noBtn, yesBtn }
+                    }
                 }
             }
         };
@@ -735,6 +775,30 @@ public partial class ManageWindow : Window
             _vm.SelectedNode.Command = string.Empty;
     }
 
+    private async void OnAddScriptClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select Script File",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Scripts") { Patterns = new[] { "*.sh", "*.bash", "*.zsh", "*.command", "*.bat", "*.cmd", "*.ps1", "*.py", "*.rb", "*.js" } },
+                FilePickerFileTypes.All
+            }
+        });
+
+        if (files.Count == 0)
+            return;
+
+        var path = files[0].Path.LocalPath;
+        var title = Path.GetFileNameWithoutExtension(path);
+        var dir = Path.GetDirectoryName(path);
+        _vm.AddScript(title, path, dir);
+        _vm.StatusMessage = $"Added script \"{title}\". Customize its title, icon, or confirmation below.";
+    }
+
     private async void OnAddSplashImageClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null) return;
@@ -812,7 +876,20 @@ public partial class ManageWindow : Window
     private async void OnManageWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (_activeNavCaptureButton is null || string.IsNullOrEmpty(_activeNavCaptureTarget) || _vm is null)
+        {
+            if (_vm is not null && MainTabControl is { ItemCount: > 0 } && FocusManager?.GetFocusedElement() is not TextBox)
+            {
+                var pressed = MenuNavigationKeyHelper.FormatKeyGesture(e.Key, e.KeyModifiers);
+                var isCustomTab = !string.Equals(_vm.NavTabKey, "Tab", StringComparison.OrdinalIgnoreCase) &&
+                                  string.Equals(pressed, _vm.NavTabKey, StringComparison.OrdinalIgnoreCase);
+                if (isCustomTab || (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control)))
+                {
+                    MainTabControl.SelectedIndex = (MainTabControl.SelectedIndex + 1) % MainTabControl.ItemCount;
+                    e.Handled = true;
+                }
+            }
             return;
+        }
 
         if (MenuNavigationKeyHelper.IsModifierOnlyKey(e.Key))
         {
@@ -827,7 +904,7 @@ public partial class ManageWindow : Window
         _activeNavCaptureTarget = null;
         btn.Content = "Capture";
 
-        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        if (target != "Close" && e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
             return;
 
         var gesture = MenuNavigationKeyHelper.FormatKeyGesture(e.Key, e.KeyModifiers);
@@ -839,10 +916,52 @@ public partial class ManageWindow : Window
             case "Right": _vm.NavRightKey = gesture; break;
             case "Confirm": _vm.NavConfirmKey = gesture; break;
             case "Back": _vm.NavBackKey = gesture; break;
+            case "Close": _vm.NavCloseKey = gesture; break;
+            case "Tab": _vm.NavTabKey = gesture; break;
         }
 
         await _vm.SaveCommand.ExecuteAsync(null);
         _vm.StatusMessage = $"Saved {target} key: {gesture}";
+    }
+
+    private void InitializeControllerMappers()
+    {
+        if (_vm is null)
+            return;
+
+        WireMapper(XboxControllerMapper, "Xbox");
+        WireMapper(Ps5ControllerMapper, "PS5");
+        WireMapper(CustomControllerMapper, "PS4");
+
+        if (CustomControllerComboBox is not null && _vm.CustomControllerOptions.Count > 0)
+        {
+            var match = _vm.CustomControllerOptions.FirstOrDefault(o =>
+                string.Equals(o.Key, _vm.ActiveControllerProfileKey, StringComparison.OrdinalIgnoreCase));
+            CustomControllerComboBox.SelectedItem = match ?? _vm.CustomControllerOptions[0];
+        }
+    }
+
+    private void WireMapper(ControllerMapperControl? mapper, string initialKey)
+    {
+        if (mapper is null || _vm is null)
+            return;
+
+        mapper.LoadController(initialKey, _vm.GetControllerMappings(initialKey));
+        mapper.MappingsChanged += (key, map) => _vm.UpdateControllerMappings(key, map, markDirty: true);
+        mapper.ProfileSaveRequested += async (key, map) =>
+        {
+            _vm.UpdateControllerMappings(key, map, markDirty: true);
+            await _vm.SaveCommand.ExecuteAsync(null);
+            _vm.StatusMessage = $"Saved controller profile for {key}.";
+        };
+    }
+
+    private void OnCustomControllerSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_vm is null || CustomControllerComboBox?.SelectedItem is not ManageViewModel.CustomControllerOption option)
+            return;
+
+        CustomControllerMapper?.LoadController(option.Key, _vm.GetControllerMappings(option.Key));
     }
 
     private static bool IsModifierOnlyKey(Key key) => key is
@@ -1223,5 +1342,11 @@ public partial class ManageWindow : Window
         if (windowCard.Child is DockPanel dp && dp.Children.Count > 0)
             DockPanel.SetDock(dp.Children[0], Dock.Top);
         return windowCard;
+    }
+
+    private async void OnOpenTriggerWizardClicked(object? sender, RoutedEventArgs e)
+    {
+        var wizard = new TriggerWizardWindow();
+        await wizard.ShowDialog(this);
     }
 }

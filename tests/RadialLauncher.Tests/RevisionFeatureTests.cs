@@ -176,11 +176,12 @@ public sealed class RevisionFeatureTests
     }
 
     [Theory]
-    [InlineData(40, 80)]
-    [InlineData(80, 80)]
+    [InlineData(20, 50)]
+    [InlineData(50, 50)]
     [InlineData(120, 120)]
-    [InlineData(200, 150)]
-    public void UiScalePercent_Clamps80To150(int input, int expected)
+    [InlineData(200, 200)]
+    [InlineData(300, 250)]
+    public void UiScalePercent_Clamps50To250(int input, int expected)
     {
         var settings = new AppSettings { UiScalePercent = input };
         settings.Normalize();

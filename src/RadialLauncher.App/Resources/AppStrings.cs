@@ -49,4 +49,11 @@ public static class AppStrings
     public static string LanguageLabel => Get(nameof(LanguageLabel));
     public static string SmartProfilesTitle => Get(nameof(SmartProfilesTitle));
     public static string LivePreviewTitle => Get(nameof(LivePreviewTitle));
+    public static string AskBeforeLaunching => Get(nameof(AskBeforeLaunching));
+    public static string ControllerLabel => Get(nameof(ControllerLabel));
+    public static string ThemeLabel => Get(nameof(ThemeLabel));
+    public static string ClickButtonPrompt => Get(nameof(ClickButtonPrompt));
+    public static string HelpGeneralTab => Get(nameof(HelpGeneralTab));
+    public static string HelpGuideTab => Get(nameof(HelpGuideTab));
+    public static string Close => Get(nameof(Close));
 }

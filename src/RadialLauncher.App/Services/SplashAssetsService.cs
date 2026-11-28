@@ -28,8 +28,23 @@ public static class SplashAssetsService
         ".m4a", ".mp3", ".wav", ".ogg", ".aac", ".flac"
     };
 
+    public static string? TryGetWorkspaceMyMediaDirectory()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "Assets", "myMedia"),
+            Path.Combine(Directory.GetCurrentDirectory(), "src", "RadialLauncher.App", "Assets", "myMedia"),
+            Path.Combine(Directory.GetCurrentDirectory(), "Assets", "myMedia")
+        };
+        return candidates.FirstOrDefault(Directory.Exists);
+    }
+
     public static string GetUserAssetsDirectory(IPlatformService? platform = null, bool isImage = true)
     {
+        var myMedia = TryGetWorkspaceMyMediaDirectory();
+        if (myMedia is not null)
+            return myMedia;
+
         string baseDir;
         if (platform is not null)
         {
@@ -61,19 +76,26 @@ public static class SplashAssetsService
 
         try
         {
-            foreach (var uri in AssetLoader.GetAssets(new Uri("avares://RadialLauncher.App/Assets"), null))
+            foreach (var baseUri in new[]
+                     {
+                         new Uri("avares://RadialLauncher.App/Assets/myMedia"),
+                         new Uri("avares://RadialLauncher.App/Assets")
+                     })
             {
-                var fileName = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
-                var ext = Path.GetExtension(fileName);
-                if (!extensions.Contains(ext))
-                    continue;
-                if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                if (excluded.Contains(fileName))
-                    continue;
+                foreach (var uri in AssetLoader.GetAssets(baseUri, null))
+                {
+                    var fileName = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+                    var ext = Path.GetExtension(fileName);
+                    if (!extensions.Contains(ext))
+                        continue;
+                    if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (excluded.Contains(fileName))
+                        continue;
 
-                if (seenBuiltIn.Add(fileName))
-                    items.Add(new SplashAssetItem(fileName, IsBuiltIn: true, IsImage: isImage, ResourceUri: uri, FilePath: null));
+                    if (seenBuiltIn.Add(fileName))
+                        items.Add(new SplashAssetItem(fileName, IsBuiltIn: true, IsImage: isImage, ResourceUri: uri, FilePath: null));
+                }
             }
         }
         catch
@@ -83,9 +105,14 @@ public static class SplashAssetsService
 
         if (items.Count == 0)
         {
-            var bundledDir = Path.Combine(AppContext.BaseDirectory, "Assets");
-            if (Directory.Exists(bundledDir))
+            foreach (var bundledDir in new[]
+                     {
+                         Path.Combine(AppContext.BaseDirectory, "Assets", "myMedia"),
+                         Path.Combine(AppContext.BaseDirectory, "Assets")
+                     })
             {
+                if (!Directory.Exists(bundledDir))
+                    continue;
                 foreach (var file in Directory.EnumerateFiles(bundledDir))
                 {
                     var fileName = Path.GetFileName(file);

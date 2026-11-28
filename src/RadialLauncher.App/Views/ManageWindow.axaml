@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:RadialLauncher.App.Controls"
+        xmlns:res="clr-namespace:RadialLauncher.App.Resources"
         xmlns:vm="using:RadialLauncher.App.ViewModels"
         x:Class="RadialLauncher.App.Views.ManageWindow"
         x:DataType="vm:ManageViewModel"
@@ -142,6 +143,12 @@
                     <TextBlock Text="App" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
+                <Button Click="OnAddScriptClicked" MinHeight="48" Margin="0,0,6,4">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="Script" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Command="{Binding AddShortcutCommand}" MinHeight="48" Margin="0,0,6,4">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
@@ -239,8 +246,9 @@
                                  TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <CheckBox Content="Enabled (uncheck to grey out in menu)"
-                              IsChecked="{Binding SelectedNode.IsEnabled, Mode=TwoWay}"
+                    <CheckBox Content="{x:Static res:AppStrings.AskBeforeLaunching}"
+                              IsChecked="{Binding SelectedNode.RequireConfirmation, Mode=TwoWay}"
+                              IsVisible="{Binding IsSelectedApp}"
                               MinHeight="48" />
 
                     <StackPanel Spacing="4">
@@ -379,7 +387,6 @@
                       </StackPanel>
 
                       <CheckBox Content="Run in terminal" IsChecked="{Binding SelectedNode.RunInTerminal, Mode=TwoWay}" MinHeight="48" />
-                      <CheckBox Content="Ask before launching (confirmation prompt)" IsChecked="{Binding SelectedNode.RequireConfirmation, Mode=TwoWay}" MinHeight="48" />
 
                       <Button Command="{Binding TestLaunchCommand}"
                               MinWidth="150"
@@ -544,7 +551,7 @@
                     <Slider Grid.Row="4" Grid.Column="1" Minimum="30" Maximum="100" Value="{Binding OpacityPercent, Mode=TwoWay}" />
 
                     <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding UiScalePercent, StringFormat='UI scale ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="5" Grid.Column="1" Minimum="80" Maximum="150" TickFrequency="10" Value="{Binding UiScalePercent, Mode=TwoWay}" />
+                    <Slider Grid.Row="5" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding UiScalePercent, Mode=TwoWay}" />
 
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding BlurStrengthPercent, StringFormat='Background blur ({0}%)'}" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="6" Grid.Column="1" Spacing="4">
@@ -570,7 +577,7 @@
               <Border Classes="card">
                 <StackPanel Spacing="14">
                   <TextBlock Text="Air Mouse &amp; Interaction" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HitTargetSizePx, StringFormat='Hit-target size ({0} px)'}" VerticalAlignment="Center" />
                     <Slider Grid.Row="0" Grid.Column="1" Minimum="48" Maximum="96" Value="{Binding HitTargetSizePx, Mode=TwoWay}" />
 
@@ -585,9 +592,6 @@
 
                     <TextBlock Grid.Row="4" Grid.Column="0" Text="Trackpad scrubbing" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="4" Grid.Column="1" Content="Two-finger trackpad scroll scrubs smoothly around radial slices" IsChecked="{Binding EnableTrackpadScrubbing, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Controller vibration" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Vibrate controller when crossing slices or when timer finishes" IsChecked="{Binding EnableGamepadRumble, Mode=TwoWay}" MinHeight="48" />
 
                     <TextBlock Grid.Row="6" Grid.Column="0" Text="Snap cursor to center" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
@@ -650,7 +654,7 @@
               <Border Classes="card">
                 <StackPanel Spacing="14">
                   <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
 
@@ -678,8 +682,11 @@
                     <TextBlock Grid.Row="8" Grid.Column="0" Text="Audio &amp; Display Devices" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="8" Grid.Column="1" Content="Show Devices category (mic mute, audio outputs, target display)" IsChecked="{Binding ShowDeviceSwitcherMenu, Mode=TwoWay}" MinHeight="48" />
 
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Controller support" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Enable gamepad navigation (XInput on Windows, /dev/input/js0 on Linux)" IsChecked="{Binding EnableGamepad, Mode=TwoWay}" MinHeight="48" />
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Show date and time" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Show live system date and time in all menu styles" IsChecked="{Binding ShowDateAndTime, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding ClockScalePercent, StringFormat='Clock scale ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="10" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding ClockScalePercent, Mode=TwoWay}" IsEnabled="{Binding ShowDateAndTime}" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -749,48 +756,6 @@
                       </StackPanel>
                     </Button>
                   </StackPanel>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 3c: Menu Navigation Keys -->
-              <Border Classes="card">
-                <StackPanel Spacing="12">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Grid.Column="0" Spacing="2">
-                      <TextBlock Text="Menu Navigation Keys" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="Customize keys to move between icons, confirm/launch, and go back. Click Capture, press a key, and it saves automatically."
-                                 Opacity="0.75"
-                                 FontSize="12"
-                                 TextWrapping="Wrap" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Command="{Binding ResetNavigationKeysCommand}" Content="Reset Defaults" MinHeight="40" VerticalAlignment="Center" />
-                  </Grid>
-
-                  <Grid ColumnDefinitions="210,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Move Up" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding NavUpKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="0" Grid.Column="2" Tag="Up" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Move Down" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding NavDownKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="1" Grid.Column="2" Tag="Down" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Move Left / Previous" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding NavLeftKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="2" Grid.Column="2" Tag="Left" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Move Right / Next" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding NavRightKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="3" Grid.Column="2" Tag="Right" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Confirm / Launch" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding NavConfirmKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="4" Grid.Column="2" Tag="Confirm" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Go Back" VerticalAlignment="Center" />
-                    <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding NavBackKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
-                    <Button Grid.Row="5" Grid.Column="2" Tag="Back" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
-                  </Grid>
                 </StackPanel>
               </Border>
 
@@ -975,6 +940,120 @@
               </StackPanel>
             </ScrollViewer>
           </Grid>
+        </TabItem>
+
+        <!-- TAB 3: KEY BINDING -->
+        <TabItem Header="Key Binding">
+          <ScrollViewer Margin="0,12,0,0" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="14" Margin="0,0,12,12">
+              <Border Classes="card">
+                <StackPanel Spacing="6">
+                  <CheckBox Content="Enable controller listener (SDL2 / XInput on Windows / /dev/input/js0 on Linux)"
+                            IsChecked="{Binding EnableGamepad, Mode=TwoWay}"
+                            MinHeight="40" />
+                  <CheckBox Content="Allow controller button (e.g. Guide / Start) to open &amp; navigate menu"
+                            IsChecked="{Binding OpenMenuWithController, Mode=TwoWay}"
+                            IsEnabled="{Binding EnableGamepad}"
+                            Margin="24,0,0,0"
+                            MinHeight="38" />
+                  <CheckBox Content="Vibrate / rumble controller (on menu open, slice navigation, and timer finish)"
+                            IsChecked="{Binding EnableGamepadRumble, Mode=TwoWay}"
+                            IsEnabled="{Binding EnableGamepad}"
+                            Margin="24,0,0,0"
+                            MinHeight="38" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <CheckBox Grid.Column="0"
+                              Content="Enable Trigger Setup Wizard (auto-detect remote/key &amp; generate OS remapper config)"
+                              IsChecked="{Binding EnableTriggerWizard, Mode=TwoWay}"
+                              MinHeight="40" />
+                    <Button Grid.Column="1"
+                            Content="Open Trigger Wizard..."
+                            Click="OnOpenTriggerWizardClicked"
+                            IsVisible="{Binding EnableTriggerWizard}"
+                            MinHeight="40" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <TabControl>
+                <TabItem Header="Mouse and Keyboard">
+                  <Border Classes="card" Margin="0,10,0,0">
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <TextBlock Text="Menu Navigation Keys" FontSize="17" FontWeight="SemiBold" />
+                          <TextBlock Text="Customize keys to move between icons, confirm/launch, and go back. Click Capture, press a key, and it saves automatically."
+                                     Opacity="0.75"
+                                     FontSize="12"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Command="{Binding ResetNavigationKeysCommand}" Content="Reset Defaults" MinHeight="40" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <Grid ColumnDefinitions="210,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Move Up" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding NavUpKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="0" Grid.Column="2" Tag="Up" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Move Down" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding NavDownKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="1" Grid.Column="2" Tag="Down" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Move Left / Previous" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding NavLeftKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="2" Grid.Column="2" Tag="Left" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Move Right / Next" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding NavRightKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="3" Grid.Column="2" Tag="Right" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Confirm / Launch" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding NavConfirmKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="4" Grid.Column="2" Tag="Confirm" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Go Back" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="5" Grid.Column="1" Text="{Binding NavBackKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="5" Grid.Column="2" Tag="Back" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Text="Close Menu" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding NavCloseKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="6" Grid.Column="2" Tag="Close" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Switch Tab / Next Control" VerticalAlignment="Center" />
+                        <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding NavTabKey, Mode=OneWay}" IsReadOnly="True" MinHeight="38" />
+                        <Button Grid.Row="7" Grid.Column="2" Tag="Tab" Content="Capture" Click="OnCaptureNavKeyClicked" MinWidth="120" MinHeight="38" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </TabItem>
+
+                <TabItem Header="Xbox Controller">
+                  <controls:ControllerMapperControl x:Name="XboxControllerMapper" Margin="0,10,0,0" />
+                </TabItem>
+
+                <TabItem Header="PS5 Controller">
+                  <controls:ControllerMapperControl x:Name="Ps5ControllerMapper" Margin="0,10,0,0" />
+                </TabItem>
+
+                <TabItem Header="Custom">
+                  <StackPanel Spacing="12" Margin="0,10,0,0">
+                    <Border Classes="card">
+                      <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                        <TextBlock Grid.Column="0" Text="Controller Model" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        <ComboBox x:Name="CustomControllerComboBox"
+                                  Grid.Column="1"
+                                  ItemsSource="{Binding CustomControllerOptions}"
+                                  MinHeight="40"
+                                  HorizontalAlignment="Stretch"
+                                  SelectionChanged="OnCustomControllerSelectionChanged" />
+                      </Grid>
+                    </Border>
+                    <controls:ControllerMapperControl x:Name="CustomControllerMapper" />
+                  </StackPanel>
+                </TabItem>
+              </TabControl>
+            </StackPanel>
+          </ScrollViewer>
         </TabItem>
       </TabControl>
 

@@ -1,0 +1,118 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RadialLauncher.App.Views.TriggerWizardWindow"
+        Title="Trigger Setup Wizard"
+        Width="740"
+        Height="640"
+        MinWidth="580"
+        MinHeight="500"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="18">
+    <StackPanel DockPanel.Dock="Bottom"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="10"
+                Margin="0,12,0,0">
+      <Button x:Name="CopyButton"
+              Content="Copy Config"
+              Click="OnCopyClicked"
+              MinWidth="120"
+              MinHeight="42" />
+      <Button x:Name="SaveButton"
+              Content="Save Config File..."
+              Classes="accent"
+              Click="OnSaveClicked"
+              MinWidth="150"
+              MinHeight="42" />
+      <Button Content="Close"
+              Click="OnCloseClicked"
+              MinWidth="96"
+              MinHeight="42" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="14">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Trigger Setup Wizard" FontSize="20" FontWeight="Bold" />
+          <TextBlock Text="Press the remote/keyboard/mouse button you want to use to open RadialLauncher (--show). The wizard detects the input and generates the config for your OS."
+                     TextWrapping="Wrap"
+                     Opacity="0.8" />
+        </StackPanel>
+
+        <!-- Step 1: Capture -->
+        <Border Padding="16"
+                CornerRadius="12"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                BorderThickness="1.5"
+                BorderBrush="{DynamicResource SystemControlHighlightAccentBrush}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="Step 1 — Press the trigger button now" FontSize="15" FontWeight="SemiBold" />
+            <Border x:Name="CaptureBox"
+                    Padding="18"
+                    CornerRadius="10"
+                    Focusable="True"
+                    Cursor="Hand"
+                    Background="{DynamicResource SystemControlBackgroundBaseLowBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                    PointerPressed="OnCaptureBoxPointerPressed"
+                    KeyDown="OnCaptureBoxKeyDown">
+              <StackPanel Spacing="4" HorizontalAlignment="Center">
+                <TextBlock x:Name="CapturePromptText"
+                           Text="Click here and press any key or mouse button..."
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock x:Name="DetectedDeviceText"
+                           Text="Detected: AppsKey (Keyboard)"
+                           FontSize="13"
+                           Opacity="0.8"
+                           HorizontalAlignment="Center" />
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="WarningBanner"
+                       IsVisible="False"
+                       Foreground="#F59E0B"
+                       TextWrapping="Wrap"
+                       FontSize="12.5" />
+          </StackPanel>
+        </Border>
+
+        <!-- Step 2: Target OS / Remapper -->
+        <Border Padding="16"
+                CornerRadius="12"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0"
+                         Text="Step 2 — Generated Remapper Config"
+                         FontSize="15"
+                         FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+              <ComboBox x:Name="TargetToolCombo"
+                        Grid.Column="1"
+                        MinWidth="260"
+                        MinHeight="38"
+                        SelectionChanged="OnTargetToolChanged" />
+            </Grid>
+
+            <TextBlock x:Name="ToolInstructionsText"
+                       TextWrapping="Wrap"
+                       FontSize="12.5"
+                       Opacity="0.82" />
+
+            <TextBox x:Name="GeneratedConfigBox"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     FontFamily="Consolas, Menlo, Monaco, monospace"
+                     FontSize="12.5"
+                     MinHeight="200" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

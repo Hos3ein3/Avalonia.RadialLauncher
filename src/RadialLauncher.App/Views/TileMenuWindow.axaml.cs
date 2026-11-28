@@ -31,6 +31,7 @@ public partial class TileMenuWindow : Window
     ];
 
     private readonly Dictionary<string, Bitmap?> _iconCache = new(StringComparer.Ordinal);
+    private Avalonia.Threading.DispatcherTimer? _clockTimer;
     private readonly List<Button> _tileButtons = new();
     private readonly List<MenuNode> _tileNodes = new();
     private readonly ICapabilityService? _capabilities;
@@ -70,7 +71,10 @@ public partial class TileMenuWindow : Window
         if (_vm is not null)
         {
             PositionFullScreen(_vm.Settings);
+            UiScale.Apply(this, _vm.Settings);
             ConfigureTransparencyAndBlur(_vm.Settings);
+            _clockTimer?.Stop();
+            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0);
         }
         RebuildTiles();
         UpdateTimerBadge();
@@ -92,7 +96,7 @@ public partial class TileMenuWindow : Window
         if (targetScreen is null)
             return;
 
-        var scale = targetScreen.Scaling;
+        var scale = WindowFocusHelper.UnitsPerDip(targetScreen.Scaling);
         var bounds = targetScreen.Bounds;
         WindowStartupLocation = WindowStartupLocation.Manual;
         Position = new PixelPoint(bounds.X, bounds.Y);
@@ -495,9 +499,10 @@ public partial class TileMenuWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (navAction == MenuNavAction.Close || e.Key == Key.Escape)
         {
-            if (!string.IsNullOrEmpty(SearchBox.Text))
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text))
             {
                 SearchBox.Text = string.Empty;
                 e.Handled = true;
@@ -507,11 +512,15 @@ public partial class TileMenuWindow : Window
             AnimatedClose();
             return;
         }
-
-        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
-        if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)) && _vm?.CanGoBack == true)
+        if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)))
         {
-            _vm.GoBack();
+            if (_vm?.CanGoBack == true)
+            {
+                PlayClickSound();
+                _vm.GoBack();
+            }
+            else
+                AnimatedClose();
             e.Handled = true;
             return;
         }
@@ -555,6 +564,7 @@ public partial class TileMenuWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _clockTimer?.Stop();
         if (_vm is not null)
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
 

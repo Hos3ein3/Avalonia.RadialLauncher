@@ -65,6 +65,7 @@ public sealed class AppCoordinator
         IMediaControlService mediaControl,
         IRunningAppsService runningApps,
         IGamepadInputService gamepad,
+        IBatteryStatusService batteryStatusService,
         IProfileSelectorService profileSelector,
         IKeyboardShortcutService keyboardShortcutService,
         ISessionTimerService timerService,
@@ -85,6 +86,7 @@ public sealed class AppCoordinator
         _mediaControl = mediaControl;
         _runningApps = runningApps;
         _gamepad = gamepad;
+        InputDeviceTracker.BatteryService = batteryStatusService;
         _profileSelector = profileSelector;
         _keyboardShortcutService = keyboardShortcutService;
         _timerService = timerService;
@@ -124,25 +126,82 @@ public sealed class AppCoordinator
     {
         _gamepad.StickMoved += (dx, dy) =>
         {
+            InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
             Dispatcher.UIThread.Post(() => _radialWindow?.HighlightByDirection(dx, dy));
         };
-        _gamepad.ConfirmPressed += () =>
+        _gamepad.ButtonPressed += buttonKey =>
         {
-            Dispatcher.UIThread.Post(() => _radialWindow?.ActivateHoveredOrExpand());
+            InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
+            Dispatcher.UIThread.Post(() => HandleGamepadButton(buttonKey));
         };
-        _gamepad.BackPressed += () =>
+    }
+
+    private void HandleGamepadButton(string buttonKey)
+    {
+        var settings = _currentConfig.Settings;
+        var profileKey = string.IsNullOrWhiteSpace(settings.ActiveControllerProfileKey)
+            ? "Xbox"
+            : settings.ActiveControllerProfileKey;
+
+        var map = settings.ControllerProfiles.TryGetValue(profileKey, out var custom) && custom is not null
+            ? custom
+            : ControllerProfileDefaults.CreateDefaultMappings();
+
+        if (!map.TryGetValue(buttonKey, out var action) || action == ControllerAction.None)
+            return;
+
+        switch (action)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
+            case ControllerAction.OpenMenu:
+                if (settings.OpenMenuWithController)
+                    ShowRadialMenu();
+                break;
+
+            case ControllerAction.CloseMenu:
+                HideAllMenus();
+                break;
+
+            case ControllerAction.Confirm:
+                _radialWindow?.ActivateHoveredOrExpand();
+                break;
+
+            case ControllerAction.Back:
                 if (_radialWindow is null)
                     return;
-
                 if (_radialMenuViewModel.CanGoBack)
                     _radialMenuViewModel.GoBack();
                 else
                     _radialWindow.Close();
-            });
-        };
+                break;
+
+            case ControllerAction.NavigateUp:
+                _radialWindow?.HighlightByDirection(0, -1);
+                break;
+            case ControllerAction.NavigateDown:
+                _radialWindow?.HighlightByDirection(0, 1);
+                break;
+            case ControllerAction.NavigateLeft:
+                _radialWindow?.HighlightByDirection(-1, 0);
+                break;
+            case ControllerAction.NavigateRight:
+                _radialWindow?.HighlightByDirection(1, 0);
+                break;
+            case ControllerAction.NextPage:
+                _radialMenuViewModel.NextPage();
+                break;
+            case ControllerAction.PreviousPage:
+                _radialMenuViewModel.PreviousPage();
+                break;
+        }
+    }
+
+    private void HideAllMenus()
+    {
+        _radialWindow?.Close();
+        _tileWindow?.Close();
+        _dockWindow?.Close();
+        _spotlightWindow?.Close();
+        _classicWindow?.Close();
     }
 
     public async Task InitializeAsync()
@@ -207,12 +266,38 @@ public sealed class AppCoordinator
 
     private static void SyncBackgroundShutdownMode(bool runInBackground)
     {
+        // Lifetime is always explicit: hidden/persistent windows (corner docks, splash) make OnLastWindowClose
+        // unreliable, and it would also kill an auto-started instance right after its splash closes.
+        // "Run in background = off" is implemented by CheckBackgroundExit() instead.
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+    }
+
+    /// <summary>
+    /// When "Run in background" is off, the app exits once the user has used a menu/settings window and
+    /// every one of them is closed again. When it is on, the app stays resident in the tray / menu bar.
+    /// </summary>
+    private void OnTrackedWindowClosed()
+    {
+        // A tracked window only closes after the user opened it, so the splash / auto-start instance never exits here.
+        _ = Task.Run(async () =>
         {
-            desktop.ShutdownMode = runInBackground
-                ? ShutdownMode.OnExplicitShutdown
-                : ShutdownMode.OnLastWindowClose;
-        }
+            await Task.Delay(1500); // let a follow-up window (e.g. Manage after menu) or a launch finish
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (_currentConfig.Settings.RunInBackground)
+                    return;
+                if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
+                    _spotlightWindow is not null || _dockWindow is not null || _manageWindow is not null ||
+                    _helpWindow is not null)
+                    return;
+                if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                {
+                    _logger.LogInformation("Run in background is off and no window is open; exiting.");
+                    Quit(desktop);
+                }
+            });
+        });
     }
 
     private void SyncCornerDocks()
@@ -382,6 +467,15 @@ public sealed class AppCoordinator
             _radialMenuViewModel.DevicesCategory = null;
         }
 
+        InputDeviceTracker.LatestSettings = _currentConfig.Settings;
+        if (_currentConfig.Settings.EnableGamepad)
+        {
+            if (_currentConfig.Settings.EnableGamepadRumble)
+                _gamepad.Rumble(0.35f, 65);
+            if (Avalonia.Media.Color.TryParse(_currentConfig.Settings.AccentColorHex, out var accent))
+                _gamepad.SetLightbarColor(accent.R, accent.G, accent.B);
+        }
+
         var effectiveStyle = _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle);
 
         if (effectiveStyle == MenuStyleMode.Windows8Tiles)
@@ -435,7 +529,7 @@ public sealed class AppCoordinator
             _logger.LogWarning("Transparency fallback triggered: {Reason}", reason);
             ShowClassicMenu(reason);
         };
-        _radialWindow.Closed += (_, _) => _radialWindow = null;
+        _radialWindow.Closed += (_, _) => { _radialWindow = null; OnTrackedWindowClosed(); };
         _radialWindow.PrepareAndShow();
     }
 
@@ -455,7 +549,7 @@ public sealed class AppCoordinator
         _classicWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _classicWindow.ManageRequested += () => ShowManageWindow(0);
         _classicWindow.SettingsRequested += () => ShowManageWindow(1);
-        _classicWindow.Closed += (_, _) => _classicWindow = null;
+        _classicWindow.Closed += (_, _) => { _classicWindow = null; OnTrackedWindowClosed(); };
         _classicWindow.PrepareAndShow(fallbackReason);
     }
 
@@ -475,7 +569,7 @@ public sealed class AppCoordinator
         _tileWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _tileWindow.ManageRequested += () => ShowManageWindow(0);
         _tileWindow.SettingsRequested += () => ShowManageWindow(1);
-        _tileWindow.Closed += (_, _) => _tileWindow = null;
+        _tileWindow.Closed += (_, _) => { _tileWindow = null; OnTrackedWindowClosed(); };
         _tileWindow.PrepareAndShow();
     }
 
@@ -494,7 +588,7 @@ public sealed class AppCoordinator
         _spotlightWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _spotlightWindow.ManageRequested += () => ShowManageWindow(0);
         _spotlightWindow.SettingsRequested += () => ShowManageWindow(1);
-        _spotlightWindow.Closed += (_, _) => _spotlightWindow = null;
+        _spotlightWindow.Closed += (_, _) => { _spotlightWindow = null; OnTrackedWindowClosed(); };
         _spotlightWindow.PrepareAndShow();
     }
 
@@ -513,7 +607,7 @@ public sealed class AppCoordinator
         _dockWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _dockWindow.ManageRequested += () => ShowManageWindow(0);
         _dockWindow.SettingsRequested += () => ShowManageWindow(1);
-        _dockWindow.Closed += (_, _) => _dockWindow = null;
+        _dockWindow.Closed += (_, _) => { _dockWindow = null; OnTrackedWindowClosed(); };
         _dockWindow.PrepareAndShow();
     }
 
@@ -545,7 +639,7 @@ public sealed class AppCoordinator
         vm.TestPopupRequested += (title, msg) => ShowToast(title, msg);
 
         _manageWindow = new ManageWindow(vm, initialTabIndex);
-        _manageWindow.Closed += (_, _) => _manageWindow = null;
+        _manageWindow.Closed += (_, _) => { _manageWindow = null; OnTrackedWindowClosed(); };
         _manageWindow.Show();
         WindowFocusHelper.BringToFront(_manageWindow);
     }
@@ -573,7 +667,7 @@ public sealed class AppCoordinator
         }
 
         _helpWindow = new HelpWindow(_helpPageProvider);
-        _helpWindow.Closed += (_, _) => _helpWindow = null;
+        _helpWindow.Closed += (_, _) => { _helpWindow = null; OnTrackedWindowClosed(); };
         _helpWindow.Show();
         WindowFocusHelper.BringToFront(_helpWindow);
     }
@@ -774,10 +868,13 @@ public sealed class AppCoordinator
         });
     }
 
-    private static Task<bool> ShowLaunchConfirmationAsync(string appName)
+    private Task<bool> ShowLaunchConfirmationAsync(string appName)
     {
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
+            var blurPercent = Math.Clamp(_currentConfig.Settings.BlurStrengthPercent, 0, 100);
+            var useBlur = blurPercent > 0 && _capabilities.IsBlurSupported();
+
             var tcs = new TaskCompletionSource<bool>();
             var dialog = new Window
             {
@@ -789,7 +886,9 @@ public sealed class AppCoordinator
                 ExtendClientAreaToDecorationsHint = true,
                 ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome,
                 ExtendClientAreaTitleBarHeightHint = -1,
-                TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
+                TransparencyLevelHint = useBlur
+                    ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
+                    : new[] { WindowTransparencyLevel.Transparent },
                 Background = Brushes.Transparent,
                 Topmost = true,
                 ShowInTaskbar = false,
@@ -808,7 +907,14 @@ public sealed class AppCoordinator
             }
 
             var accentBrush = GetBrush("ThemeAccentBrush", isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309"));
-            var surfaceBrush = GetBrush("ThemeSurfaceBrush", isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE"));
+            var baseSurfaceColor = isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE");
+            var surfaceBrush = useBlur
+                ? new SolidColorBrush(Color.FromArgb(
+                    (byte)Math.Clamp(Math.Round(245 - (blurPercent / 100.0) * 165), 75, 245),
+                    baseSurfaceColor.R,
+                    baseSurfaceColor.G,
+                    baseSurfaceColor.B))
+                : GetBrush("ThemeSurfaceBrush", baseSurfaceColor);
             var cardBrush = GetBrush("ThemeCardBrush", isDark ? Color.Parse("#2F343C") : Color.Parse("#E4E0D8"));
             var borderBrush = GetBrush("ThemeBorderBrush", isDark ? Color.Parse("#4E5561") : Color.Parse("#B9B3A7"));
             var textBrush = GetBrush("ThemeTextBrush", isDark ? Color.Parse("#E8EAED") : Color.Parse("#26292E"));
@@ -903,11 +1009,13 @@ public sealed class AppCoordinator
             confirmBtn.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
             cancelBtn.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
             dialog.Closed += (_, _) => tcs.TrySetResult(false);
-            dialog.KeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Escape) { tcs.TrySetResult(false); dialog.Close(); }
-                else if (e.Key == Key.Enter) { tcs.TrySetResult(true); dialog.Close(); }
-            };
+            MenuNavigationKeyHelper.AttachButtonRowNavigation(
+                dialog,
+                _currentConfig.Settings,
+                initialIndex: 1,
+                onCancel: () => { tcs.TrySetResult(false); dialog.Close(); },
+                cancelBtn,
+                confirmBtn);
 
             dialog.Content = new Border
             {

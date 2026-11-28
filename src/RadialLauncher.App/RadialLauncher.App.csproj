@@ -24,10 +24,15 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
+    <PackageReference Include="Svg.Controls.Skia.Avalonia" Version="11.3.9.5" />
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Controllers\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Assets\Controllers\Gamepad-Prompt-Asset-Pack\" />
   </ItemGroup>
 
 </Project>

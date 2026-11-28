@@ -13,6 +13,12 @@ public partial class ToastNotificationWindow : Window
     public ToastNotificationWindow()
     {
         InitializeComponent();
+        Opened += (_, _) => PositionBottomRight();
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible)
+                PositionBottomRight();
+        };
         _dismissTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, (_, _) =>
         {
             _dismissTimer?.Stop();
@@ -32,19 +38,33 @@ public partial class ToastNotificationWindow : Window
         ShowInTaskbar = false;
         PositionBottomRight();
         Show();
+        PositionBottomRight();
+        Dispatcher.UIThread.Post(PositionBottomRight, DispatcherPriority.Loaded);
         _dismissTimer.Start();
     }
 
     private void PositionBottomRight()
     {
-        var screen = Screens.Primary;
+        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
         if (screen is null)
             return;
 
         var area = screen.WorkingArea;
-        var margin = (int)Math.Round(20 * screen.Scaling);
-        var winW = (int)Math.Round(Width * screen.Scaling);
-        var winH = (int)Math.Round(120 * screen.Scaling);
+        var scale = screen.Scaling;
+        var margin = (int)Math.Round(20 * scale);
+
+        var logicalW = Bounds.Width > 1 ? Bounds.Width : Width;
+        var logicalH = Bounds.Height > 1 ? Bounds.Height : DesiredSize.Height;
+        if (logicalH <= 1)
+        {
+            Measure(new Size(logicalW, double.PositiveInfinity));
+            logicalH = DesiredSize.Height;
+        }
+        if (logicalH <= 1)
+            logicalH = 120;
+
+        var winW = (int)Math.Round(logicalW * scale);
+        var winH = (int)Math.Round(logicalH * scale);
         Position = new PixelPoint(
             Math.Max(area.X, area.Right - winW - margin),
             Math.Max(area.Y, area.Bottom - winH - margin));

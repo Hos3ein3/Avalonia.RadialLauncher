@@ -69,10 +69,22 @@
         </Button>
       </Grid>
 
+      <Border x:Name="ClockBadge"
+              IsVisible="False"
+              HorizontalAlignment="Right"
+              Padding="12,6"
+              CornerRadius="10"
+              BorderThickness="1.2"
+              BorderBrush="{DynamicResource ThemeBorderBrush}"
+              Background="{DynamicResource ThemeCardBrush}">
+        <TextBlock x:Name="ClockBadgeText" FontSize="15" FontWeight="SemiBold" />
+      </Border>
+
       <!-- Results -->
       <ListBox x:Name="ResultsList"
                MaxHeight="340"
                DoubleTapped="OnResultDoubleTapped" />
+      <controls:InputHintsBar Margin="0,4,0,0" />
     </StackPanel>
   </Border>
 </Window>

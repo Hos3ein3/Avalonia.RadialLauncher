@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RadialLauncher.App.Controls.InputHintsBar">
+  <Border Padding="12,6"
+          CornerRadius="12"
+          Background="{DynamicResource ThemeSurfaceBrush}"
+          BorderBrush="{DynamicResource ThemeBorderBrush}"
+          BorderThickness="1"
+          Opacity="0.92">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+      <WrapPanel x:Name="HintsPanel"
+                 Grid.Column="0"
+                 Orientation="Horizontal"
+                 VerticalAlignment="Center" />
+      <Border x:Name="BatteryPill"
+              Grid.Column="1"
+              IsVisible="False"
+              Padding="10,3"
+              CornerRadius="10"
+              Background="{DynamicResource ThemeCardBrush}"
+              BorderBrush="{DynamicResource ThemeBorderBrush}"
+              BorderThickness="1"
+              VerticalAlignment="Center">
+        <TextBlock x:Name="BatteryText"
+                   FontSize="11.5"
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource ThemeTextBrush}" />
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

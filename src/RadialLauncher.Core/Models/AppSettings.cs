@@ -7,8 +7,8 @@ public sealed class AppSettings
     public const int MinHitTargetSizePx = 48;
     public const int MinHoverDelayMs = 100;
     public const int MaxHoverDelayMs = 400;
-    public const int MinUiScalePercent = 80;
-    public const int MaxUiScalePercent = 150;
+    public const int MinUiScalePercent = 50;
+    public const int MaxUiScalePercent = 250;
 
     public MenuStyleMode MenuStyle { get; set; } = MenuStyleMode.Auto;
     public ThemePreference Theme { get; set; } = ThemePreference.FollowSystem;
@@ -32,6 +32,8 @@ public sealed class AppSettings
     public int HoverDelayMs { get; set; } = 180;
     public bool DwellToClick { get; set; }
     public bool EnableGamepad { get; set; }
+    public bool OpenMenuWithController { get; set; } = true;
+    public bool EnableTriggerWizard { get; set; } = true;
     public bool ReduceAnimation { get; set; }
     public bool ShowPowerMenu { get; set; }
     public int AutoCloseSeconds { get; set; }
@@ -70,6 +72,12 @@ public sealed class AppSettings
     public string NavUpKey { get; set; } = "Up";
     public string NavConfirmKey { get; set; } = "Enter";
     public string NavBackKey { get; set; } = "Backspace";
+    public string NavCloseKey { get; set; } = "Escape";
+    public string NavTabKey { get; set; } = "Tab";
+    public bool ShowDateAndTime { get; set; }
+    public int ClockScalePercent { get; set; } = 100;
+    public string ActiveControllerProfileKey { get; set; } = "Xbox";
+    public Dictionary<string, Dictionary<string, ControllerAction>> ControllerProfiles { get; set; } = new();
 
     public void Normalize()
     {
@@ -90,6 +98,11 @@ public sealed class AppSettings
         NavUpKey = string.IsNullOrWhiteSpace(NavUpKey) ? "Up" : NavUpKey.Trim();
         NavConfirmKey = string.IsNullOrWhiteSpace(NavConfirmKey) ? "Enter" : NavConfirmKey.Trim();
         NavBackKey = string.IsNullOrWhiteSpace(NavBackKey) ? "Backspace" : NavBackKey.Trim();
+        NavCloseKey = string.IsNullOrWhiteSpace(NavCloseKey) ? "Escape" : NavCloseKey.Trim();
+        NavTabKey = string.IsNullOrWhiteSpace(NavTabKey) ? "Tab" : NavTabKey.Trim();
+        ClockScalePercent = Math.Clamp(ClockScalePercent, 50, 250);
+        ActiveControllerProfileKey = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey.Trim();
+        ControllerProfiles ??= new Dictionary<string, Dictionary<string, ControllerAction>>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(AccentColorHex))
             AccentColorHex = AccentColorHex.Trim();
     }
@@ -107,6 +120,8 @@ public sealed class AppSettings
         HoverDelayMs = HoverDelayMs,
         DwellToClick = DwellToClick,
         EnableGamepad = EnableGamepad,
+        OpenMenuWithController = OpenMenuWithController,
+        EnableTriggerWizard = EnableTriggerWizard,
         ReduceAnimation = ReduceAnimation,
         ShowPowerMenu = ShowPowerMenu,
         AutoCloseSeconds = AutoCloseSeconds,
@@ -144,6 +159,12 @@ public sealed class AppSettings
         NavDownKey = NavDownKey,
         NavUpKey = NavUpKey,
         NavConfirmKey = NavConfirmKey,
-        NavBackKey = NavBackKey
+        NavBackKey = NavBackKey,
+        NavCloseKey = NavCloseKey,
+        NavTabKey = NavTabKey,
+        ShowDateAndTime = ShowDateAndTime,
+        ClockScalePercent = ClockScalePercent,
+        ActiveControllerProfileKey = ActiveControllerProfileKey,
+        ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles)
     };
 }

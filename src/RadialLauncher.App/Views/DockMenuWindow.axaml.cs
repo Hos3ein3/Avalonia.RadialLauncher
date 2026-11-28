@@ -25,6 +25,7 @@ public partial class DockMenuWindow : Window
     private readonly ISoundFeedbackService? _soundFeedback;
     private RadialMenuViewModel? _vm;
     private int _selectedIndex = -1;
+    private DispatcherTimer? _clockTimer;
 
     public event Action<MenuNode>? AppLaunchRequested;
     public event Action? ManageRequested;
@@ -57,11 +58,15 @@ public partial class DockMenuWindow : Window
     public void PrepareAndShow()
     {
         _vm?.ResetToRoot();
-        if (_vm is not null)
-            ConfigureTransparency(_vm.Settings);
         RebuildDock();
         UpdateTimerBadge();
+        if (_vm is not null)
+            UiScale.Apply(this, _vm.Settings);
         PositionBottomCenter();
+        if (_vm is not null)
+            ConfigureTransparency(_vm.Settings);
+        _clockTimer?.Stop();
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0);
         Show();
         PositionBottomCenter();
         Dispatcher.UIThread.Post(PositionBottomCenter, DispatcherPriority.Loaded);
@@ -82,7 +87,7 @@ public partial class DockMenuWindow : Window
         if (screen is null) return;
 
         var area = screen.WorkingArea;
-        var scale = screen.Scaling;
+        var scale = WindowFocusHelper.UnitsPerDip(screen.Scaling);
 
         var logicalW = Bounds.Width > 1 ? Bounds.Width : DesiredSize.Width;
         var logicalH = Bounds.Height > 1 ? Bounds.Height : DesiredSize.Height;
@@ -220,9 +225,20 @@ public partial class DockMenuWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { e.Handled = true; Close(); return; }
         var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
-        if (navAction == MenuNavAction.Back && _vm?.CanGoBack == true) { _vm.GoBack(); e.Handled = true; return; }
+        if (navAction == MenuNavAction.Close || e.Key == Key.Escape) { e.Handled = true; Close(); return; }
+        if (navAction == MenuNavAction.Back)
+        {
+            if (_vm?.CanGoBack == true)
+            {
+                if (_vm.Settings.EnableSoundFeedback) _soundFeedback?.PlayClick();
+                _vm.GoBack();
+            }
+            else
+                Close();
+            e.Handled = true;
+            return;
+        }
         if (_dockButtons.Count == 0) return;
 
         var cur = _selectedIndex >= 0 ? _selectedIndex : 0;
@@ -245,6 +261,7 @@ public partial class DockMenuWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _clockTimer?.Stop();
         if (_vm is not null) _vm.PropertyChanged -= OnViewModelPropertyChanged;
         foreach (var bmp in _iconCache.Values) bmp?.Dispose();
         _iconCache.Clear();

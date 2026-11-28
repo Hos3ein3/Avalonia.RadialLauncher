@@ -17,4 +17,11 @@
   <data name="LanguageLabel"><value>Lingua</value></data>
   <data name="SmartProfilesTitle"><value>Profili intelligenti</value></data>
   <data name="LivePreviewTitle"><value>Anteprima dal vivo</value></data>
+  <data name="AskBeforeLaunching"><value>Chiedi prima di avviare (richiesta di conferma)</value></data>
+  <data name="ControllerLabel"><value>Controller</value></data>
+  <data name="ThemeLabel"><value>Tema / Colore</value></data>
+  <data name="ClickButtonPrompt"><value>Fai clic su un pulsante del controller</value></data>
+  <data name="HelpGeneralTab"><value>Rimappatura e Panoramica</value></data>
+  <data name="HelpGuideTab"><value>Guida di Configurazione</value></data>
+  <data name="Close"><value>Chiudi</value></data>
 </root>

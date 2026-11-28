@@ -17,4 +17,11 @@
   <data name="LanguageLabel"><value>Taal</value></data>
   <data name="SmartProfilesTitle"><value>Slimme profielen</value></data>
   <data name="LivePreviewTitle"><value>Live voorbeeld</value></data>
+  <data name="AskBeforeLaunching"><value>Vragen voor het starten (bevestigingsvenster)</value></data>
+  <data name="ControllerLabel"><value>Controller</value></data>
+  <data name="ThemeLabel"><value>Thema / Kleur</value></data>
+  <data name="ClickButtonPrompt"><value>Klik op een knop op de controller</value></data>
+  <data name="HelpGeneralTab"><value>Toetsindeling &amp; Overzicht</value></data>
+  <data name="HelpGuideTab"><value>Installatiegids</value></data>
+  <data name="Close"><value>Sluiten</value></data>
 </root>

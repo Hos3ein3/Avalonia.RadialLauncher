@@ -24,6 +24,23 @@
                                 IsPreviewMode="False"
                                 Focusable="True" />
 
+    <Border x:Name="ClockBadge"
+            IsVisible="False"
+            IsHitTestVisible="False"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Center"
+            Margin="0,14,0,0"
+            Padding="16,8"
+            CornerRadius="16"
+            Background="{DynamicResource ThemeSurfaceBrush}"
+            BorderBrush="{DynamicResource ThemeBorderBrush}"
+            BorderThickness="1.2">
+      <TextBlock x:Name="ClockBadgeText"
+                 FontSize="18"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource ThemeTextBrush}" />
+    </Border>
+
     <Border x:Name="QuickSearchOverlay"
             IsVisible="False"
             Width="370"
@@ -62,5 +79,9 @@
                  DoubleTapped="OnQuickSearchDoubleTapped" />
       </StackPanel>
     </Border>
+
+    <controls:InputHintsBar VerticalAlignment="Bottom"
+                            HorizontalAlignment="Center"
+                            Margin="12,0,12,12" />
   </Grid>
 </Window>

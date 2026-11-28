@@ -23,6 +23,7 @@ public partial class ClassicMenuWindow : Window
     private readonly ISoundFeedbackService? _soundFeedback;
     private RadialMenuViewModel? _vm;
     private int _selectedTileIndex = -1;
+    private Avalonia.Threading.DispatcherTimer? _clockTimer;
 
     public event Action<MenuNode>? AppLaunchRequested;
     public event Action? ManageRequested;
@@ -59,7 +60,14 @@ public partial class ClassicMenuWindow : Window
         Opacity = _vm is not null
             ? Math.Clamp(_vm.Settings.OpacityPercent / 100.0, 0.30, 1.0)
             : 1.0;
+        _clockTimer?.Stop();
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 16.0);
         RebuildItems();
+        if (_vm is not null)
+        {
+            UiScale.Apply(this, _vm.Settings, baseWidth: 780, baseHeight: 600);
+            WindowFocusHelper.ConfigureClassicBlur(this, _vm.Settings);
+        }
         Show();
         WindowFocusHelper.BringToFront(this, SearchBox);
     }
@@ -385,9 +393,10 @@ public partial class ClassicMenuWindow : Window
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (navAction == MenuNavAction.Close || e.Key == Key.Escape)
         {
-            if (!string.IsNullOrEmpty(SearchBox.Text))
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(SearchBox.Text))
             {
                 SearchBox.Text = string.Empty;
                 e.Handled = true;
@@ -397,11 +406,15 @@ public partial class ClassicMenuWindow : Window
             Close();
             return;
         }
-
-        var navAction = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
-        if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)) && _vm?.CanGoBack == true)
+        if (navAction == MenuNavAction.Back && (!SearchBox.IsFocused || string.IsNullOrEmpty(SearchBox.Text)))
         {
-            _vm.GoBack();
+            if (_vm?.CanGoBack == true)
+            {
+                PlayClickSound();
+                _vm.GoBack();
+            }
+            else
+                Close();
             e.Handled = true;
             return;
         }
@@ -445,6 +458,7 @@ public partial class ClassicMenuWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _clockTimer?.Stop();
         if (_vm is not null)
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
 

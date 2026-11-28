@@ -190,7 +190,7 @@ public sealed class RadialMenuControl : Control
         var uiScale = (vm?.Settings.UiScalePercent ?? 100) / 100.0;
         var minHub = Math.Max(48.0, (vm?.Settings.HitTargetSizePx ?? 52) * 0.95 * uiScale);
         var effectiveSize = Math.Min(Math.Min(Bounds.Width, Bounds.Height), 580.0 * uiScale);
-        var metrics = RadialLayoutCalculator.CalculateConcentricMetrics(effectiveSize, effectiveSize, ringCount, minHub);
+        var metrics = RadialLayoutCalculator.CalculateConcentricMetrics(effectiveSize, effectiveSize, ringCount, minHub, uiScale);
 
         var thicknessFactor = vm?.Settings.EnableCustomRingGeometry == true
             ? vm.Settings.RingThicknessScalePercent / 100.0
@@ -571,11 +571,18 @@ public sealed class RadialMenuControl : Control
             case MenuNavAction.Back:
                 if (vm.CanGoBack)
                 {
+                    if (vm.Settings.EnableSoundFeedback)
+                        SoundFeedback?.PlayClick();
                     vm.GoBack();
                     SelectSliceIndex(vm.OpenRingCategories.Count - 1, 0);
                     return true;
                 }
-                return false;
+                HideRequested?.Invoke();
+                return true;
+
+            case MenuNavAction.Close:
+                HideRequested?.Invoke();
+                return true;
         }
 
         switch (key)

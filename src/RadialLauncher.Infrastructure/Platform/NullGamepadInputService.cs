@@ -14,6 +14,7 @@ public sealed class NullGamepadInputService : IGamepadInputService
     public event Action<double, double>? StickMoved;
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
+    public event Action<string>? ButtonPressed;
 #pragma warning restore CS0067
 
     public Task StartAsync(CancellationToken cancellationToken = default)
@@ -31,6 +32,12 @@ public sealed class NullGamepadInputService : IGamepadInputService
     public void Rumble(float strength = 0.4f, int durationMs = 45)
     {
     }
+
+    public void SetLightbarColor(byte r, byte g, byte b)
+    {
+    }
+
+    public IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers() => Array.Empty<ControllerBatteryInfo>();
 
     public ValueTask DisposeAsync()
     {

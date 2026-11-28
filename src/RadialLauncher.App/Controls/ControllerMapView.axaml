@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svg="clr-namespace:Avalonia.Svg.Skia;assembly=Svg.Controls.Skia.Avalonia"
+             xmlns:res="clr-namespace:RadialLauncher.App.Resources"
+             xmlns:vm="clr-namespace:RadialLauncher.App.ViewModels"
+             x:Class="RadialLauncher.App.Controls.ControllerMapView">
+  <UserControl.Styles>
+    <Style Selector="Path.hotspot">
+      <Setter Property="Fill" Value="Transparent" />
+      <Setter Property="Stroke" Value="Transparent" />
+      <Setter Property="StrokeThickness" Value="4" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Path.hotspot.selected">
+      <Setter Property="Fill" Value="#55F59E0B" />
+      <Setter Property="Stroke" Value="#FFF59E0B" />
+      <Setter Property="StrokeThickness" Value="7" />
+    </Style>
+    <Style Selector="Path.hotspot:pointerover">
+      <Setter Property="Fill" Value="#5538BDF8" />
+      <Setter Property="Stroke" Value="#FF38BDF8" />
+      <Setter Property="StrokeThickness" Value="7" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel x:Name="LayoutRoot" x:DataType="vm:ControllerMapViewModel" LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top"
+                Orientation="Horizontal"
+                HorizontalAlignment="Center"
+                Spacing="14"
+                Margin="0,0,0,10">
+      <StackPanel x:Name="SelectorBar" Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="{x:Static res:AppStrings.ControllerLabel}"
+                   VerticalAlignment="Center"
+                   FontWeight="SemiBold"
+                   Opacity="0.85" />
+        <ComboBox x:Name="ControllerComboBox"
+                  ItemsSource="{Binding Controllers}"
+                  SelectedItem="{Binding SelectedControllerItem, Mode=TwoWay}"
+                  MinWidth="220"
+                  MinHeight="36" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal"
+                  Spacing="8"
+                  IsVisible="{Binding HasMultipleThemes}">
+        <TextBlock Text="{x:Static res:AppStrings.ThemeLabel}"
+                   VerticalAlignment="Center"
+                   FontWeight="SemiBold"
+                   Opacity="0.85" />
+        <ComboBox x:Name="ThemeComboBox"
+                  ItemsSource="{Binding SelectedControllerItem.Themes}"
+                  SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                  MinWidth="190"
+                  MinHeight="36" />
+      </StackPanel>
+    </StackPanel>
+
+    <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid x:Name="MapStage"
+            Width="{Binding SelectedControllerItem.Width, FallbackValue=1000}"
+            Height="{Binding SelectedControllerItem.Height, FallbackValue=600}">
+        <svg:Svg x:Name="ControllerSvgImage"
+                 Path="{Binding ActiveImage}"
+                 IsHitTestVisible="False"
+                 Stretch="Uniform" />
+        <Canvas x:Name="HitRegionCanvas"
+                Width="{Binding SelectedControllerItem.Width, FallbackValue=1000}"
+                Height="{Binding SelectedControllerItem.Height, FallbackValue=600}" />
+      </Grid>
+    </Viewbox>
+  </DockPanel>
+</UserControl>

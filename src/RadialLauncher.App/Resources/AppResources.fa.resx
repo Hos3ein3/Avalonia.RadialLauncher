@@ -17,4 +17,11 @@
   <data name="LanguageLabel"><value>زبان</value></data>
   <data name="SmartProfilesTitle"><value>پروفایل‌های هوشمند</value></data>
   <data name="LivePreviewTitle"><value>پیش‌نمایش زنده</value></data>
+  <data name="AskBeforeLaunching"><value>پرسیدن پیش از اجرا (پنجره تایید)</value></data>
+  <data name="ControllerLabel"><value>کنترلر</value></data>
+  <data name="ThemeLabel"><value>تم / رنگ</value></data>
+  <data name="ClickButtonPrompt"><value>روی یک دکمه در کنترلر کلیک کنید</value></data>
+  <data name="HelpGeneralTab"><value>راهنما و نگاشت کلیدها</value></data>
+  <data name="HelpGuideTab"><value>راهنمای نصب</value></data>
+  <data name="Close"><value>بستن</value></data>
 </root>

@@ -120,9 +120,25 @@
 5. Remember: once remapped, that key stops doing its original job while the mapping is active.</value>
   </data>
   <data name="Windows_RemapSteps">
-    <value>1. Plug in your air-mouse USB dongle and test the button with a key-test tool (or PowerToys / AutoHotkey key history) to confirm Windows receives a key event. (Verify on your system.)
-2. Option 1 (AutoHotkey v2): Create a small script that maps your chosen key to run RadialLauncher --show. For example, bind a function key like F9 to Run("C:\Path\To\RadialLauncher.exe --show"). (Verify on your system.)
-3. Option 2 (PowerToys Keyboard Manager): Open PowerToys, go to Keyboard Manager &gt; Remap a key, and map your remote button to a shortcut key such as Ctrl+Alt+F9. Then create a Windows desktop shortcut to RadialLauncher.exe --show and set its Shortcut key in Properties to Ctrl+Alt+F9. (Verify on your system.)</value>
+    <value>Step 1: See what the Menu button sends
+Windows:
+• Install AutoHotkey v2 and make a file keys.ahk with this line: #Requires AutoHotkey v2.0 then a second line: KeyHistory.
+• Run it, press the Menu button on the remote, then open the script's Key History. It shows the key name, such as AppsKey or RButton.
+
+Step 3: Connect the button on Windows
+Make radial.ahk (AutoHotkey v2). Put the key name from Step 1 in place of AppsKey:
+#Requires AutoHotkey v2.0
+AppsKey::Run('"C:\Path\To\RadialLauncher.exe" --show')
+Add the script to your Startup folder (shell:startup) so it runs at login. If the key is RButton, use RButton:: but expect right-click on every mouse to stop working.
+
+What to do instead (if Menu sends RButton / right-click):
+• It would change right-click on every mouse and trackpad. Plain AutoHotkey can't limit a remap to one device. An RButton hotkey applies to the whole system, so right-click would stop working on your touchpad too.
+• First check what the Menu button really sends. If it sends the Menu/Apps key, not a right-click, then none of this applies. Use AppsKey:: and the Menu key on your normal keyboard also triggers it, which is usually harmless.
+• If the Menu button is a right-click from the air mouse, you have three options:
+  1. Use a different button. Pick Home or Internet, which are separate keys and don't affect right-click anywhere. This is the simplest fix.
+  2. Use a modifier. AutoHotkey can make a hotkey require another key, such as CapsLock &amp; RButton::. That changes how you use right-click everywhere, so it doesn't suit an air mouse remote.
+  3. Use a per-device tool. AutoHotInterception lets a script react to one specific mouse or keyboard and optionally block the original event. It uses a third-party driver. A newer fork, AutoHotInterceptor, uses a Microsoft-signed driver and supports AutoHotkey v1 and v2.
+• My recommendation: Don't remap RButton. Use another remote key first, because it avoids a driver and doesn't break your trackpad. If you must use the right-click button, use a per-device tool and test it safely, because a faulty driver setup can leave a device unresponsive until you reboot.</value>
   </data>
 
   <data name="Linux_Title">
@@ -139,14 +155,16 @@
 5. Remember: once remapped, that key stops doing its original job while the mapping is active.</value>
   </data>
   <data name="Linux_RemapSteps">
-    <value>1. Open input-remapper and check the device list. Press your remote button to confirm the USB dongle sends a key event to Linux. (Verify on your system.)
-2. In input-remapper, map that remote button to a keyboard combination such as Ctrl+Alt+F9, then save and apply the preset.
-3. Open KDE System Settings &gt; Keyboard &gt; Shortcuts.
-4. Click Add New &gt; Command. Note: KDE Plasma 6 does not have the old "Custom Shortcuts" section, so always use Shortcuts &gt; Add New &gt; Command. (Verify on your system.)
-5. Enter the full path to RadialLauncher with --show (for example: /path/to/RadialLauncher --show).
-6. Bind that command to Ctrl+Alt+F9 and click Apply.
-7. Important: KDE must handle the global key press. RadialLauncher cannot capture global hotkeys on Wayland by itself.
-8. Note: Steam Gaming Mode is not part of this setup. RadialLauncher is for the KDE desktop session.</value>
+    <value>Step 1: See what the Menu button sends (Bazzite)
+• Open Input Remapper and select the air mouse's keyboard entry, then press Record and press the Menu button.
+• If nothing is recorded, select the mouse entry and try again. A right-click would show up there as a button.
+• Write down the name you see. If it's a mouse button, remapping it will take away right-click from that device, so choose another key if you need right-click.
+
+Step 4: Connect the button on Bazzite
+• In Input Remapper, select the device and press Record, then press the Menu button.
+• Set the output to Ctrl+Alt+F9, then Apply and turn on autoload (https://github.com/sezanzeb/input-remapper/blob/main/readme/usage.md).
+• Open System Settings → Keyboard → Shortcuts → Add New → Command. Enter /full/path/to/RadialLauncher --show, then press Ctrl+Alt+F9 as the shortcut (https://tunaos.org/docs/plasma-shortcuts).
+• If KDE records the Menu key directly in step 3, skip steps 1 and 2.</value>
   </data>
 
   <data name="Mac_Title">

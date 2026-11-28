@@ -73,15 +73,30 @@ public interface IInstalledAppsProvider
     Task<IReadOnlyList<InstalledAppEntry>> GetInstalledAppsAsync(CancellationToken cancellationToken = default);
 }
 
+public sealed record ControllerBatteryInfo(string Name, int? BatteryPercent, bool IsCharging);
+
+public sealed record SystemBatterySnapshot(
+    int? LaptopBatteryPercent,
+    bool LaptopIsCharging,
+    IReadOnlyList<ControllerBatteryInfo> Controllers);
+
+public interface IBatteryStatusService
+{
+    SystemBatterySnapshot GetStatus();
+}
+
 public interface IGamepadInputService : IAsyncDisposable
 {
     bool IsEnabled { get; }
     event Action<double, double>? StickMoved;
     event Action? ConfirmPressed;
     event Action? BackPressed;
+    event Action<string>? ButtonPressed;
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync();
     void Rumble(float strength = 0.4f, int durationMs = 45);
+    void SetLightbarColor(byte r, byte g, byte b);
+    IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers();
 }
 
 public interface IPowerMenuProvider

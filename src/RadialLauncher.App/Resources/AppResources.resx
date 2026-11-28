@@ -41,4 +41,11 @@
   <data name="LanguageLabel"><value>Language</value></data>
   <data name="SmartProfilesTitle"><value>Smart Profiles (Context-Aware)</value></data>
   <data name="LivePreviewTitle"><value>Live Preview</value></data>
+  <data name="AskBeforeLaunching"><value>Ask before launching (confirmation prompt)</value></data>
+  <data name="ControllerLabel"><value>Controller</value></data>
+  <data name="ThemeLabel"><value>Theme</value></data>
+  <data name="ClickButtonPrompt"><value>Click a button on the controller</value></data>
+  <data name="HelpGeneralTab"><value>Remapping &amp; Overview</value></data>
+  <data name="HelpGuideTab"><value>Setup Guide</value></data>
+  <data name="Close"><value>Close</value></data>
 </root>

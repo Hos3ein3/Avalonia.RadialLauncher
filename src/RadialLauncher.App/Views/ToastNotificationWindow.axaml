@@ -5,6 +5,7 @@
         x:DataType="vm:ToastNotificationViewModel"
         Title="Notification"
         Width="360"
+        MaxHeight="420"
         SizeToContent="Height"
         CanResize="False"
         SystemDecorations="None"

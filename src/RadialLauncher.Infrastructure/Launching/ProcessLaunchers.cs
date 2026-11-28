@@ -44,6 +44,15 @@ public sealed class WindowsProcessLauncher : IProcessLauncher
                     startInfo.FileName = command;
                     startInfo.UseShellExecute = true;
                 }
+                else if (ScriptLaunchHelper.TryResolveWindowsScript(command, app.RunInTerminal, out var winRunner, out var winPrefixArgs))
+                {
+                    startInfo.FileName = winRunner;
+                    startInfo.UseShellExecute = false;
+                    foreach (var p in winPrefixArgs)
+                        startInfo.ArgumentList.Add(p);
+                    foreach (var arg in args)
+                        startInfo.ArgumentList.Add(arg);
+                }
                 else if (app.RunInTerminal)
                 {
                     startInfo.FileName = "cmd.exe";
@@ -149,7 +158,24 @@ public sealed class LinuxProcessLauncher : IProcessLauncher
 
                     startInfo.FileName = terminal.Binary;
                     startInfo.ArgumentList.Add(terminal.ExecFlag);
-                    startInfo.ArgumentList.Add(command);
+                    if (ScriptLaunchHelper.TryResolveUnixScript(command, out var unixRunner, out var unixPrefixArgs))
+                    {
+                        startInfo.ArgumentList.Add(unixRunner);
+                        foreach (var p in unixPrefixArgs)
+                            startInfo.ArgumentList.Add(p);
+                    }
+                    else
+                    {
+                        startInfo.ArgumentList.Add(command);
+                    }
+                    foreach (var arg in args)
+                        startInfo.ArgumentList.Add(arg);
+                }
+                else if (ScriptLaunchHelper.TryResolveUnixScript(command, out var runner, out var prefixArgs))
+                {
+                    startInfo.FileName = runner;
+                    foreach (var p in prefixArgs)
+                        startInfo.ArgumentList.Add(p);
                     foreach (var arg in args)
                         startInfo.ArgumentList.Add(arg);
                 }
@@ -227,6 +253,14 @@ public sealed class MacProcessLauncher : IProcessLauncher
                             startInfo.ArgumentList.Add(arg);
                     }
                 }
+                else if (ScriptLaunchHelper.TryResolveUnixScript(command, out var macRunner, out var macPrefixArgs) && !app.RunInTerminal)
+                {
+                    startInfo.FileName = macRunner;
+                    foreach (var p in macPrefixArgs)
+                        startInfo.ArgumentList.Add(p);
+                    foreach (var arg in args)
+                        startInfo.ArgumentList.Add(arg);
+                }
                 else if (app.RunInTerminal)
                 {
                     // Launch Terminal.app directly with the executable when no arguments are needed;
@@ -262,6 +296,65 @@ public sealed class MacProcessLauncher : IProcessLauncher
                 return LaunchResult.Fail($"Could not launch '{app.Command}': {ex.Message}");
             }
         }, cancellationToken);
+    }
+}
+
+public static class ScriptLaunchHelper
+{
+    public static bool TryResolveWindowsScript(string command, bool runInTerminal, out string runner, out string[] prefixArgs)
+    {
+        var ext = Path.GetExtension(command);
+        switch (ext.ToLowerInvariant())
+        {
+            case ".ps1":
+                runner = "powershell.exe";
+                prefixArgs = runInTerminal
+                    ? new[] { "-NoExit", "-ExecutionPolicy", "Bypass", "-File", command }
+                    : new[] { "-ExecutionPolicy", "Bypass", "-File", command };
+                return true;
+            case ".bat":
+            case ".cmd":
+                runner = "cmd.exe";
+                prefixArgs = new[] { runInTerminal ? "/k" : "/c", command };
+                return true;
+            case ".py":
+                runner = "python";
+                prefixArgs = new[] { command };
+                return true;
+            default:
+                runner = string.Empty;
+                prefixArgs = Array.Empty<string>();
+                return false;
+        }
+    }
+
+    public static bool TryResolveUnixScript(string command, out string runner, out string[] prefixArgs)
+    {
+        var ext = Path.GetExtension(command);
+        switch (ext.ToLowerInvariant())
+        {
+            case ".sh":
+            case ".command":
+                runner = "/bin/sh";
+                prefixArgs = new[] { command };
+                return true;
+            case ".bash":
+                runner = "/bin/bash";
+                prefixArgs = new[] { command };
+                return true;
+            case ".zsh":
+                runner = "/bin/zsh";
+                prefixArgs = new[] { command };
+                return true;
+            case ".py":
+                runner = "python3";
+                prefixArgs = new[] { command };
+                return true;
+            default:
+                runner = string.Empty;
+                prefixArgs = Array.Empty<string>();
+                return false;
+        }
     }
 }
 

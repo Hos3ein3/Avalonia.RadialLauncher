@@ -22,14 +22,37 @@ internal static class WindowFocusHelper
         var blurSupported = capabilities?.IsBlurSupported() ?? false;
         var wantsBlur = settings.BlurStrengthPercent > 0 && blurSupported;
         var opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
+        var fullBleed = surfaceBorder is null || fullScreenBlurBackdrop;
 
-        window.TransparencyLevelHint = wantsBlur
+        var snapshotBlur = false;
+        if (wantsBlur)
+        {
+            snapshotBlur = fullBleed
+                ? BackdropBlur.Apply(window, window, settings, fillOpacity: null)
+                : BackdropBlur.Apply(window, surfaceBorder!, settings, fillOpacity: opacity);
+        }
+        else
+        {
+            BackdropBlur.Remove(window);
+            if (surfaceBorder is not null)
+                BackdropBlur.Remove(surfaceBorder);
+        }
+
+        // Snapshot failed (e.g. no Screen Recording permission on macOS). Acrylic/vibrancy renders solid black on
+        // macOS, so there the fallback is a plain translucent tint over the live desktop.
+        window.Opened -= OnWindowOpenedReassertTransparency;
+        window.Opened += OnWindowOpenedReassertTransparency;
+
+        var fallbackBlur = wantsBlur && !snapshotBlur;
+        var osBlur = fallbackBlur && !OperatingSystem.IsMacOS();
+
+        window.TransparencyLevelHint = osBlur
             ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
             : new[] { WindowTransparencyLevel.Transparent };
 
-        if (surfaceBorder is null || fullScreenBlurBackdrop)
+        if (fullBleed)
         {
-            if (wantsBlur)
+            if (fallbackBlur)
             {
                 var blurAlpha = (byte)Math.Clamp(Math.Round(6 + (settings.BlurStrengthPercent / 100.0) * 90), 6, 96);
                 var backdropColor = ResolveThemeSurfaceColor();
@@ -50,17 +73,52 @@ internal static class WindowFocusHelper
 
         if (fullScreenBlurBackdrop)
         {
-            surfaceBorder.Background = Brushes.Transparent;
+            surfaceBorder!.Background = Brushes.Transparent;
             surfaceBorder.Opacity = opacity;
             return;
         }
 
-        var baseColor = ResolveThemeSurfaceColor();
-        surfaceBorder.Background = new SolidColorBrush(baseColor);
+        if (snapshotBlur)
+        {
+            surfaceBorder!.Background = Brushes.Transparent;
+            surfaceBorder.Opacity = 1.0;
+            return;
+        }
+
+        surfaceBorder!.Background = new SolidColorBrush(ResolveThemeSurfaceColor());
         surfaceBorder.Opacity = opacity;
     }
 
-    private static Color ResolveThemeSurfaceColor()
+    // macOS can ignore a transparency hint that was set before the native window existed, leaving a black
+    // window. Re-apply it once the window is open, and log what the OS actually granted.
+    private static void OnWindowOpenedReassertTransparency(object? sender, EventArgs e)
+    {
+        if (sender is not Window w)
+            return;
+
+        var hint = w.TransparencyLevelHint;
+        if (hint.Count > 0 && hint[0] == WindowTransparencyLevel.Transparent)
+            w.TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
+
+        BackdropBlur.DebugLog($"{w.GetType().Name} opened: hint={string.Join(",", hint)} actual={w.ActualTransparencyLevel} background={w.Background}");
+    }
+
+    public static void ConfigureClassicBlur(Window window, AppSettings settings)
+    {
+        var opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
+        var applied = BackdropBlur.Apply(window, window, settings, fillOpacity: opacity);
+        window.Opacity = applied ? 1.0 : opacity;
+    }
+
+    /// <summary>Avalonia screen/window coordinates are device pixels on Windows/Linux but points on macOS.</summary>
+    internal static double UnitsPerDip(double scaling)
+    {
+        if (OperatingSystem.IsMacOS())
+            return 1.0;
+        return scaling <= 0 ? 1.0 : scaling;
+    }
+
+    internal static Color ResolveThemeSurfaceColor()
     {
         var isDark = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
         var fallback = isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE");

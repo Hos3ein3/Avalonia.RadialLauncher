@@ -75,6 +75,18 @@
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource ThemeAccentBrush}" />
           </Border>
+          <Border x:Name="ClockBadge"
+                  IsVisible="False"
+                  Padding="14,7"
+                  CornerRadius="14"
+                  VerticalAlignment="Center"
+                  BorderThickness="1.2"
+                  BorderBrush="{DynamicResource ThemeBorderBrush}"
+                  Background="{DynamicResource ThemeCardBrush}">
+            <TextBlock x:Name="ClockBadgeText"
+                       FontSize="18"
+                       FontWeight="SemiBold" />
+          </Border>
         </StackPanel>
         <StackPanel x:Name="BreadcrumbPanel" Orientation="Horizontal" Spacing="6" />
       </StackPanel>
@@ -117,6 +129,7 @@
     </Grid>
 
     <!-- Metro Tile Grid -->
+    <controls:InputHintsBar DockPanel.Dock="Bottom" Margin="0,12,0,0" />
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
       <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" />
     </ScrollViewer>

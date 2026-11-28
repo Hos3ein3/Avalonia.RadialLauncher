@@ -19,14 +19,16 @@ public static class RadialLayoutCalculator
         double availableWidth,
         double availableHeight,
         int ringCount,
-        double minHubRadius = 48.0)
+        double minHubRadius = 48.0,
+        double uiScale = 1.0)
     {
         var safeRings = Math.Max(1, ringCount);
         var maxRadius = Math.Max(80.0, (Math.Min(availableWidth, availableHeight) / 2.0) - 24.0);
 
-        const double idealHub = 56.0;
-        const double idealRingThickness = 88.0;
-        const double ringGap = 4.0;
+        var userScale = Math.Clamp(uiScale, 0.25, 4.0);
+        var idealHub = 56.0 * userScale;
+        var idealRingThickness = 88.0 * userScale;
+        var ringGap = 4.0;
 
         var idealTotal = idealHub + (safeRings * idealRingThickness) + ((safeRings - 1) * ringGap);
         var scale = idealTotal > maxRadius ? maxRadius / idealTotal : 1.0;
@@ -36,7 +38,7 @@ public static class RadialLayoutCalculator
         var ringThickness = Math.Min(idealRingThickness * scale, remaining / safeRings);
         var totalOuter = hubRadius + (safeRings * ringThickness) + ((safeRings - 1) * ringGap);
 
-        return new RingMetrics(hubRadius, ringThickness, totalOuter, scale);
+        return new RingMetrics(hubRadius, ringThickness, totalOuter, scale * userScale);
     }
 
     public static RadialHitResult HitTestConcentric(

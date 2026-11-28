@@ -20,6 +20,7 @@ public partial class RadialMenuWindow : Window
     private readonly IPlatformService? _platform;
     private readonly ICapabilityService? _capabilities;
     private readonly DispatcherTimer _autoCloseTimer;
+    private DispatcherTimer? _clockTimer;
     private DateTime _shownUtc;
     private int _autoCloseSeconds;
     private bool _isClosing;
@@ -127,8 +128,10 @@ public partial class RadialMenuWindow : Window
         {
             vm.ResetToRoot();
             _autoCloseSeconds = vm.Settings.AutoCloseSeconds;
-            ConfigureTransparencyAndBlur(vm.Settings);
             PositionOnTargetScreen(vm.Settings);
+            ConfigureTransparencyAndBlur(vm.Settings);
+            _clockTimer?.Stop();
+            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, vm.Settings.ShowDateAndTime, vm.Settings.ClockScalePercent, 18.0);
         }
         else
         {
@@ -231,7 +234,7 @@ public partial class RadialMenuWindow : Window
             return;
         }
 
-        var scale = targetScreen.Scaling;
+        var scale = WindowFocusHelper.UnitsPerDip(targetScreen.Scaling);
         if (blurFullScreen)
         {
             var bounds = targetScreen.Bounds;
@@ -260,7 +263,7 @@ public partial class RadialMenuWindow : Window
             return;
 
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
-        var scale = screen?.Scaling ?? 1.0;
+        var scale = WindowFocusHelper.UnitsPerDip(screen?.Scaling ?? 1.0);
         var centerX = Position.X + (int)Math.Round((Width * scale) / 2.0);
         var centerY = Position.Y + (int)Math.Round((Height * scale) / 2.0);
         _platform.TrySnapCursorTo(centerX, centerY);
@@ -456,6 +459,7 @@ public partial class RadialMenuWindow : Window
 
         _isClosing = true;
         _autoCloseTimer.Stop();
+        _clockTimer?.Stop();
         Close();
     }
 }
