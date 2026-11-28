@@ -99,27 +99,16 @@ public partial class ManageWindow : Window
         }
 
         var accentBrush = GetBrush("ThemeAccentBrush", isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309"));
-        var surfaceBrush = GetBrush("ThemeSurfaceBrush", isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE"));
+        IBrush surfaceBrush;
         var cardBrush = GetBrush("ThemeCardBrush", isDark ? Color.Parse("#2F343C") : Color.Parse("#E4E0D8"));
         var borderBrush = GetBrush("ThemeBorderBrush", isDark ? Color.Parse("#4E5561") : Color.Parse("#B9B3A7"));
         var textBrush = GetBrush("ThemeTextBrush", isDark ? Color.Parse("#E8EAED") : Color.Parse("#26292E"));
         var mutedBrush = GetBrush("ThemeMutedTextBrush", isDark ? Color.Parse("#A8B0BC") : Color.Parse("#525760"));
         IBrush saveTextBrush = isDark ? new SolidColorBrush(Color.Parse("#1E2126")) : Brushes.White;
 
-        var dialog = new Window
-        {
-            Title = "Unsaved Changes",
-            Width = 450,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            SystemDecorations = SystemDecorations.None,
-            ExtendClientAreaToDecorationsHint = true,
-            ExtendClientAreaChromeHints = ExtendClientAreaChromeHints.NoChrome,
-            ExtendClientAreaTitleBarHeightHint = -1,
-            TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
-            Background = Brushes.Transparent,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        Window dialog = null!;
+        var dlgSettings = _vm?.BuildCurrentConfig().Settings ?? new AppSettings();
+        surfaceBrush = DialogOverlay.CardSurfaceBrush(dlgSettings);
 
         var iconBadge = new Border
         {
@@ -212,19 +201,9 @@ public partial class ManageWindow : Window
         saveBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Save); dialog.Close(); };
         discardBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Discard); dialog.Close(); };
         cancelBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); };
-        dialog.Closed += (_, _) => tcs.TrySetResult(UnsavedChoice.Cancel);
-        MenuNavigationKeyHelper.AttachButtonRowNavigation(
-            dialog,
-            _vm?.BuildCurrentConfig().Settings,
-            initialIndex: 2,
-            onCancel: () => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); },
-            cancelBtn,
-            discardBtn,
-            saveBtn);
-
-        dialog.Content = new Border
+        var card = new Border
         {
-            Margin = new Thickness(12),
+            Width = 450,
             Padding = new Thickness(24),
             CornerRadius = new CornerRadius(16),
             Background = surfaceBrush,
@@ -253,6 +232,18 @@ public partial class ManageWindow : Window
                 }
             }
         };
+
+
+        dialog = DialogOverlay.Create("Unsaved Changes", card, dlgSettings, _vm?.Capabilities, this);
+        dialog.Closed += (_, _) => tcs.TrySetResult(UnsavedChoice.Cancel);
+        MenuNavigationKeyHelper.AttachButtonRowNavigation(
+            dialog,
+            _vm?.BuildCurrentConfig().Settings,
+            initialIndex: 2,
+            onCancel: () => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); },
+            cancelBtn,
+            discardBtn,
+            saveBtn);
 
         await dialog.ShowDialog(this);
         return await tcs.Task;
@@ -551,55 +542,24 @@ public partial class ManageWindow : Window
 
     private async Task<bool> ShowConfirmAsync(string title, string message)
     {
-        var settings = _vm?.BuildCurrentConfig().Settings;
-        var blurPercent = Math.Clamp(settings?.BlurStrengthPercent ?? 0, 0, 100);
-        var useBlur = blurPercent > 0 && (_vm?.IsBlurSupported ?? false);
+        var settings = _vm?.BuildCurrentConfig().Settings ?? new AppSettings();
         var isDark = (Application.Current?.ActualThemeVariant ?? Avalonia.Styling.ThemeVariant.Dark) == Avalonia.Styling.ThemeVariant.Dark;
-        var baseSurface = isDark ? Avalonia.Media.Color.Parse("#23262B") : Avalonia.Media.Color.Parse("#F5F3EE");
-        var surfaceBrush = useBlur
-            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(
-                (byte)Math.Clamp(Math.Round(245 - (blurPercent / 100.0) * 165), 75, 245),
-                baseSurface.R, baseSurface.G, baseSurface.B))
-            : new Avalonia.Media.SolidColorBrush(baseSurface);
 
         var tcs = new TaskCompletionSource<bool>();
-        var dialog = new Window
-        {
-            Title = title,
-            Width = 440,
-            SizeToContent = SizeToContent.Height,
-            CanResize = false,
-            SystemDecorations = SystemDecorations.None,
-            ExtendClientAreaToDecorationsHint = true,
-            ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome,
-            ExtendClientAreaTitleBarHeightHint = -1,
-            TransparencyLevelHint = useBlur
-                ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
-                : new[] { WindowTransparencyLevel.Transparent },
-            Background = Avalonia.Media.Brushes.Transparent,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner
-        };
+        Window dialog = null!;
 
         var yesBtn = new Button { Content = "Continue", MinWidth = 100, MinHeight = 48 };
         var noBtn = new Button { Content = "Cancel", MinWidth = 96, MinHeight = 48 };
 
         yesBtn.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
         noBtn.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
-        dialog.Closed += (_, _) => tcs.TrySetResult(false);
-        MenuNavigationKeyHelper.AttachButtonRowNavigation(
-            dialog,
-            _vm?.BuildCurrentConfig().Settings,
-            initialIndex: 1,
-            onCancel: () => { tcs.TrySetResult(false); dialog.Close(); },
-            noBtn,
-            yesBtn);
 
-        dialog.Content = new Border
+        var card = new Border
         {
-            Margin = new Thickness(10),
+            Width = 440,
             Padding = new Thickness(20),
             CornerRadius = new CornerRadius(14),
-            Background = surfaceBrush,
+            Background = DialogOverlay.CardSurfaceBrush(settings),
             BorderBrush = new Avalonia.Media.SolidColorBrush(isDark ? Avalonia.Media.Color.Parse("#4E5561") : Avalonia.Media.Color.Parse("#B9B3A7")),
             BorderThickness = new Thickness(1.5),
             Child = new StackPanel
@@ -619,6 +579,16 @@ public partial class ManageWindow : Window
                 }
             }
         };
+
+        dialog = DialogOverlay.Create(title, card, settings, _vm?.Capabilities, this);
+        dialog.Closed += (_, _) => tcs.TrySetResult(false);
+        MenuNavigationKeyHelper.AttachButtonRowNavigation(
+            dialog,
+            settings,
+            initialIndex: 1,
+            onCancel: () => { tcs.TrySetResult(false); dialog.Close(); },
+            noBtn,
+            yesBtn);
 
         await dialog.ShowDialog(this);
         return await tcs.Task;
@@ -804,11 +774,12 @@ public partial class ManageWindow : Window
         if (_vm is null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Add Splash Screen Image",
+            Title = "Add Media Image (Assets/myMedia)",
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Images") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp" } }
+                new FilePickerFileType("Images") { Patterns = SplashAssetsService.ImageFilePatterns },
+                FilePickerFileTypes.All
             }
         });
 
@@ -818,7 +789,7 @@ public partial class ManageWindow : Window
         if (files.Count > 0)
         {
             _vm.RefreshProfileAssetOptions();
-            _vm.StatusMessage = $"Added {files.Count} splash image(s).";
+            _vm.StatusMessage = $"Added {files.Count} image(s) to media assets.";
         }
     }
 
@@ -827,11 +798,12 @@ public partial class ManageWindow : Window
         if (_vm is null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Add Splash Screen Sound",
+            Title = "Add Media Sound (Assets/myMedia)",
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Audio Files") { Patterns = new[] { "*.m4a", "*.mp3", "*.wav", "*.ogg", "*.aac", "*.flac" } }
+                new FilePickerFileType("Audio Files") { Patterns = SplashAssetsService.AudioFilePatterns },
+                FilePickerFileTypes.All
             }
         });
 
@@ -841,7 +813,7 @@ public partial class ManageWindow : Window
         if (files.Count > 0)
         {
             _vm.RefreshProfileAssetOptions();
-            _vm.StatusMessage = $"Added {files.Count} splash sound(s).";
+            _vm.StatusMessage = $"Added {files.Count} sound(s) to media assets.";
         }
     }
 
@@ -849,7 +821,28 @@ public partial class ManageWindow : Window
     {
         if (_vm is null) return;
         var win = new SplashAssetsWindow(_vm.PlatformService, _vm.RemovedSplashAssets, _vm.NotifySplashAssetsModified);
+        UiScale.Apply(win, _vm.BuildCurrentConfig().Settings, baseWidth: 780, baseHeight: 620);
         await win.ShowDialog(this);
+    }
+
+    private void OnOpenMyMediaFolderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var dir = SplashAssetsService.GetUserAssetsDirectory(_vm.PlatformService, isImage: true);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+                System.Diagnostics.Process.Start("open", $"\"{dir}\"");
+            else if (OperatingSystem.IsWindows())
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            else
+                System.Diagnostics.Process.Start("xdg-open", $"\"{dir}\"");
+        }
+        catch
+        {
+            _vm.StatusMessage = $"Media folder: {dir}";
+        }
     }
 
     private void OnCaptureNavKeyClicked(object? sender, RoutedEventArgs e)
@@ -1347,6 +1340,222 @@ public partial class ManageWindow : Window
     private async void OnOpenTriggerWizardClicked(object? sender, RoutedEventArgs e)
     {
         var wizard = new TriggerWizardWindow();
+        if (_vm is not null)
+            UiScale.Apply(wizard, _vm.BuildCurrentConfig().Settings, baseWidth: 740, baseHeight: 640);
         await wizard.ShowDialog(this);
+    }
+
+    private async void OnTestShowMenuIn5SecondsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn)
+        {
+            btn.IsEnabled = false;
+            for (int i = 5; i >= 1; i--)
+            {
+                btn.Content = $"Showing menu in {i}s...";
+                await Task.Delay(1000);
+            }
+            btn.Content = "Test show menu in 5 seconds";
+            btn.IsEnabled = true;
+        }
+
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exe))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = exe,
+                    Arguments = "--show",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+            }
+        }
+        catch { }
+    }
+
+    private async void OnCopyPermissionRuleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string snippet } && !string.IsNullOrWhiteSpace(snippet) && Clipboard is not null)
+        {
+            await Clipboard.SetTextAsync(snippet);
+        }
+    }
+
+    private void OnOpenPermissionSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string target })
+            _vm?.OpenPermissionSettings(target);
+    }
+
+    private void OnOpenUpdateLinkClicked(object? sender, RoutedEventArgs e)
+    {
+        var url = _vm?.UpdateReleaseUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
+    private void OnOpenLogFolderClicked(object? sender, RoutedEventArgs e)
+    {
+        var dir = _vm?.LogDirectory;
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = dir,
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
+    private async void OnExportDiagnosticsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Export Diagnostics Zip",
+            SuggestedFileName = $"RadialLauncher-Diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+            DefaultExtension = "zip"
+        });
+        if (file is null) return;
+        _vm.ExportDiagnostics(file.Path.LocalPath);
+    }
+
+    private async void OnBrowsePublishOutputClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
+        {
+            Title = "Select Publish Output Folder",
+            AllowMultiple = false
+        });
+        if (folders.Count > 0)
+            _vm.PublishOutputFolder = folders[0].Path.LocalPath;
+    }
+
+    private static string? FindAppCsprojPath()
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            if (string.IsNullOrWhiteSpace(start))
+                continue;
+
+            var dir = new DirectoryInfo(start);
+            for (var depth = 0; depth < 8 && dir is not null; depth++, dir = dir.Parent)
+            {
+                var candidate = Path.Combine(dir.FullName, "src", "RadialLauncher.App", "RadialLauncher.App.csproj");
+                if (File.Exists(candidate))
+                    return candidate;
+
+                var direct = Path.Combine(dir.FullName, "RadialLauncher.App.csproj");
+                if (File.Exists(direct))
+                    return direct;
+            }
+        }
+
+        return null;
+    }
+
+    private void OnPublishAndCloseClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var csproj = FindAppCsprojPath();
+        if (csproj is null)
+        {
+            _vm.IsStatusError = true;
+            _vm.StatusMessage = "Could not locate RadialLauncher.App.csproj from current workspace.";
+            return;
+        }
+
+        var rid = $"{_vm.PublishOs}-{_vm.PublishCpu}";
+        var outDir = string.IsNullOrWhiteSpace(_vm.PublishOutputFolder)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"RadialLauncher-{rid}")
+            : _vm.PublishOutputFolder;
+        var selfContained = _vm.PublishSelfContained ? "true" : "false";
+        var cmdArgs = $"publish \"{csproj}\" -c Release -r {rid} -o \"{outDir}\" --self-contained {selfContained}";
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/k dotnet {cmdArgs}",
+                    UseShellExecute = true
+                });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                var script = $"dotnet {cmdArgs}";
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "osascript",
+                    UseShellExecute = false
+                };
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add($"tell application \"Terminal\" to activate");
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add($"tell application \"Terminal\" to do script \"{script.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
+                System.Diagnostics.Process.Start(psi);
+            }
+            else
+            {
+                var bashCmd = $"dotnet {cmdArgs}; echo; read -p 'Press Enter to close...'";
+                var launched = false;
+                foreach (var (term, flag) in new[]
+                         {
+                             ("konsole", "-e"),
+                             ("gnome-terminal", "--"),
+                             ("x-terminal-emulator", "-e"),
+                             ("xterm", "-e")
+                         })
+                {
+                    try
+                    {
+                        var psi = new System.Diagnostics.ProcessStartInfo { FileName = term, UseShellExecute = false };
+                        psi.ArgumentList.Add(flag);
+                        psi.ArgumentList.Add("bash");
+                        psi.ArgumentList.Add("-lc");
+                        psi.ArgumentList.Add(bashCmd);
+                        System.Diagnostics.Process.Start(psi);
+                        launched = true;
+                        break;
+                    }
+                    catch { }
+                }
+
+                if (!launched)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "dotnet",
+                        Arguments = cmdArgs,
+                        UseShellExecute = false
+                    });
+                }
+            }
+
+            _vm.IsStatusError = false;
+            _vm.StatusMessage = $"Publishing {rid} to {outDir} in Terminal...";
+        }
+        catch (Exception ex)
+        {
+            _vm.IsStatusError = true;
+            _vm.StatusMessage = $"Failed to launch publish in Terminal: {ex.Message}";
+        }
     }
 }

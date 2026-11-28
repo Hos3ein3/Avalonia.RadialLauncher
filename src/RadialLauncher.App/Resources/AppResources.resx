@@ -48,4 +48,19 @@
   <data name="HelpGeneralTab"><value>Remapping &amp; Overview</value></data>
   <data name="HelpGuideTab"><value>Setup Guide</value></data>
   <data name="Close"><value>Close</value></data>
+  <data name="PermissionsTab"><value>Permissions</value></data>
+  <data name="PermissionGranted"><value>Granted</value></data>
+  <data name="PermissionMissing"><value>Missing</value></data>
+  <data name="PermissionUnknown"><value>Unknown</value></data>
+  <data name="RecheckPermissions"><value>Re-check Permissions</value></data>
+  <data name="OpenSystemSettings"><value>Open System Settings</value></data>
+  <data name="CopyRule"><value>Copy</value></data>
+  <data name="FontsSection"><value>Fonts per Language</value></data>
+  <data name="EnglishFontLabel"><value>English / Latin Font</value></data>
+  <data name="PersianFontLabel"><value>Persian Font</value></data>
+  <data name="AccessibilityTab"><value>Accessibility</value></data>
+  <data name="GamepadMouseTab"><value>Gamepad Mouse</value></data>
+  <data name="MenuDisplayTab"><value>Menu Display</value></data>
+  <data name="UpdatesDiagnosticsTab"><value>Updates</value></data>
+  <data name="DeveloperPublishTab"><value>Developer</value></data>
 </root>

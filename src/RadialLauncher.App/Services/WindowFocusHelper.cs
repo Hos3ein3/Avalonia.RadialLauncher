@@ -20,8 +20,8 @@ internal static class WindowFocusHelper
         bool fullScreenBlurBackdrop = false)
     {
         var blurSupported = capabilities?.IsBlurSupported() ?? false;
-        var wantsBlur = settings.BlurStrengthPercent > 0 && blurSupported;
-        var opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
+        var wantsBlur = !settings.HighContrastTheme && settings.BlurStrengthPercent > 0 && blurSupported;
+        var opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
         var fullBleed = surfaceBorder is null || fullScreenBlurBackdrop;
 
         var snapshotBlur = false;
@@ -138,8 +138,21 @@ internal static class WindowFocusHelper
                 ActivateMacOsApp();
             else if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
             {
+                AllowSetForegroundWindow(-1); // ASFW_ANY
                 BringWindowToTop(hwnd);
-                SetForegroundWindow(hwnd);
+                if (!SetForegroundWindow(hwnd) || GetForegroundWindow() != hwnd)
+                {
+                    var fg = GetForegroundWindow();
+                    var fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+                    var curThread = GetCurrentThreadId();
+                    if (fgThread != 0 && fgThread != curThread)
+                    {
+                        AttachThreadInput(curThread, fgThread, true);
+                        BringWindowToTop(hwnd);
+                        SetForegroundWindow(hwnd);
+                        AttachThreadInput(curThread, fgThread, false);
+                    }
+                }
             }
         }
         catch
@@ -175,8 +188,21 @@ internal static class WindowFocusHelper
                 ActivateMacOsApp();
             else if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
             {
+                AllowSetForegroundWindow(-1); // ASFW_ANY
                 BringWindowToTop(hwnd);
-                SetForegroundWindow(hwnd);
+                if (!SetForegroundWindow(hwnd) || GetForegroundWindow() != hwnd)
+                {
+                    var fg = GetForegroundWindow();
+                    var fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+                    var curThread = GetCurrentThreadId();
+                    if (fgThread != 0 && fgThread != curThread)
+                    {
+                        AttachThreadInput(curThread, fgThread, true);
+                        BringWindowToTop(hwnd);
+                        SetForegroundWindow(hwnd);
+                        AttachThreadInput(curThread, fgThread, false);
+                    }
+                }
             }
 
             window.Activate();
@@ -214,9 +240,118 @@ internal static class WindowFocusHelper
     [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
     private static extern void ObjCSendVoidBool(IntPtr receiver, IntPtr selector, [MarshalAs(UnmanagedType.I1)] bool arg);
 
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool ObjCSendBoolNInt(IntPtr receiver, IntPtr selector, nint arg);
+
+    public static void ApplyTaskbarVisibility(bool showInTaskbar, params Window?[] windows)
+    {
+        foreach (var win in windows)
+        {
+            if (win is not null)
+                win.ShowInTaskbar = showInTaskbar;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                var nsAppCls = ObjCGetClass("NSApplication");
+                var sharedSel = ObjCRegisterSelector("sharedApplication");
+                var nsApp = ObjCSendIntPtr(nsAppCls, sharedSel);
+                if (nsApp != IntPtr.Zero)
+                {
+                    var policySel = ObjCRegisterSelector("setActivationPolicy:");
+                    // 0 = NSApplicationActivationPolicyRegular (in Dock), 1 = Accessory (hidden from Dock)
+                    ObjCSendBoolNInt(nsApp, policySel, showInTaskbar ? 0 : 1);
+                }
+            }
+            catch
+            {
+                // Ignore if unavailable.
+            }
+        }
+    }
+
+    public static bool DidForegroundActivationSucceed(Window window)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var hwnd = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            return hwnd != IntPtr.Zero && GetForegroundWindow() == hwnd;
+        }
+        return window.IsActive;
+    }
+
+    public static bool IsExclusiveFullscreenForeground(Window? ownWindow)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+
+        try
+        {
+            var fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero)
+                return false;
+            var ownHwnd = ownWindow?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (ownHwnd != IntPtr.Zero && fg == ownHwnd)
+                return false;
+
+            if (!GetWindowRect(fg, out var rect))
+                return false;
+
+            var mon = MonitorFromWindow(fg, 2 /* MONITOR_DEFAULTTONEAREST */);
+            if (mon == IntPtr.Zero)
+                return false;
+
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(mon, ref mi))
+                return false;
+
+            return rect.Left <= mi.rcMonitor.Left &&
+                   rect.Top <= mi.rcMonitor.Top &&
+                   rect.Right >= mi.rcMonitor.Right &&
+                   rect.Bottom >= mi.rcMonitor.Bottom;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 }

@@ -37,12 +37,22 @@ public sealed class AppCoordinator
     private readonly IPresentationModeService _presentationService;
     private readonly IAudioDisplayService _audioDisplayService;
     private readonly IHelpPageProvider _helpPageProvider;
+    private readonly IPermissionService _permissions;
+    private readonly ISyntheticInputService _syntheticInput;
+    private readonly INarrationService _narration;
+    private readonly IUpdateCheckService _updateCheck;
+    private readonly ICrashLogService _crashLog;
     private readonly ILogger<AppCoordinator> _logger;
     private readonly RadialMenuViewModel _radialMenuViewModel;
 
     private MenuConfig _currentConfig = new();
     public AppSettings CurrentSettings => _currentConfig.Settings;
     private readonly Dictionary<ScreenCorner, CornerDockWindow> _cornerWindows = new();
+    private readonly HashSet<string> _heldGamepadButtons = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isGamepadMouseMode;
+    private bool _fullscreenWarningShown;
+    private MouseModeIndicatorWindow? _mouseIndicatorWindow;
+    private OnScreenKeyboardWindow? _oskWindow;
     private RadialMenuWindow? _radialWindow;
     private ClassicMenuWindow? _classicWindow;
     private TileMenuWindow? _tileWindow;
@@ -72,6 +82,11 @@ public sealed class AppCoordinator
         IPresentationModeService presentationService,
         IAudioDisplayService audioDisplayService,
         IHelpPageProvider helpPageProvider,
+        IPermissionService permissions,
+        ISyntheticInputService syntheticInput,
+        INarrationService narration,
+        IUpdateCheckService updateCheck,
+        ICrashLogService crashLog,
         RadialMenuViewModel radialMenuViewModel,
         ILogger<AppCoordinator> logger)
     {
@@ -93,6 +108,11 @@ public sealed class AppCoordinator
         _presentationService = presentationService;
         _audioDisplayService = audioDisplayService;
         _helpPageProvider = helpPageProvider;
+        _permissions = permissions;
+        _syntheticInput = syntheticInput;
+        _narration = narration;
+        _updateCheck = updateCheck;
+        _crashLog = crashLog;
         _radialMenuViewModel = radialMenuViewModel;
         _logger = logger;
 
@@ -127,18 +147,60 @@ public sealed class AppCoordinator
         _gamepad.StickMoved += (dx, dy) =>
         {
             InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
+            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
+            {
+                if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Left)
+                    Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
+                else
+                    Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
+                return;
+            }
             Dispatcher.UIThread.Post(() => _radialWindow?.HighlightByDirection(dx, dy));
+        };
+        _gamepad.RightStickMoved += (dx, dy) =>
+        {
+            if (!_isGamepadMouseMode || !_currentConfig.Settings.EnableGamepadMouse)
+                return;
+            if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
+                Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
+            else
+                Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
         };
         _gamepad.ButtonPressed += buttonKey =>
         {
+            _heldGamepadButtons.Add(buttonKey);
             InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
             Dispatcher.UIThread.Post(() => HandleGamepadButton(buttonKey));
+        };
+        _gamepad.ButtonReleased += buttonKey =>
+        {
+            _heldGamepadButtons.Remove(buttonKey);
+            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse && _oskWindow is null)
+            {
+                if (buttonKey is "FaceBottom" or "RT")
+                    _syntheticInput.MouseButton(isRightButton: false, isDown: false);
+                else if (buttonKey is "FaceRight" or "FaceLeft" or "LT")
+                    _syntheticInput.MouseButton(isRightButton: true, isDown: false);
+            }
         };
     }
 
     private void HandleGamepadButton(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        if (settings.EnableGamepadMouse && IsToggleChordPressed(settings.GamepadMouseToggleChord))
+        {
+            ToggleGamepadMouseMode();
+            return;
+        }
+
+        if (_isGamepadMouseMode && settings.EnableGamepadMouse)
+        {
+            HandleGamepadMouseModeButton(buttonKey);
+            return;
+        }
+
         var profileKey = string.IsNullOrWhiteSpace(settings.ActiveControllerProfileKey)
             ? "Xbox"
             : settings.ActiveControllerProfileKey;
@@ -195,6 +257,135 @@ public sealed class AppCoordinator
         }
     }
 
+    private bool IsToggleChordPressed(string? chord)
+    {
+        if (string.IsNullOrWhiteSpace(chord))
+            return false;
+        var parts = chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 0 && parts.All(p => _heldGamepadButtons.Contains(p));
+    }
+
+    private void ToggleGamepadMouseMode()
+    {
+        _isGamepadMouseMode = !_isGamepadMouseMode;
+        if (_isGamepadMouseMode)
+        {
+            if (_currentConfig.Settings.EnableGamepadRumble)
+                _gamepad.Rumble(0.45f, 80);
+            _mouseIndicatorWindow ??= new MouseModeIndicatorWindow();
+            _mouseIndicatorWindow.SetChordHint(_currentConfig.Settings.GamepadMouseToggleChord);
+            _mouseIndicatorWindow.ApplyAppearance(_currentConfig.Settings);
+            _mouseIndicatorWindow.OpenOskRequested -= ToggleOnScreenKeyboard;
+            _mouseIndicatorWindow.OpenOskRequested += ToggleOnScreenKeyboard;
+            _mouseIndicatorWindow.ExitMouseModeRequested -= ExitGamepadMouseMode;
+            _mouseIndicatorWindow.ExitMouseModeRequested += ExitGamepadMouseMode;
+            _mouseIndicatorWindow.Show();
+        }
+        else
+        {
+            ExitGamepadMouseMode();
+        }
+    }
+
+    private void ExitGamepadMouseMode()
+    {
+        _isGamepadMouseMode = false;
+        _oskWindow?.Close();
+        _oskWindow = null;
+        _mouseIndicatorWindow?.Hide();
+    }
+
+    private void ToggleOnScreenKeyboard()
+    {
+        if (_oskWindow is { IsVisible: true })
+        {
+            _oskWindow.Close();
+            _oskWindow = null;
+            return;
+        }
+
+        _oskWindow = new OnScreenKeyboardWindow(
+            _syntheticInput,
+            _currentConfig.Settings.OskLayout,
+            _currentConfig.Settings.UiScalePercent,
+            _currentConfig.Settings.HighContrastTheme);
+        _oskWindow.Opacity = _currentConfig.Settings.HighContrastTheme ? 1.0 : Math.Clamp(_currentConfig.Settings.OpacityPercent / 100.0, 0.30, 1.0);
+        _oskWindow.Closed += (_, _) => _oskWindow = null;
+        _oskWindow.Show();
+    }
+
+    private void HandleGamepadMouseModeButton(string buttonKey)
+    {
+        if (_oskWindow is { IsVisible: true })
+        {
+            switch (buttonKey)
+            {
+                case "DpadUp": _oskWindow.MoveSelection(0, -1); break;
+                case "DpadDown": _oskWindow.MoveSelection(0, 1); break;
+                case "DpadLeft": _oskWindow.MoveSelection(-1, 0); break;
+                case "DpadRight": _oskWindow.MoveSelection(1, 0); break;
+                case "FaceBottom": _oskWindow.PressSelected(); break;
+                case "FaceRight": _oskWindow.Backspace(); break;
+                case "LB": _oskWindow.ToggleShift(); break;
+                case "RB": _oskWindow.ToggleSymbols(); break;
+                case "Start": case "FaceTop": ToggleOnScreenKeyboard(); break;
+            }
+            return;
+        }
+
+        switch (buttonKey)
+        {
+            case "FaceBottom":
+            case "RT":
+                _syntheticInput.MouseButton(isRightButton: false, isDown: true);
+                break;
+            case "FaceRight":
+            case "FaceLeft":
+            case "LT":
+                _syntheticInput.MouseButton(isRightButton: true, isDown: true);
+                break;
+            case "FaceTop":
+                ToggleOnScreenKeyboard();
+                break;
+            case "DpadUp":
+                if (_currentConfig.Settings.GamepadMouseDpadArrows) _syntheticInput.SendKeyTap("Up");
+                break;
+            case "DpadDown":
+                if (_currentConfig.Settings.GamepadMouseDpadArrows) _syntheticInput.SendKeyTap("Down");
+                break;
+            case "DpadLeft":
+                if (_currentConfig.Settings.GamepadMouseDpadArrows) _syntheticInput.SendKeyTap("Left");
+                break;
+            case "DpadRight":
+                if (_currentConfig.Settings.GamepadMouseDpadArrows) _syntheticInput.SendKeyTap("Right");
+                break;
+        }
+    }
+
+    private void HandleMouseMoveStick(double dx, double dy)
+    {
+        var s = _currentConfig.Settings;
+        var mag = Math.Sqrt(dx * dx + dy * dy);
+        if (mag < s.GamepadMouseDeadZone)
+            return;
+
+        var norm = (mag - s.GamepadMouseDeadZone) / Math.Max(0.01, 1.0 - s.GamepadMouseDeadZone);
+        var curved = Math.Pow(Math.Clamp(norm, 0, 1), s.GamepadMouseAcceleration);
+        var scale = s.GamepadMouseSensitivity * curved / mag;
+        var moveX = (int)Math.Round(dx * scale);
+        var moveY = (int)Math.Round((s.GamepadMouseInvertY ? -dy : dy) * scale);
+        _syntheticInput.MoveMouseRelative(moveX, moveY);
+    }
+
+    private void HandleMouseScrollStick(double dy)
+    {
+        if (Math.Abs(dy) < 0.30)
+            return;
+        var delta = (int)Math.Round(-dy * _currentConfig.Settings.GamepadMouseScrollSpeed);
+        if (delta != 0)
+            _syntheticInput.MouseWheel(delta);
+    }
+
     private void HideAllMenus()
     {
         _radialWindow?.Close();
@@ -208,6 +399,8 @@ public sealed class AppCoordinator
     {
         _currentConfig = await _configStore.LoadAsync();
         AppStrings.SetLanguage(_currentConfig.Settings.LanguageCode);
+        ApplyAccessibilityAndFonts(_currentConfig.Settings);
+        ApplyShellVisibility(_currentConfig.Settings);
         ResolveAndApplyActiveProfile(showPopupIfChanged: false);
         SyncBackgroundShutdownMode(_currentConfig.Settings.RunInBackground);
         _radialMenuViewModel.RecentItems = await _launchHistory.GetRecentAsync();
@@ -216,6 +409,42 @@ public sealed class AppCoordinator
         SyncCornerDocks();
         StartProfileMonitorTimer();
         _ = PopulateMissingAppIconsAsync(_currentConfig);
+        CheckStartupDiagnosticsAndUpdates();
+    }
+
+    public void ApplyAccessibilityAndFonts(AppSettings s, string? profileAccentOverride = null) =>
+        ThemeService.ApplyAccessibilityAndFonts(s, profileAccentOverride);
+
+    public void ApplyShellVisibility(AppSettings s)
+    {
+        WindowFocusHelper.ApplyTaskbarVisibility(s.ShowInTaskbar, _manageWindow, _helpWindow, _classicWindow);
+        _services.GetService<TrayIconService>()?.SetVisible(Application.Current, s.ShowInStatusBar);
+    }
+
+    private void CheckStartupDiagnosticsAndUpdates()
+    {
+        if (_crashLog.HasPendingCrashReport)
+        {
+            _crashLog.ClearPendingCrashFlag();
+            ShowToast("Previous Crash Detected", "Open Settings -> Updates & Logs to Export diagnostics.");
+        }
+
+        var missingPerms = _permissions.CheckAll().Where(p => p.Status == PermissionState.Missing).ToList();
+        if (missingPerms.Count > 0)
+            ShowToast("Permissions Missing", $"{missingPerms.Count} OS permission(s) missing. Open Settings -> Permissions to fix.");
+
+        if (_currentConfig.Settings.CheckUpdatesOnStartup && !string.IsNullOrWhiteSpace(_currentConfig.Settings.UpdateCheckUrl))
+        {
+            _ = Task.Run(async () =>
+            {
+                var res = await _updateCheck.CheckForUpdatesAsync(_currentConfig.Settings.UpdateCheckUrl);
+                if (res.IsUpdateAvailable && !string.IsNullOrWhiteSpace(res.LatestVersion))
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        ShowToast("Update Available", $"RadialLauncher {res.LatestVersion} is available (current: {res.CurrentVersion})."));
+                }
+            });
+        }
     }
 
     private void StartProfileMonitorTimer()
@@ -245,6 +474,7 @@ public sealed class AppCoordinator
             ? activeProfile.AccentColorHexOverride
             : _currentConfig.Settings.AccentColorHex;
         ThemeService.ApplyTheme(theme, accent);
+        ApplyAccessibilityAndFonts(_currentConfig.Settings, activeProfile?.AccentColorHexOverride);
 
         var activeId = activeProfile?.Id;
         if (activeId != _lastActiveProfileId)
@@ -257,7 +487,8 @@ public sealed class AppCoordinator
                     activeProfile.ActivationImageName,
                     activeProfile.ActivationSoundName,
                     _currentConfig.Settings.RemovedSplashAssets,
-                    _platform);
+                    _platform,
+                    _currentConfig.Settings);
             }
         }
 
@@ -476,6 +707,12 @@ public sealed class AppCoordinator
                 _gamepad.SetLightbarColor(accent.R, accent.G, accent.B);
         }
 
+        if (_currentConfig.Settings.WarnOnFullscreenGame && !_fullscreenWarningShown && WindowFocusHelper.IsExclusiveFullscreenForeground(null))
+        {
+            _fullscreenWarningShown = true;
+            ShowToast("Fullscreen Game Detected", "The menu may be hidden. Use borderless/windowed-fullscreen in the game.");
+        }
+
         var effectiveStyle = _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle);
 
         if (effectiveStyle == MenuStyleMode.Windows8Tiles)
@@ -523,6 +760,8 @@ public sealed class AppCoordinator
         {
             if (_currentConfig.Settings.EnableGamepadRumble)
                 _gamepad.Rumble(0.25f, 30);
+            if (_currentConfig.Settings.EnableNarration && !string.IsNullOrWhiteSpace(_radialMenuViewModel.CenterTitle))
+                _narration.Speak(_radialMenuViewModel.CenterTitle, _currentConfig.Settings.LanguageCode);
         };
         _radialWindow.TransparencyFallbackRequested += reason =>
         {
@@ -628,6 +867,8 @@ public sealed class AppCoordinator
             _currentConfig = updatedConfig;
             AppStrings.SetLanguage(updatedConfig.Settings.LanguageCode);
             ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
+            ApplyAccessibilityAndFonts(updatedConfig.Settings);
+            ApplyShellVisibility(updatedConfig.Settings);
             SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
             _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
             ResetCachedMenuWindows();
@@ -639,6 +880,7 @@ public sealed class AppCoordinator
         vm.TestPopupRequested += (title, msg) => ShowToast(title, msg);
 
         _manageWindow = new ManageWindow(vm, initialTabIndex);
+        _manageWindow.ShowInTaskbar = _currentConfig.Settings.ShowInTaskbar;
         _manageWindow.Closed += (_, _) => { _manageWindow = null; OnTrackedWindowClosed(); };
         _manageWindow.Show();
         WindowFocusHelper.BringToFront(_manageWindow);
@@ -667,6 +909,7 @@ public sealed class AppCoordinator
         }
 
         _helpWindow = new HelpWindow(_helpPageProvider);
+        _helpWindow.ApplyAppearance(_currentConfig.Settings);
         _helpWindow.Closed += (_, _) => { _helpWindow = null; OnTrackedWindowClosed(); };
         _helpWindow.Show();
         WindowFocusHelper.BringToFront(_helpWindow);
@@ -814,7 +1057,7 @@ public sealed class AppCoordinator
         return LaunchResult.Fail($"Unknown timer command: {command}");
     }
 
-    private static Task<int?> ShowCustomTimerDialogAsync()
+    private Task<int?> ShowCustomTimerDialogAsync()
     {
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
@@ -832,17 +1075,15 @@ public sealed class AppCoordinator
 
             var startBtn = new Button { Content = "Start Timer", MinWidth = 110, MinHeight = 42 };
             var cancelBtn = new Button { Content = "Cancel", MinWidth = 90, MinHeight = 42 };
-            var dialog = new Window
+            var card = new Border
             {
-                Title = "Custom Timer (minutes)",
                 Width = 340,
-                SizeToContent = SizeToContent.Height,
-                CanResize = false,
-                Topmost = true,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                Content = new StackPanel
+                Padding = new Thickness(20),
+                CornerRadius = new CornerRadius(14),
+                Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
+                BorderThickness = new Thickness(1.5),
+                Child = new StackPanel
                 {
-                    Margin = new Thickness(18),
                     Spacing = 12,
                     Children =
                     {
@@ -858,6 +1099,8 @@ public sealed class AppCoordinator
                     }
                 }
             };
+            card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+            var dialog = DialogOverlay.Create("Custom Timer (minutes)", card, _currentConfig.Settings, _capabilities);
 
             startBtn.Click += (_, _) => { tcs.TrySetResult((int)Math.Round(numBox.Value ?? 15)); dialog.Close(); };
             cancelBtn.Click += (_, _) => { tcs.TrySetResult(null); dialog.Close(); };
@@ -870,30 +1113,13 @@ public sealed class AppCoordinator
 
     private Task<bool> ShowLaunchConfirmationAsync(string appName)
     {
+        if (_currentConfig.Settings.EnableNarration)
+            _narration.Speak($"Confirm running {appName}", _currentConfig.Settings.LanguageCode);
+
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
-            var blurPercent = Math.Clamp(_currentConfig.Settings.BlurStrengthPercent, 0, 100);
-            var useBlur = blurPercent > 0 && _capabilities.IsBlurSupported();
-
             var tcs = new TaskCompletionSource<bool>();
-            var dialog = new Window
-            {
-                Title = "Confirm Action",
-                Width = 420,
-                SizeToContent = SizeToContent.Height,
-                CanResize = false,
-                SystemDecorations = SystemDecorations.None,
-                ExtendClientAreaToDecorationsHint = true,
-                ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome,
-                ExtendClientAreaTitleBarHeightHint = -1,
-                TransparencyLevelHint = useBlur
-                    ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
-                    : new[] { WindowTransparencyLevel.Transparent },
-                Background = Brushes.Transparent,
-                Topmost = true,
-                ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.CenterScreen
-            };
+            Window dialog = null!;
 
             var app = Application.Current;
             var theme = app?.ActualThemeVariant ?? ThemeVariant.Dark;
@@ -907,14 +1133,7 @@ public sealed class AppCoordinator
             }
 
             var accentBrush = GetBrush("ThemeAccentBrush", isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309"));
-            var baseSurfaceColor = isDark ? Color.Parse("#23262B") : Color.Parse("#F5F3EE");
-            var surfaceBrush = useBlur
-                ? new SolidColorBrush(Color.FromArgb(
-                    (byte)Math.Clamp(Math.Round(245 - (blurPercent / 100.0) * 165), 75, 245),
-                    baseSurfaceColor.R,
-                    baseSurfaceColor.G,
-                    baseSurfaceColor.B))
-                : GetBrush("ThemeSurfaceBrush", baseSurfaceColor);
+            var surfaceBrush = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings);
             var cardBrush = GetBrush("ThemeCardBrush", isDark ? Color.Parse("#2F343C") : Color.Parse("#E4E0D8"));
             var borderBrush = GetBrush("ThemeBorderBrush", isDark ? Color.Parse("#4E5561") : Color.Parse("#B9B3A7"));
             var textBrush = GetBrush("ThemeTextBrush", isDark ? Color.Parse("#E8EAED") : Color.Parse("#26292E"));
@@ -1008,6 +1227,80 @@ public sealed class AppCoordinator
 
             confirmBtn.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
             cancelBtn.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+            var contentStack = new StackPanel
+            {
+                Spacing = 14,
+                Children = { headerGrid }
+            };
+
+            try
+            {
+                var imgName = _currentConfig.Settings.ConfirmationImageAsset;
+                if (!string.IsNullOrWhiteSpace(imgName) && !string.Equals(imgName, "(None)", StringComparison.OrdinalIgnoreCase))
+                {
+                    var imgItem = SplashAssetsService.GetAssets(isImage: true, _currentConfig.Settings.RemovedSplashAssets, _platform)
+                        .FirstOrDefault(a => string.Equals(a.Name, imgName, StringComparison.OrdinalIgnoreCase));
+                    var bmp = imgItem is not null ? SplashAssetsService.TryLoadBitmap(imgItem) : null;
+                    if (bmp is not null)
+                    {
+                        contentStack.Children.Add(new Border
+                        {
+                            CornerRadius = new CornerRadius(10),
+                            ClipToBounds = true,
+                            MaxHeight = 180,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            Child = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 180 }
+                        });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _crashLog.Log(DiagnosticLogLevel.Warning, "Failed to load confirmation image media.", ex);
+            }
+
+            try
+            {
+                var sndName = _currentConfig.Settings.ConfirmationSoundAsset;
+                if (!string.IsNullOrWhiteSpace(sndName) && !string.Equals(sndName, "(None)", StringComparison.OrdinalIgnoreCase))
+                {
+                    var sndItem = SplashAssetsService.GetAssets(isImage: false, _currentConfig.Settings.RemovedSplashAssets, _platform)
+                        .FirstOrDefault(a => string.Equals(a.Name, sndName, StringComparison.OrdinalIgnoreCase));
+                    if (sndItem is not null)
+                        SplashAssetsService.PlayAssetSoundAsync(sndItem);
+                }
+            }
+            catch (Exception ex)
+            {
+                _crashLog.Log(DiagnosticLogLevel.Warning, "Failed to play confirmation sound media.", ex);
+            }
+
+            contentStack.Children.Add(new Border
+            {
+                Padding = new Thickness(14, 12),
+                CornerRadius = new CornerRadius(10),
+                Background = cardBrush,
+                Child = new TextBlock
+                {
+                    Text = $"Are you sure you want to run \"{appName}\"?",
+                    FontSize = 14.5,
+                    Foreground = textBrush,
+                    TextWrapping = TextWrapping.Wrap
+                }
+            });
+            contentStack.Children.Add(buttonsGrid);
+
+            var card = new Border
+            {
+                Width = 420,
+                Padding = new Thickness(24),
+                CornerRadius = new CornerRadius(16),
+                Background = surfaceBrush,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1.5),
+                Child = contentStack
+            };
+            dialog = DialogOverlay.Create("Confirm Action", card, _currentConfig.Settings, _capabilities);
             dialog.Closed += (_, _) => tcs.TrySetResult(false);
             MenuNavigationKeyHelper.AttachButtonRowNavigation(
                 dialog,
@@ -1017,47 +1310,28 @@ public sealed class AppCoordinator
                 cancelBtn,
                 confirmBtn);
 
-            dialog.Content = new Border
-            {
-                Margin = new Thickness(12),
-                Padding = new Thickness(24),
-                CornerRadius = new CornerRadius(16),
-                Background = surfaceBrush,
-                BorderBrush = borderBrush,
-                BorderThickness = new Thickness(1.5),
-                Child = new StackPanel
-                {
-                    Spacing = 18,
-                    Children =
-                    {
-                        headerGrid,
-                        new Border
-                        {
-                            Padding = new Thickness(14, 12),
-                            CornerRadius = new CornerRadius(10),
-                            Background = cardBrush,
-                            Child = new TextBlock
-                            {
-                                Text = $"Are you sure you want to run \"{appName}\"?",
-                                FontSize = 14.5,
-                                Foreground = textBrush,
-                                TextWrapping = TextWrapping.Wrap
-                            }
-                        },
-                        buttonsGrid
-                    }
-                }
-            };
-
             dialog.Show();
-            dialog.Activate();
+            WindowFocusHelper.BringToFront(dialog, confirmBtn);
             return await tcs.Task;
         });
     }
 
     private void ShowToast(string title, string message)
     {
-        var toast = new ToastNotificationWindow();
-        toast.ShowToast(title, message);
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(() => ShowToast(title, message));
+            return;
+        }
+
+        try
+        {
+            var toast = new ToastNotificationWindow();
+            toast.ShowToast(title, message, _currentConfig.Settings);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to display toast notification: {Title}", title);
+        }
     }
 }

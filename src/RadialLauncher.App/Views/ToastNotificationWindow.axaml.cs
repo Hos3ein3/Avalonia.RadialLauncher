@@ -1,3 +1,5 @@
+using RadialLauncher.Core.Models;
+using RadialLauncher.App.Services;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -26,8 +28,14 @@ public partial class ToastNotificationWindow : Window
         });
     }
 
-    public void ShowToast(string title, string message)
+    public void ShowToast(string title, string message, AppSettings? settings = null)
     {
+        if (settings is not null)
+        {
+            UiScale.Apply(this, settings, baseWidth: 360);
+            Opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
+        }
+
         DataContext = new ToastNotificationViewModel
         {
             Title = title,
@@ -36,10 +44,10 @@ public partial class ToastNotificationWindow : Window
 
         Topmost = true;
         ShowInTaskbar = false;
-        PositionBottomRight();
         Show();
         PositionBottomRight();
         Dispatcher.UIThread.Post(PositionBottomRight, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(PositionBottomRight, DispatcherPriority.Render);
         _dismissTimer.Start();
     }
 

@@ -37,14 +37,15 @@ public partial class StartupSplashWindow : Window
             return;
 
         var pickedImage = images[Random.Shared.Next(images.Count)];
-        ShowBitmapSplash(pickedImage);
+        ShowBitmapSplash(pickedImage, settings);
     }
 
     public static void ShowSpecificAsset(
         string? imageName,
         string? soundName,
         IReadOnlyCollection<string>? removedBuiltInNames = null,
-        IPlatformService? platform = null)
+        IPlatformService? platform = null,
+        AppSettings? settings = null)
     {
         if (!string.IsNullOrWhiteSpace(soundName))
         {
@@ -61,11 +62,11 @@ public partial class StartupSplashWindow : Window
             var matchedImage = images.FirstOrDefault(i =>
                 string.Equals(i.Name, imageName, StringComparison.OrdinalIgnoreCase));
             if (matchedImage is not null)
-                ShowBitmapSplash(matchedImage);
+                ShowBitmapSplash(matchedImage, settings);
         }
     }
 
-    private static void ShowBitmapSplash(SplashAssetItem imageItem)
+    private static void ShowBitmapSplash(SplashAssetItem imageItem, AppSettings? settings)
     {
         var bitmap = SplashAssetsService.TryLoadBitmap(imageItem);
         if (bitmap is null)
@@ -77,6 +78,13 @@ public partial class StartupSplashWindow : Window
         var scale = Math.Min(1.0, Math.Min(560.0 / pxW, 560.0 / pxH));
         window.Width = Math.Round(pxW * scale);
         window.Height = Math.Round(pxH * scale);
+        if (settings is not null)
+        {
+            var factor = Math.Clamp(settings.UiScalePercent / 100.0, 0.5, 3.0);
+            window.Width *= factor;
+            window.Height *= factor;
+            window.Opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
+        }
         window.SplashImage.Source = bitmap;
         window.Closed += (_, _) => bitmap.Dispose();
         window.Show();

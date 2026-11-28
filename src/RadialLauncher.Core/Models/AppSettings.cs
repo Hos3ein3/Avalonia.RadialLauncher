@@ -79,6 +79,54 @@ public sealed class AppSettings
     public string ActiveControllerProfileKey { get; set; } = "Xbox";
     public Dictionary<string, Dictionary<string, ControllerAction>> ControllerProfiles { get; set; } = new();
 
+    // Fonts per language
+    public string EnglishFontFamily { get; set; } = "Inter";
+    public string PersianFontFamily { get; set; } = "Vazirmatn";
+
+    // Task 2: Menu Display & Focus
+    public bool AlwaysOnTop { get; set; } = true;
+    public ActivationFallbackMode ActivationFallback { get; set; } = ActivationFallbackMode.Notification;
+    public bool WarnOnFullscreenGame { get; set; } = true;
+
+    // Task 3: Gamepad Mouse Mode + On-Screen Keyboard
+    public bool EnableGamepadMouse { get; set; }
+    public string GamepadMouseToggleChord { get; set; } = "Back+Start";
+    public GamepadStickChoice GamepadMouseStick { get; set; } = GamepadStickChoice.Left;
+    public double GamepadMouseSensitivity { get; set; } = 12.0;
+    public double GamepadMouseDeadZone { get; set; } = 0.20;
+    public double GamepadMouseAcceleration { get; set; } = 1.5;
+    public int GamepadMouseScrollSpeed { get; set; } = 3;
+    public bool GamepadMouseInvertY { get; set; }
+    public bool GamepadMouseDpadArrows { get; set; } = true;
+    public string OskLayout { get; set; } = "EN";
+
+    // Task 4: Accessibility
+    public bool HighContrastTheme { get; set; }
+    public ColorBlindAccentPreset ColorBlindAccent { get; set; } = ColorBlindAccentPreset.None;
+    public int FontScalePercent { get; set; } = 100;
+    public int SoundVolumePercent { get; set; } = 70;
+    public bool EnableNarration { get; set; }
+
+    // Task 5: Update Check & Diagnostics
+    public bool CheckUpdatesOnStartup { get; set; } = true;
+    public string UpdateCheckUrl { get; set; } = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
+    public DiagnosticLogLevel LogLevel { get; set; } = DiagnosticLogLevel.Info;
+
+    // Developer Publish Mode
+    public bool DevModeEnabled { get; set; }
+    public string PublishOs { get; set; } = "win";
+    public string PublishCpu { get; set; } = "x64";
+    public string PublishOutputFolder { get; set; } = "";
+    public bool PublishSelfContained { get; set; } = true;
+
+    // Confirmation Pages Media (from Assets/myMedia)
+    public string ConfirmationImageAsset { get; set; } = "(None)";
+    public string ConfirmationSoundAsset { get; set; } = "(None)";
+
+    // Shell / OS Visibility
+    public bool ShowInTaskbar { get; set; } = true;
+    public bool ShowInStatusBar { get; set; } = true;
+
     public void Normalize()
     {
         OpacityPercent = Math.Clamp(OpacityPercent, MinOpacityPercent, MaxOpacityPercent);
@@ -103,6 +151,19 @@ public sealed class AppSettings
         ClockScalePercent = Math.Clamp(ClockScalePercent, 50, 250);
         ActiveControllerProfileKey = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey.Trim();
         ControllerProfiles ??= new Dictionary<string, Dictionary<string, ControllerAction>>(StringComparer.OrdinalIgnoreCase);
+        EnglishFontFamily = string.IsNullOrWhiteSpace(EnglishFontFamily) ? "Inter" : EnglishFontFamily.Trim();
+        PersianFontFamily = string.IsNullOrWhiteSpace(PersianFontFamily) ? "Vazirmatn" : PersianFontFamily.Trim();
+        GamepadMouseToggleChord = string.IsNullOrWhiteSpace(GamepadMouseToggleChord) ? "Back+Start" : GamepadMouseToggleChord.Trim();
+        GamepadMouseSensitivity = Math.Clamp(GamepadMouseSensitivity, 2.0, 40.0);
+        GamepadMouseDeadZone = Math.Clamp(GamepadMouseDeadZone, 0.05, 0.5);
+        GamepadMouseAcceleration = Math.Clamp(GamepadMouseAcceleration, 1.0, 3.0);
+        GamepadMouseScrollSpeed = Math.Clamp(GamepadMouseScrollSpeed, 1, 10);
+        OskLayout = string.IsNullOrWhiteSpace(OskLayout) ? "EN" : OskLayout.Trim().ToUpperInvariant();
+        FontScalePercent = Math.Clamp(FontScalePercent, 80, 200);
+        SoundVolumePercent = Math.Clamp(SoundVolumePercent, 0, 100);
+        UpdateCheckUrl ??= string.Empty;
+        PublishOs = string.IsNullOrWhiteSpace(PublishOs) ? "win" : PublishOs.Trim();
+        PublishCpu = string.IsNullOrWhiteSpace(PublishCpu) ? "x64" : PublishCpu.Trim();
         if (!string.IsNullOrWhiteSpace(AccentColorHex))
             AccentColorHex = AccentColorHex.Trim();
     }
@@ -165,6 +226,38 @@ public sealed class AppSettings
         ShowDateAndTime = ShowDateAndTime,
         ClockScalePercent = ClockScalePercent,
         ActiveControllerProfileKey = ActiveControllerProfileKey,
-        ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles)
+        ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles),
+        EnglishFontFamily = EnglishFontFamily,
+        PersianFontFamily = PersianFontFamily,
+        AlwaysOnTop = AlwaysOnTop,
+        ActivationFallback = ActivationFallback,
+        WarnOnFullscreenGame = WarnOnFullscreenGame,
+        EnableGamepadMouse = EnableGamepadMouse,
+        GamepadMouseToggleChord = GamepadMouseToggleChord,
+        GamepadMouseStick = GamepadMouseStick,
+        GamepadMouseSensitivity = GamepadMouseSensitivity,
+        GamepadMouseDeadZone = GamepadMouseDeadZone,
+        GamepadMouseAcceleration = GamepadMouseAcceleration,
+        GamepadMouseScrollSpeed = GamepadMouseScrollSpeed,
+        GamepadMouseInvertY = GamepadMouseInvertY,
+        GamepadMouseDpadArrows = GamepadMouseDpadArrows,
+        OskLayout = OskLayout,
+        HighContrastTheme = HighContrastTheme,
+        ColorBlindAccent = ColorBlindAccent,
+        FontScalePercent = FontScalePercent,
+        SoundVolumePercent = SoundVolumePercent,
+        EnableNarration = EnableNarration,
+        CheckUpdatesOnStartup = CheckUpdatesOnStartup,
+        UpdateCheckUrl = UpdateCheckUrl,
+        LogLevel = LogLevel,
+        DevModeEnabled = DevModeEnabled,
+        PublishOs = PublishOs,
+        PublishCpu = PublishCpu,
+        PublishOutputFolder = PublishOutputFolder,
+        PublishSelfContained = PublishSelfContained,
+        ConfirmationImageAsset = ConfirmationImageAsset,
+        ConfirmationSoundAsset = ConfirmationSoundAsset,
+        ShowInTaskbar = ShowInTaskbar,
+        ShowInStatusBar = ShowInStatusBar
     };
 }

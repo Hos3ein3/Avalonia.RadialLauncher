@@ -1,3 +1,4 @@
+using RadialLauncher.Core.Models;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
@@ -54,9 +55,19 @@ public partial class HelpWindow : Window
         }
     }
 
+    public AppSettings? Settings { get; private set; }
+
+    public void ApplyAppearance(AppSettings settings)
+    {
+        Settings = settings;
+        RadialLauncher.App.Services.UiScale.Apply(this, settings, baseWidth: 860, baseHeight: 700);
+    }
+
     private async void OnOpenTriggerWizardClicked(object? sender, RoutedEventArgs e)
     {
         var wizard = new TriggerWizardWindow();
+        if (Settings is not null)
+            RadialLauncher.App.Services.UiScale.Apply(wizard, Settings, baseWidth: 740, baseHeight: 640);
         await wizard.ShowDialog(this);
     }
 

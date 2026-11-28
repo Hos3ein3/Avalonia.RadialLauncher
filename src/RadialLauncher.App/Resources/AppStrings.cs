@@ -56,4 +56,19 @@ public static class AppStrings
     public static string HelpGeneralTab => Get(nameof(HelpGeneralTab));
     public static string HelpGuideTab => Get(nameof(HelpGuideTab));
     public static string Close => Get(nameof(Close));
+    public static string PermissionsTab => Get(nameof(PermissionsTab));
+    public static string PermissionGranted => Get(nameof(PermissionGranted));
+    public static string PermissionMissing => Get(nameof(PermissionMissing));
+    public static string PermissionUnknown => Get(nameof(PermissionUnknown));
+    public static string RecheckPermissions => Get(nameof(RecheckPermissions));
+    public static string OpenSystemSettings => Get(nameof(OpenSystemSettings));
+    public static string CopyRule => Get(nameof(CopyRule));
+    public static string FontsSection => Get(nameof(FontsSection));
+    public static string EnglishFontLabel => Get(nameof(EnglishFontLabel));
+    public static string PersianFontLabel => Get(nameof(PersianFontLabel));
+    public static string AccessibilityTab => Get(nameof(AccessibilityTab));
+    public static string GamepadMouseTab => Get(nameof(GamepadMouseTab));
+    public static string MenuDisplayTab => Get(nameof(MenuDisplayTab));
+    public static string UpdatesDiagnosticsTab => Get(nameof(UpdatesDiagnosticsTab));
+    public static string DeveloperPublishTab => Get(nameof(DeveloperPublishTab));
 }

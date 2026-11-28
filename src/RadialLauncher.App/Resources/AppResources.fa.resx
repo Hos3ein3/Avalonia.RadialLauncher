@@ -24,4 +24,19 @@
   <data name="HelpGeneralTab"><value>راهنما و نگاشت کلیدها</value></data>
   <data name="HelpGuideTab"><value>راهنمای نصب</value></data>
   <data name="Close"><value>بستن</value></data>
+  <data name="PermissionsTab"><value>دسترسی‌ها</value></data>
+  <data name="PermissionGranted"><value>تایید شده</value></data>
+  <data name="PermissionMissing"><value>ناموجود</value></data>
+  <data name="PermissionUnknown"><value>نامشخص</value></data>
+  <data name="RecheckPermissions"><value>بررسی مجدد دسترسی‌ها</value></data>
+  <data name="OpenSystemSettings"><value>باز کردن تنظیمات سیستم</value></data>
+  <data name="CopyRule"><value>کپی</value></data>
+  <data name="FontsSection"><value>فونت هر زبان</value></data>
+  <data name="EnglishFontLabel"><value>فونت انگلیسی / لاتین</value></data>
+  <data name="PersianFontLabel"><value>فونت فارسی</value></data>
+  <data name="AccessibilityTab"><value>دسترس‌پذیری</value></data>
+  <data name="GamepadMouseTab"><value>ماوس با دسته</value></data>
+  <data name="MenuDisplayTab"><value>نمایش منو</value></data>
+  <data name="UpdatesDiagnosticsTab"><value>به‌روزرسانی و گزارش‌ها</value></data>
+  <data name="DeveloperPublishTab"><value>توسعه‌دهنده</value></data>
 </root>

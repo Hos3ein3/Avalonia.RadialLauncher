@@ -4,6 +4,8 @@
              RequestedThemeVariant="Default">
   <Application.Resources>
     <ResourceDictionary>
+      <FontFamily x:Key="AppFontFamily">Inter, Segoe UI, SF Pro Text, Noto Sans, sans-serif</FontFamily>
+      <x:Double x:Key="AppBaseFontSize">14</x:Double>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
           <Color x:Key="ThemeSurfaceColor">#23262B</Color>
@@ -48,5 +50,14 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+      <Setter Property="FontSize" Value="{DynamicResource AppBaseFontSize}" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="8,0,0,0" />
+    </Style>
   </Application.Styles>
 </Application>

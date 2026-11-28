@@ -1,0 +1,215 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using RadialLauncher.Core.Interfaces;
+
+namespace RadialLauncher.App.Views;
+
+public partial class OnScreenKeyboardWindow : Window
+{
+    private readonly ISyntheticInputService _syntheticInput;
+    private readonly List<List<Button>> _keyGrid = new();
+    private int _rowIdx;
+    private int _colIdx;
+    private bool _shift;
+    private bool _symbols;
+    private string _layout = "EN";
+
+    private static readonly string[] Layouts = ["EN", "NL", "IT", "FA"];
+
+    public OnScreenKeyboardWindow(ISyntheticInputService syntheticInput, string initialLayout = "EN", int uiScalePercent = 100, bool highContrast = false)
+    {
+        InitializeComponent();
+        _syntheticInput = syntheticInput;
+        _layout = Layouts.Contains(initialLayout, StringComparer.OrdinalIgnoreCase)
+            ? initialLayout.ToUpperInvariant()
+            : "EN";
+
+        var scale = Math.Clamp(uiScalePercent / 100.0, 0.75, 1.8);
+        Width = 780 * scale;
+        Height = 340 * scale;
+
+        if (highContrast)
+        {
+            RootBorder.Background = new SolidColorBrush(Color.Parse("#000000"));
+            RootBorder.BorderBrush = new SolidColorBrush(Color.Parse("#FFD700"));
+            RootBorder.BorderThickness = new Thickness(3);
+        }
+
+        LayoutCombo.ItemsSource = Layouts;
+        LayoutCombo.SelectedItem = _layout;
+        BuildKeys();
+    }
+
+    public void MoveSelection(int dx, int dy)
+    {
+        if (_keyGrid.Count == 0) return;
+        _rowIdx = (_rowIdx + dy + _keyGrid.Count) % _keyGrid.Count;
+        var row = _keyGrid[_rowIdx];
+        if (row.Count == 0) return;
+        _colIdx = Math.Clamp(_colIdx, 0, row.Count - 1);
+        _colIdx = (_colIdx + dx + row.Count) % row.Count;
+        HighlightSelected();
+    }
+
+    public void PressSelected()
+    {
+        if (_rowIdx >= 0 && _rowIdx < _keyGrid.Count && _colIdx >= 0 && _colIdx < _keyGrid[_rowIdx].Count)
+            HandleKeyToken(_keyGrid[_rowIdx][_colIdx].Tag?.ToString() ?? string.Empty);
+    }
+
+    public void Backspace() => _syntheticInput.SendKeyTap("Backspace");
+    public void ToggleShift() { _shift = !_shift; BuildKeys(); }
+    public void ToggleSymbols() { _symbols = !_symbols; BuildKeys(); }
+
+    private void OnLayoutSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (LayoutCombo.SelectedItem is string s && !string.Equals(s, _layout, StringComparison.OrdinalIgnoreCase))
+        {
+            _layout = s;
+            BuildKeys();
+        }
+    }
+
+    private void BuildKeys()
+    {
+        RowsHost.Children.Clear();
+        _keyGrid.Clear();
+
+        var rows = GetRows();
+        foreach (var rowKeys in rows)
+        {
+            var grid = new Grid { ColumnSpacing = 5 };
+            var btnRow = new List<Button>();
+            for (int c = 0; c < rowKeys.Length; c++)
+            {
+                var token = rowKeys[c];
+                double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" ? 1.5 : 1.0);
+                grid.ColumnDefinitions.Add(new ColumnDefinition(weight, GridUnitType.Star));
+
+                var label = token switch
+                {
+                    "BKSP" => "⌫",
+                    "SPACE" => "Space",
+                    "ENTER" => "⏎",
+                    "SHIFT" => _shift ? "⇧ ON" : "⇧",
+                    "SYM" => _symbols ? "ABC" : "123#",
+                    _ => _shift && !_symbols ? token.ToUpperInvariant() : token
+                };
+
+                var btn = new Button
+                {
+                    Content = label,
+                    Tag = token,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    MinHeight = 42,
+                    CornerRadius = new CornerRadius(8),
+                    FontWeight = FontWeight.SemiBold,
+                    FontSize = 14
+                };
+                var captured = token;
+                btn.Click += (_, _) => HandleKeyToken(captured);
+                Grid.SetColumn(btn, c);
+                grid.Children.Add(btn);
+                btnRow.Add(btn);
+            }
+            _keyGrid.Add(btnRow);
+            RowsHost.Children.Add(grid);
+        }
+
+        _rowIdx = Math.Clamp(_rowIdx, 0, Math.Max(0, _keyGrid.Count - 1));
+        _colIdx = _keyGrid.Count > 0 ? Math.Clamp(_colIdx, 0, Math.Max(0, _keyGrid[_rowIdx].Count - 1)) : 0;
+        HighlightSelected();
+    }
+
+    private void HighlightSelected()
+    {
+        for (int r = 0; r < _keyGrid.Count; r++)
+        {
+            for (int c = 0; c < _keyGrid[r].Count; c++)
+            {
+                var b = _keyGrid[r][c];
+                bool sel = r == _rowIdx && c == _colIdx;
+                b.BorderThickness = new Thickness(sel ? 2.5 : 1);
+                b.BorderBrush = sel ? new SolidColorBrush(Color.Parse("#F59E0B")) : Brushes.Gray;
+            }
+        }
+    }
+
+    private void HandleKeyToken(string token)
+    {
+        switch (token)
+        {
+            case "BKSP": _syntheticInput.SendKeyTap("Backspace"); break;
+            case "ENTER": _syntheticInput.SendKeyTap("Enter"); break;
+            case "SPACE": _syntheticInput.SendKeyTap("Space"); break;
+            case "SHIFT": ToggleShift(); break;
+            case "SYM": ToggleSymbols(); break;
+            default:
+                var text = _shift && !_symbols ? token.ToUpperInvariant() : token;
+                _syntheticInput.SendText(text);
+                break;
+        }
+    }
+
+    private string[][] GetRows()
+    {
+        if (_symbols)
+        {
+            return
+            [
+                ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "BKSP"],
+                ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+                ["-", "_", "=", "+", "[", "]", "{", "}", "/", "\\"],
+                ["SYM", ":", ";", "\"", "'", "SPACE", ".", ",", "?", "ENTER"]
+            ];
+        }
+
+        if (_layout == "FA")
+        {
+            return
+            [
+                ["ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "چ", "BKSP"],
+                ["ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "ک", "گ"],
+                ["SHIFT", "ظ", "ط", "ز", "ر", "ذ", "د", "پ", "و", "ژ"],
+                ["SYM", "،", ".", "SPACE", "؟", "ENTER"]
+            ];
+        }
+
+        if (_layout == "IT")
+        {
+            return
+            [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "è", "BKSP"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l", "ò", "à"],
+                ["SHIFT", "z", "x", "c", "v", "b", "n", "m", "ù", "."],
+                ["SYM", ",", "SPACE", "-", "ENTER"]
+            ];
+        }
+
+        if (_layout == "NL")
+        {
+            return
+            [
+                ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "ë", "BKSP"],
+                ["a", "s", "d", "f", "g", "h", "j", "k", "l", "é", "ï"],
+                ["SHIFT", "z", "x", "c", "v", "b", "n", "m", ",", "."],
+                ["SYM", "-", "SPACE", "?", "ENTER"]
+            ];
+        }
+
+        return
+        [
+            ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "BKSP"],
+            ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+            ["SHIFT", "z", "x", "c", "v", "b", "n", "m", ",", "."],
+            ["SYM", "/", "SPACE", "-", "ENTER"]
+        ];
+    }
+
+    private void OnCloseClicked(object? sender, RoutedEventArgs e) => Close();
+}

@@ -24,4 +24,19 @@
   <data name="HelpGeneralTab"><value>Rimappatura e Panoramica</value></data>
   <data name="HelpGuideTab"><value>Guida di Configurazione</value></data>
   <data name="Close"><value>Chiudi</value></data>
+  <data name="PermissionsTab"><value>Permessi</value></data>
+  <data name="PermissionGranted"><value>Concesso</value></data>
+  <data name="PermissionMissing"><value>Mancante</value></data>
+  <data name="PermissionUnknown"><value>Sconosciuto</value></data>
+  <data name="RecheckPermissions"><value>Ricontrolla Permessi</value></data>
+  <data name="OpenSystemSettings"><value>Apri Impostazioni di Sistema</value></data>
+  <data name="CopyRule"><value>Copia</value></data>
+  <data name="FontsSection"><value>Caratteri per Lingua</value></data>
+  <data name="EnglishFontLabel"><value>Carattere Inglese / Latino</value></data>
+  <data name="PersianFontLabel"><value>Carattere Persiano</value></data>
+  <data name="AccessibilityTab"><value>Accessibilità</value></data>
+  <data name="GamepadMouseTab"><value>Mouse Gamepad</value></data>
+  <data name="MenuDisplayTab"><value>Visualizzazione Menu</value></data>
+  <data name="UpdatesDiagnosticsTab"><value>Aggiornamenti e Log</value></data>
+  <data name="DeveloperPublishTab"><value>Sviluppatore</value></data>
 </root>

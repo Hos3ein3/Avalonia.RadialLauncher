@@ -454,6 +454,70 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty]
     private string _activeControllerProfileKey = "Xbox";
 
+    // Fonts per language
+    [ObservableProperty] private string _englishFontFamily = "Inter";
+    [ObservableProperty] private string _persianFontFamily = "Vazirmatn";
+    public IReadOnlyList<string> EnglishFontOptions { get; } = ["Inter", "Segoe UI", "SF Pro Text", "Noto Sans", "Roboto", "JetBrains Mono", "Arial"];
+    public IReadOnlyList<string> PersianFontOptions { get; } = ["Vazirmatn", "Tahoma", "Geeza Pro", "Noto Naskh Arabic", "IRANSans", "Arial"];
+
+    // Task 2: Menu Display
+    [ObservableProperty] private bool _alwaysOnTop = true;
+    [ObservableProperty] private ActivationFallbackMode _activationFallback = ActivationFallbackMode.Notification;
+    [ObservableProperty] private bool _warnOnFullscreenGame = true;
+    public IReadOnlyList<ActivationFallbackMode> ActivationFallbackOptions { get; } = Enum.GetValues<ActivationFallbackMode>();
+
+    // Task 3: Gamepad Mouse + OSK
+    [ObservableProperty] private bool _enableGamepadMouse;
+    [ObservableProperty] private string _gamepadMouseToggleChord = "Back+Start";
+    [ObservableProperty] private GamepadStickChoice _gamepadMouseStick = GamepadStickChoice.Left;
+    [ObservableProperty] private double _gamepadMouseSensitivity = 12.0;
+    [ObservableProperty] private double _gamepadMouseDeadZone = 0.20;
+    [ObservableProperty] private double _gamepadMouseAcceleration = 1.5;
+    [ObservableProperty] private int _gamepadMouseScrollSpeed = 3;
+    [ObservableProperty] private bool _gamepadMouseInvertY;
+    [ObservableProperty] private bool _gamepadMouseDpadArrows = true;
+    [ObservableProperty] private string _oskLayout = "EN";
+    public IReadOnlyList<GamepadStickChoice> GamepadMouseStickOptions { get; } = Enum.GetValues<GamepadStickChoice>();
+    public IReadOnlyList<string> OskLayoutOptions { get; } = ["EN", "NL", "IT", "FA"];
+
+    // Task 4: Accessibility
+    [ObservableProperty] private bool _highContrastTheme;
+    [ObservableProperty] private ColorBlindAccentPreset _colorBlindAccent = ColorBlindAccentPreset.None;
+    [ObservableProperty] private int _fontScalePercent = 100;
+    [ObservableProperty] private int _soundVolumePercent = 70;
+    [ObservableProperty] private bool _enableNarration;
+    public IReadOnlyList<ColorBlindAccentPreset> ColorBlindAccentOptions { get; } = Enum.GetValues<ColorBlindAccentPreset>();
+    public bool IsNarrationAvailable => _narration?.IsAvailable ?? false;
+    public string NarrationAvailabilityReason => _narration?.AvailabilityReason ?? "TTS service unavailable.";
+
+    // Task 5: Updates & Diagnostics
+    [ObservableProperty] private bool _checkUpdatesOnStartup = true;
+    [ObservableProperty] private string _updateCheckUrl = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
+    [ObservableProperty] private DiagnosticLogLevel _logLevel = DiagnosticLogLevel.Info;
+    [ObservableProperty] private string _updateStatusText = "Not checked yet.";
+    [ObservableProperty] private string? _updateReleaseUrl;
+    public IReadOnlyList<DiagnosticLogLevel> LogLevelOptions { get; } = Enum.GetValues<DiagnosticLogLevel>();
+    public string LogDirectory => _crashLog?.LogDirectory ?? string.Empty;
+
+    // Developer Publish
+    [ObservableProperty] private bool _devModeEnabled;
+    [ObservableProperty] private string _publishOs = OperatingSystem.IsWindows() ? "win" : (OperatingSystem.IsMacOS() ? "osx" : "linux");
+    [ObservableProperty] private string _publishCpu = "x64";
+    [ObservableProperty] private string _publishOutputFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "RadialLauncher-Publish");
+    [ObservableProperty] private bool _publishSelfContained = true;
+    [ObservableProperty] private string _confirmationImageAsset = "(None)";
+    [ObservableProperty] private string _confirmationSoundAsset = "(None)";
+    [ObservableProperty] private bool _showInTaskbar = true;
+    [ObservableProperty] private bool _showInStatusBar = true;
+    [ObservableProperty] private string _devLogsText = string.Empty;
+    public bool IsDevLaunch => Program.IsDevLaunch;
+    public bool IsDevLogsVisible => Program.IsDevLaunch || DevModeEnabled;
+    public IReadOnlyList<string> PublishOsOptions { get; } = ["win", "linux", "osx"];
+    public IReadOnlyList<string> PublishCpuOptions { get; } = ["x64", "arm64"];
+
+    // Task 1: Permissions
+    public ObservableCollection<PermissionItem> PermissionItems { get; } = new();
+
     public sealed record CustomControllerOption(string Key, string DisplayName)
     {
         public override string ToString() => DisplayName;
@@ -544,6 +608,7 @@ public partial class ManageViewModel : ObservableObject
     public bool IsSelectedCategory => SelectedNode?.IsCategory == true;
     public bool IsSelectedIconPickerVisible => HasSelection;
     public bool IsBlurSupported => _capabilities.IsBlurSupported();
+    public ICapabilityService Capabilities => _capabilities;
     public bool IsCursorSnapSupported => !_platform.IsLinux;
     public bool IsRunningInFlatpak => _platform.IsRunningInFlatpak;
     public bool IsSpecificScreenSelected => ScreenMode == ScreenPreference.SpecificScreen;
@@ -569,6 +634,11 @@ public partial class ManageViewModel : ObservableObject
     public event Action<string, string>? LaunchFailed;
     public event Action<string, string>? TestPopupRequested;
 
+    private readonly IPermissionService? _permissions;
+    private readonly INarrationService? _narration;
+    private readonly IUpdateCheckService? _updateCheck;
+    private readonly ICrashLogService? _crashLog;
+
     public ManageViewModel(
         IConfigStore configStore,
         ICommandAvailabilityChecker commandChecker,
@@ -581,8 +651,16 @@ public partial class ManageViewModel : ObservableObject
         IPowerMenuProvider powerMenuProvider,
         IMediaControlService mediaControlService,
         IKeyboardShortcutService keyboardShortcutService,
-        IPlatformService platform)
+        IPlatformService platform,
+        IPermissionService? permissions = null,
+        INarrationService? narration = null,
+        IUpdateCheckService? updateCheck = null,
+        ICrashLogService? crashLog = null)
     {
+        _permissions = permissions;
+        _narration = narration;
+        _updateCheck = updateCheck;
+        _crashLog = crashLog;
         _configStore = configStore;
         _commandChecker = commandChecker;
         _processLauncher = processLauncher;
@@ -696,6 +774,43 @@ public partial class ManageViewModel : ObservableObject
         _clockScalePercent = s.ClockScalePercent;
         _activeControllerProfileKey = s.ActiveControllerProfileKey;
         ControllerProfiles = ControllerProfileDefaults.CloneProfiles(s.ControllerProfiles);
+
+        _englishFontFamily = s.EnglishFontFamily;
+        _persianFontFamily = s.PersianFontFamily;
+        _alwaysOnTop = s.AlwaysOnTop;
+        _activationFallback = s.ActivationFallback;
+        _warnOnFullscreenGame = s.WarnOnFullscreenGame;
+        _enableGamepadMouse = s.EnableGamepadMouse;
+        _gamepadMouseToggleChord = s.GamepadMouseToggleChord;
+        _gamepadMouseStick = s.GamepadMouseStick;
+        _gamepadMouseSensitivity = s.GamepadMouseSensitivity;
+        _gamepadMouseDeadZone = s.GamepadMouseDeadZone;
+        _gamepadMouseAcceleration = s.GamepadMouseAcceleration;
+        _gamepadMouseScrollSpeed = s.GamepadMouseScrollSpeed;
+        _gamepadMouseInvertY = s.GamepadMouseInvertY;
+        _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
+        _oskLayout = s.OskLayout;
+        _highContrastTheme = s.HighContrastTheme;
+        _colorBlindAccent = s.ColorBlindAccent;
+        _fontScalePercent = s.FontScalePercent;
+        _soundVolumePercent = s.SoundVolumePercent;
+        _enableNarration = s.EnableNarration;
+        _checkUpdatesOnStartup = s.CheckUpdatesOnStartup;
+        _updateCheckUrl = s.UpdateCheckUrl;
+        _logLevel = s.LogLevel;
+        _devModeEnabled = s.DevModeEnabled;
+        _publishOs = s.PublishOs;
+        _publishCpu = s.PublishCpu;
+        if (!string.IsNullOrWhiteSpace(s.PublishOutputFolder))
+            _publishOutputFolder = s.PublishOutputFolder;
+        _publishSelfContained = s.PublishSelfContained;
+        _confirmationImageAsset = string.IsNullOrWhiteSpace(s.ConfirmationImageAsset) ? "(None)" : s.ConfirmationImageAsset;
+        _confirmationSoundAsset = string.IsNullOrWhiteSpace(s.ConfirmationSoundAsset) ? "(None)" : s.ConfirmationSoundAsset;
+        _showInTaskbar = s.ShowInTaskbar;
+        _showInStatusBar = s.ShowInStatusBar;
+        RefreshDevLogs();
+
+        RefreshPermissions();
         RemovedSplashAssets.Clear();
         if (s.RemovedSplashAssets is { Count: > 0 })
             RemovedSplashAssets.AddRange(s.RemovedSplashAssets);
@@ -823,8 +938,8 @@ public partial class ManageViewModel : ObservableObject
 
     partial void OnSelectedNodeChanged(MenuNodeViewModel? value) => UpdateSelectedNodeErrors(ValidateCurrentTree());
     partial void OnMenuStyleChanged(MenuStyleMode value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnThemeChanged(ThemePreference value) { ThemeService.ApplyTheme(value, AccentColorHex); MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnAccentColorHexChanged(string? value) { ThemeService.ApplyAccentColor(value); MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnThemeChanged(ThemePreference value) { ThemeService.ApplyTheme(value, AccentColorHex); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnAccentColorHexChanged(string? value) { ThemeService.ApplyAccentColor(value); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnShowCornerDocksChanged(bool value) => MarkDirty();
     partial void OnTopLeftNodeChanged(CornerNodeOption? value) => MarkDirty();
     partial void OnTopRightNodeChanged(CornerNodeOption? value) => MarkDirty();
@@ -891,6 +1006,113 @@ public partial class ManageViewModel : ObservableObject
     partial void OnShowFocusMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnShowDeviceSwitcherMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableCustomRingGeometryChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnEnglishFontFamilyChanged(string value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
+    partial void OnPersianFontFamilyChanged(string value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
+    partial void OnAlwaysOnTopChanged(bool value) => MarkDirty();
+    partial void OnActivationFallbackChanged(ActivationFallbackMode value) => MarkDirty();
+    partial void OnWarnOnFullscreenGameChanged(bool value) => MarkDirty();
+    partial void OnEnableGamepadMouseChanged(bool value) => MarkDirty();
+    partial void OnGamepadMouseToggleChordChanged(string value) => MarkDirty();
+    partial void OnGamepadMouseStickChanged(GamepadStickChoice value) => MarkDirty();
+    partial void OnGamepadMouseSensitivityChanged(double value) => MarkDirty();
+    partial void OnGamepadMouseDeadZoneChanged(double value) => MarkDirty();
+    partial void OnGamepadMouseAccelerationChanged(double value) => MarkDirty();
+    partial void OnGamepadMouseScrollSpeedChanged(int value) => MarkDirty();
+    partial void OnGamepadMouseInvertYChanged(bool value) => MarkDirty();
+    partial void OnGamepadMouseDpadArrowsChanged(bool value) => MarkDirty();
+    partial void OnOskLayoutChanged(string value) => MarkDirty();
+    partial void OnHighContrastThemeChanged(bool value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
+    partial void OnColorBlindAccentChanged(ColorBlindAccentPreset value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
+    partial void OnFontScalePercentChanged(int value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
+
+    private void ApplyLiveAccessibilityAndFonts() =>
+        ThemeService.ApplyAccessibilityAndFonts(
+            SelectedLanguage?.Code,
+            EnglishFontFamily,
+            PersianFontFamily,
+            FontScalePercent,
+            HighContrastTheme,
+            ColorBlindAccent,
+            AccentColorHex);
+    partial void OnSoundVolumePercentChanged(int value) => MarkDirty();
+    partial void OnEnableNarrationChanged(bool value) => MarkDirty();
+    partial void OnCheckUpdatesOnStartupChanged(bool value) => MarkDirty();
+    partial void OnUpdateCheckUrlChanged(string value) => MarkDirty();
+    partial void OnLogLevelChanged(DiagnosticLogLevel value) => MarkDirty();
+    partial void OnDevModeEnabledChanged(bool value) { MarkDirty(); OnPropertyChanged(nameof(IsDevLogsVisible)); }
+    partial void OnPublishOsChanged(string value) => MarkDirty();
+    partial void OnPublishCpuChanged(string value) => MarkDirty();
+    partial void OnPublishOutputFolderChanged(string value) => MarkDirty();
+    partial void OnPublishSelfContainedChanged(bool value) => MarkDirty();
+    partial void OnConfirmationImageAssetChanged(string value) => MarkDirty();
+    partial void OnConfirmationSoundAssetChanged(string value) => MarkDirty();
+    partial void OnShowInTaskbarChanged(bool value)
+    {
+        MarkDirty();
+        var windows = (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            ?.Windows
+            .Where(w => w is Views.ManageWindow or Views.HelpWindow or Views.ClassicMenuWindow)
+            .ToArray() ?? [];
+        WindowFocusHelper.ApplyTaskbarVisibility(value, windows);
+    }
+    partial void OnShowInStatusBarChanged(bool value)
+    {
+        MarkDirty();
+        TrayIconService.Current?.SetVisible(Avalonia.Application.Current, value);
+    }
+
+    [RelayCommand]
+    public void RefreshDevLogs()
+    {
+        DevLogsText = _crashLog?.ReadLogTail(250) ?? "No log service attached.";
+    }
+
+    [RelayCommand]
+    public void RefreshPermissions()
+    {
+        PermissionItems.Clear();
+        if (_permissions is null)
+            return;
+        foreach (var item in _permissions.CheckAll())
+            PermissionItems.Add(item);
+    }
+
+    public void OpenPermissionSettings(string? target) => _permissions?.OpenSystemSettings(target);
+
+    [RelayCommand]
+    private async Task CheckUpdatesNowAsync()
+    {
+        if (_updateCheck is null)
+        {
+            UpdateStatusText = "Update service unavailable.";
+            return;
+        }
+        UpdateStatusText = "Checking for updates...";
+        var res = await _updateCheck.CheckForUpdatesAsync(UpdateCheckUrl);
+        if (!string.IsNullOrWhiteSpace(res.ErrorMessage))
+        {
+            UpdateStatusText = $"Check failed: {res.ErrorMessage}";
+            UpdateReleaseUrl = null;
+        }
+        else if (res.IsUpdateAvailable)
+        {
+            UpdateStatusText = $"Update available: {res.LatestVersion} (current: {res.CurrentVersion})";
+            UpdateReleaseUrl = res.ReleaseUrl;
+        }
+        else
+        {
+            UpdateStatusText = $"Up to date ({res.CurrentVersion}).";
+            UpdateReleaseUrl = res.ReleaseUrl;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearLogs()
+    {
+        _crashLog?.ClearLogs();
+    }
+
+    public string? ExportDiagnostics(string zipPath) => _crashLog?.ExportDiagnosticsZip(zipPath);
     partial void OnRingThicknessScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnRingGapPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnSliceSpacingDegreesChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
@@ -1048,7 +1270,39 @@ public partial class ManageViewModel : ObservableObject
             ShowDateAndTime = ShowDateAndTime,
             ClockScalePercent = ClockScalePercent,
             ActiveControllerProfileKey = ActiveControllerProfileKey,
-            ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles)
+            ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles),
+            EnglishFontFamily = EnglishFontFamily,
+            PersianFontFamily = PersianFontFamily,
+            AlwaysOnTop = AlwaysOnTop,
+            ActivationFallback = ActivationFallback,
+            WarnOnFullscreenGame = WarnOnFullscreenGame,
+            EnableGamepadMouse = EnableGamepadMouse,
+            GamepadMouseToggleChord = GamepadMouseToggleChord,
+            GamepadMouseStick = GamepadMouseStick,
+            GamepadMouseSensitivity = GamepadMouseSensitivity,
+            GamepadMouseDeadZone = GamepadMouseDeadZone,
+            GamepadMouseAcceleration = GamepadMouseAcceleration,
+            GamepadMouseScrollSpeed = GamepadMouseScrollSpeed,
+            GamepadMouseInvertY = GamepadMouseInvertY,
+            GamepadMouseDpadArrows = GamepadMouseDpadArrows,
+            OskLayout = OskLayout,
+            HighContrastTheme = HighContrastTheme,
+            ColorBlindAccent = ColorBlindAccent,
+            FontScalePercent = FontScalePercent,
+            SoundVolumePercent = SoundVolumePercent,
+            EnableNarration = EnableNarration,
+            CheckUpdatesOnStartup = CheckUpdatesOnStartup,
+            UpdateCheckUrl = UpdateCheckUrl,
+            LogLevel = LogLevel,
+            DevModeEnabled = DevModeEnabled,
+            PublishOs = PublishOs,
+            PublishCpu = PublishCpu,
+            PublishOutputFolder = PublishOutputFolder,
+            PublishSelfContained = PublishSelfContained,
+            ConfirmationImageAsset = ConfirmationImageAsset,
+            ConfirmationSoundAsset = ConfirmationSoundAsset,
+            ShowInTaskbar = ShowInTaskbar,
+            ShowInStatusBar = ShowInStatusBar
         };
         settings.Normalize();
 

@@ -20,23 +20,41 @@ public static class SplashAssetsService
 {
     public static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg", ".jpeg", ".png", ".webp", ".bmp"
+        ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".ico", ".tif", ".tiff", ".avif", ".heic", ".heif", ".svg"
     };
 
     public static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".m4a", ".mp3", ".wav", ".ogg", ".aac", ".flac"
+        ".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".aac", ".flac", ".wma", ".aiff", ".aif", ".caf", ".webm", ".mid", ".midi"
     };
+
+    public static readonly string[] ImageFilePatterns =
+        ImageExtensions.Select(ext => $"*{ext}").ToArray();
+
+    public static readonly string[] AudioFilePatterns =
+        AudioExtensions.Select(ext => $"*{ext}").ToArray();
 
     public static string? TryGetWorkspaceMyMediaDirectory()
     {
-        var candidates = new[]
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
         {
-            Path.Combine(AppContext.BaseDirectory, "Assets", "myMedia"),
-            Path.Combine(Directory.GetCurrentDirectory(), "src", "RadialLauncher.App", "Assets", "myMedia"),
-            Path.Combine(Directory.GetCurrentDirectory(), "Assets", "myMedia")
-        };
-        return candidates.FirstOrDefault(Directory.Exists);
+            if (string.IsNullOrWhiteSpace(start))
+                continue;
+
+            var dir = new DirectoryInfo(start);
+            for (var depth = 0; depth < 7 && dir is not null; depth++, dir = dir.Parent)
+            {
+                var direct = Path.Combine(dir.FullName, "Assets", "myMedia");
+                if (Directory.Exists(direct))
+                    return direct;
+
+                var repoApp = Path.Combine(dir.FullName, "src", "RadialLauncher.App", "Assets", "myMedia");
+                if (Directory.Exists(repoApp))
+                    return repoApp;
+            }
+        }
+
+        return null;
     }
 
     public static string GetUserAssetsDirectory(IPlatformService? platform = null, bool isImage = true)
@@ -58,7 +76,7 @@ public static class SplashAssetsService
                 "RadialLauncher");
         }
 
-        return Path.Combine(baseDir, "splash-assets", isImage ? "images" : "sounds");
+        return Path.Combine(baseDir, "Assets", "myMedia");
     }
 
     public static List<SplashAssetItem> GetAssets(
@@ -138,6 +156,8 @@ public static class SplashAssetsService
                 var fileName = Path.GetFileName(file);
                 var ext = Path.GetExtension(fileName);
                 if (!extensions.Contains(ext))
+                    continue;
+                if (seenBuiltIn.Contains(fileName))
                     continue;
 
                 items.Add(new SplashAssetItem(fileName, IsBuiltIn: false, IsImage: isImage, ResourceUri: null, FilePath: file));

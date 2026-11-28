@@ -24,4 +24,19 @@
   <data name="HelpGeneralTab"><value>Toetsindeling &amp; Overzicht</value></data>
   <data name="HelpGuideTab"><value>Installatiegids</value></data>
   <data name="Close"><value>Sluiten</value></data>
+  <data name="PermissionsTab"><value>Machtigingen</value></data>
+  <data name="PermissionGranted"><value>Toegekend</value></data>
+  <data name="PermissionMissing"><value>Ontbreekt</value></data>
+  <data name="PermissionUnknown"><value>Onbekend</value></data>
+  <data name="RecheckPermissions"><value>Opnieuw controleren</value></data>
+  <data name="OpenSystemSettings"><value>Systeeminstellingen openen</value></data>
+  <data name="CopyRule"><value>Kopiëren</value></data>
+  <data name="FontsSection"><value>Lettertypen per taal</value></data>
+  <data name="EnglishFontLabel"><value>Engels / Latijns lettertype</value></data>
+  <data name="PersianFontLabel"><value>Perzisch lettertype</value></data>
+  <data name="AccessibilityTab"><value>Toegankelijkheid</value></data>
+  <data name="GamepadMouseTab"><value>Gamepad-muis</value></data>
+  <data name="MenuDisplayTab"><value>Menuweergave</value></data>
+  <data name="UpdatesDiagnosticsTab"><value>Updates &amp; Logboeken</value></data>
+  <data name="DeveloperPublishTab"><value>Ontwikkelaar</value></data>
 </root>

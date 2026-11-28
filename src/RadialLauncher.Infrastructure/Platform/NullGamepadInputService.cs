@@ -12,10 +12,13 @@ public sealed class NullGamepadInputService : IGamepadInputService
 
 #pragma warning disable CS0067
     public event Action<double, double>? StickMoved;
+    public event Action<double, double>? RightStickMoved;
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
+    public event Action<string>? ButtonReleased;
 #pragma warning restore CS0067
+    public string ActiveBackendName => "None";
 
     public Task StartAsync(CancellationToken cancellationToken = default)
     {

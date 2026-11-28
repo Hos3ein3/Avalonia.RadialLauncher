@@ -29,6 +29,10 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" Exclude="Assets\Controllers\**" />
+    <Content Include="Assets\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

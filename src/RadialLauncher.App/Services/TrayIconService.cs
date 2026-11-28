@@ -8,6 +8,7 @@ namespace RadialLauncher.App.Services;
 
 public sealed class TrayIconService
 {
+    public static TrayIconService? Current { get; private set; }
     private readonly ILogger<TrayIconService> _logger;
     private TrayIcon? _trayIcon;
 
@@ -89,12 +90,29 @@ public sealed class TrayIconService
             _trayIcon.Clicked += (_, _) => onShowMenu();
 
             TrayIcon.SetIcons(app, new TrayIcons { _trayIcon });
+            Current = this;
             return true;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "TrayIcon initialization failed; desktop may not support tray icons.");
             return false;
+        }
+    }
+
+    public void SetVisible(Application? app, bool visible)
+    {
+        if (app is null || _trayIcon is null)
+            return;
+
+        try
+        {
+            if (_trayIcon.IsVisible != visible)
+                _trayIcon.IsVisible = visible;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to update tray icon visibility to {Visible}.", visible);
         }
     }
 

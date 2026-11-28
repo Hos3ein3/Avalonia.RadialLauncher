@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "RadialLauncher.App (Dev)": {
+      "commandName": "Project",
+      "commandLineArgs": "--dev",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

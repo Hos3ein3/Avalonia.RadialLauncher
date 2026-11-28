@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RadialLauncher.App.Views.MouseModeIndicatorWindow"
+        Title="Gamepad Mouse Mode"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        Focusable="False"
+        WindowStartupLocation="Manual">
+  <Border Padding="12,6"
+          CornerRadius="14"
+          Background="{DynamicResource ThemeSurfaceBrush}"
+          BorderBrush="{DynamicResource ThemeAccentBrush}"
+          BorderThickness="1.5">
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+      <TextBlock x:Name="StatusText"
+                 Text="Gamepad Mouse Active"
+                 FontWeight="SemiBold"
+                 FontSize="12.5"
+                 Foreground="{DynamicResource ThemeTextBrush}"
+                 VerticalAlignment="Center" />
+      <Button Content="Keyboard (OSK)"
+              Click="OnOpenOskClicked"
+              Padding="10,4"
+              MinHeight="28"
+              FontSize="11.5" />
+      <Button Content="Exit"
+              Click="OnExitMouseModeClicked"
+              Padding="10,4"
+              MinHeight="28"
+              FontSize="11.5" />
+    </StackPanel>
+  </Border>
+</Window>

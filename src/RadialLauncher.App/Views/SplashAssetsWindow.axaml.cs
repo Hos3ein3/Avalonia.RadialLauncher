@@ -218,7 +218,8 @@ public partial class SplashAssetsWindow : Window
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Images") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp" } }
+                new FilePickerFileType("Images") { Patterns = SplashAssetsService.ImageFilePatterns },
+                FilePickerFileTypes.All
             }
         });
 
@@ -240,7 +241,8 @@ public partial class SplashAssetsWindow : Window
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("Audio Files") { Patterns = new[] { "*.m4a", "*.mp3", "*.wav", "*.ogg", "*.aac", "*.flac" } }
+                new FilePickerFileType("Audio Files") { Patterns = SplashAssetsService.AudioFilePatterns },
+                FilePickerFileTypes.All
             }
         });
 

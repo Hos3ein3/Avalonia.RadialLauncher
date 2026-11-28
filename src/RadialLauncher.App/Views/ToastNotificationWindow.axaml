@@ -15,26 +15,30 @@
         WindowStartupLocation="Manual">
   <Border Padding="16"
           CornerRadius="10"
-          BorderThickness="1"
-          BorderBrush="{DynamicResource SystemAccentColor}"
-          Background="{DynamicResource SystemRegionBrush}">
+          MinHeight="84"
+          BorderThickness="1.5"
+          BorderBrush="{DynamicResource ThemeAccentBrush}"
+          Background="{DynamicResource ThemeCardBrush}">
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
       <TextBlock Grid.Row="0" Grid.Column="0"
                  Text="{Binding Title}"
+                 Foreground="{DynamicResource ThemeTextBrush}"
                  FontWeight="SemiBold"
                  FontSize="14"
                  TextWrapping="Wrap" />
       <Button Grid.Row="0" Grid.Column="1"
-              MinWidth="48"
-              MinHeight="48"
+              MinWidth="40"
+              MinHeight="40"
               VerticalAlignment="Top"
               Click="OnCloseClicked">
         <PathIcon Data="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z"
+                  Foreground="{DynamicResource ThemeTextBrush}"
                   Width="14"
                   Height="14" />
       </Button>
       <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                  Text="{Binding Message}"
+                 Foreground="{DynamicResource ThemeTextBrush}"
                  FontSize="13"
                  Opacity="0.9"
                  TextWrapping="Wrap" />

@@ -263,21 +263,25 @@ public sealed class MacProcessLauncher : IProcessLauncher
                 }
                 else if (app.RunInTerminal)
                 {
-                    // Launch Terminal.app directly with the executable when no arguments are needed;
-                    // otherwise run directly without shell string interpolation.
-                    if (args.Count == 0)
+                    string execCmd;
+                    if (ScriptLaunchHelper.TryResolveUnixScript(command, out var termRunner, out var termPrefixArgs))
                     {
-                        startInfo.FileName = "/usr/bin/open";
-                        startInfo.ArgumentList.Add("-a");
-                        startInfo.ArgumentList.Add("Terminal");
-                        startInfo.ArgumentList.Add(command);
+                        var parts = new List<string> { termRunner };
+                        parts.AddRange(termPrefixArgs);
+                        parts.AddRange(args);
+                        execCmd = string.Join(" ", parts.Select(a => $"\"{a.Replace("\\", "\\\\").Replace("\"", "\\\"")}\""));
                     }
                     else
                     {
-                        startInfo.FileName = command;
-                        foreach (var arg in args)
-                            startInfo.ArgumentList.Add(arg);
+                        var parts = new List<string> { command };
+                        parts.AddRange(args);
+                        execCmd = string.Join(" ", parts.Select(a => $"\"{a.Replace("\\", "\\\\").Replace("\"", "\\\"")}\""));
                     }
+
+                    var osaScript = $"tell application \"Terminal\"\nactivate\ndo script \"{execCmd.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"\nend tell";
+                    startInfo.FileName = "/usr/bin/osascript";
+                    startInfo.ArgumentList.Add("-e");
+                    startInfo.ArgumentList.Add(osaScript);
                 }
                 else
                 {

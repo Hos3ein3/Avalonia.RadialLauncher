@@ -89,14 +89,56 @@ public interface IGamepadInputService : IAsyncDisposable
 {
     bool IsEnabled { get; }
     event Action<double, double>? StickMoved;
+    event Action<double, double>? RightStickMoved;
     event Action? ConfirmPressed;
     event Action? BackPressed;
     event Action<string>? ButtonPressed;
+    event Action<string>? ButtonReleased;
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync();
     void Rumble(float strength = 0.4f, int durationMs = 45);
     void SetLightbarColor(byte r, byte g, byte b);
     IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers();
+    string ActiveBackendName { get; }
+}
+
+public interface IPermissionService
+{
+    IReadOnlyList<PermissionItem> CheckAll();
+    void OpenSystemSettings(string? target);
+}
+
+public interface ISyntheticInputService
+{
+    void MoveMouseRelative(int dx, int dy);
+    void MouseButton(bool isRightButton, bool isDown);
+    void MouseWheel(int delta);
+    void SendKeyTap(string keyName);
+    void SendText(string text);
+}
+
+public interface INarrationService
+{
+    bool IsAvailable { get; }
+    string AvailabilityReason { get; }
+    void Speak(string text, string? languageCode = null);
+}
+
+public interface IUpdateCheckService
+{
+    Task<UpdateCheckResult> CheckForUpdatesAsync(string? feedUrl, CancellationToken cancellationToken = default);
+}
+
+public interface ICrashLogService
+{
+    string LogDirectory { get; }
+    bool HasPendingCrashReport { get; }
+    void ClearPendingCrashFlag();
+    void Log(DiagnosticLogLevel level, string message, Exception? exception = null);
+    void WriteCrashReport(string source, Exception exception, string inputBackend, IReadOnlyList<PermissionItem> permissions);
+    string ExportDiagnosticsZip(string outputZipPath);
+    string ReadLogTail(int maxLines = 250);
+    void ClearLogs();
 }
 
 public interface IPowerMenuProvider

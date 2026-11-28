@@ -16,14 +16,24 @@ namespace RadialLauncher.App;
 
 internal static class Program
 {
+    public static bool IsDevLaunch { get; private set; }
+
     [STAThread]
     public static int Main(string[] args)
     {
+        IsDevLaunch = args.Any(a => string.Equals(a, "--dev", StringComparison.OrdinalIgnoreCase)) ||
+                      string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
         var initialCommand = ParseCommand(args);
         var initialLaunchNodeId = ParseLaunchNodeId(args);
 
         var platform = new PlatformService();
         var services = ConfigureServices(platform);
+        if (IsDevLaunch && services.GetRequiredService<ICrashLogService>() is CrashLogService cls)
+        {
+            cls.MinimumLevel = DiagnosticLogLevel.Debug;
+            cls.Log(DiagnosticLogLevel.Info, $"Launched with --dev flag on {Environment.OSVersion}");
+        }
+        AttachCrashHandlers(services);
 
         var singleInstance = services.GetRequiredService<ISingleInstanceService>();
         var coordinator = services.GetRequiredService<AppCoordinator>();
@@ -137,6 +147,11 @@ internal static class Program
         collection.AddSingleton<IInstalledAppsProvider, InstalledAppsProvider>();
         collection.AddSingleton<IGamepadInputService, GamepadInputService>();
         collection.AddSingleton<IBatteryStatusService, BatteryStatusService>();
+        collection.AddSingleton<IPermissionService, PermissionService>();
+        collection.AddSingleton<ISyntheticInputService, SyntheticInputService>();
+        collection.AddSingleton<INarrationService, NarrationService>();
+        collection.AddSingleton<IUpdateCheckService, UpdateCheckService>();
+        collection.AddSingleton<ICrashLogService, CrashLogService>();
         collection.AddSingleton<IProfileSelectorService, ProfileSelectorService>();
         collection.AddSingleton<ISingleInstanceService, SingleInstanceService>();
 
@@ -148,5 +163,24 @@ internal static class Program
         collection.AddSingleton<AppCoordinator>();
 
         return collection.BuildServiceProvider();
+    }
+
+    private static void AttachCrashHandlers(ServiceProvider services)
+    {
+        var crashLog = services.GetRequiredService<ICrashLogService>();
+        var permissions = services.GetRequiredService<IPermissionService>();
+        var gamepad = services.GetRequiredService<IGamepadInputService>();
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex)
+                crashLog.WriteCrashReport("AppDomain.UnhandledException", ex, gamepad.ActiveBackendName, permissions.CheckAll());
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            crashLog.WriteCrashReport("TaskScheduler.UnobservedTaskException", e.Exception, gamepad.ActiveBackendName, permissions.CheckAll());
+            e.SetObserved();
+        };
     }
 }

@@ -20,9 +20,12 @@ public sealed class GamepadInputService : IGamepadInputService
     public bool IsEnabled { get; private set; }
 
     public event Action<double, double>? StickMoved;
+    public event Action<double, double>? RightStickMoved;
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
+    public event Action<string>? ButtonReleased;
+    public string ActiveBackendName { get; private set; } = "None";
 
     public GamepadInputService(IPlatformService platform, ILogger<GamepadInputService> logger)
     {
@@ -40,11 +43,20 @@ public sealed class GamepadInputService : IGamepadInputService
         var ct = _cts.Token;
 
         if (TryInitSdl2())
+        {
+            ActiveBackendName = "SDL2";
             _pollTask = Task.Run(() => PollSdl2LoopAsync(ct), ct);
+        }
         else if (_platform.IsWindows)
+        {
+            ActiveBackendName = "XInput";
             _pollTask = Task.Run(() => PollXInputLoopAsync(ct), ct);
+        }
         else if (_platform.IsLinux)
+        {
+            ActiveBackendName = "/dev/input/js0";
             _pollTask = Task.Run(() => ReadLinuxJoystickLoopAsync(ct), ct);
+        }
 
         return Task.CompletedTask;
     }
@@ -114,11 +126,20 @@ public sealed class GamepadInputService : IGamepadInputService
                     if (Math.Sqrt((nx * nx) + (ny * ny)) >= 0.35)
                         StickMoved?.Invoke(nx, ny);
 
+                    var rx = Math.Clamp(state.Gamepad.sThumbRX / 32767.0, -1.0, 1.0);
+                    var ry = Math.Clamp(-state.Gamepad.sThumbRY / 32767.0, -1.0, 1.0);
+                    if (Math.Sqrt((rx * rx) + (ry * ry)) >= 0.25)
+                        RightStickMoved?.Invoke(rx, ry);
+
                     var buttons = state.Gamepad.wButtons;
                     foreach (var (mask, key) in xinputMap)
                     {
-                        if ((buttons & mask) != 0 && (prevButtons & mask) == 0)
+                        bool down = (buttons & mask) != 0;
+                        bool wasDown = (prevButtons & mask) != 0;
+                        if (down && !wasDown)
                             EmitButton(key);
+                        else if (!down && wasDown)
+                            ButtonReleased?.Invoke(key);
                     }
                     prevButtons = buttons;
 
@@ -351,11 +372,18 @@ public sealed class GamepadInputService : IGamepadInputService
                     if (Math.Sqrt((lx * lx) + (ly * ly)) >= 0.35)
                         StickMoved?.Invoke(lx, ly);
 
+                    var rx = Math.Clamp(_sdlGetAxis(controller, 2) / 32767.0, -1.0, 1.0);
+                    var ry = Math.Clamp(_sdlGetAxis(controller, 3) / 32767.0, -1.0, 1.0);
+                    if (Math.Sqrt((rx * rx) + (ry * ry)) >= 0.25)
+                        RightStickMoved?.Invoke(rx, ry);
+
                     foreach (var (idx, key) in sdlButtons)
                     {
                         bool pressed = _sdlGetButton(controller, idx) != 0;
                         if (pressed && !prevButtons[idx])
                             EmitButton(key);
+                        else if (!pressed && prevButtons[idx])
+                            ButtonReleased?.Invoke(key);
                         prevButtons[idx] = pressed;
                     }
 

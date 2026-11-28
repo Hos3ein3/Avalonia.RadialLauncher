@@ -39,6 +39,14 @@ public partial class App : Application
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && _services is not null)
             {
+                var crashLog = _services.GetRequiredService<ICrashLogService>();
+                var permissions = _services.GetRequiredService<IPermissionService>();
+                var gamepad = _services.GetRequiredService<IGamepadInputService>();
+                Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+                {
+                    crashLog.WriteCrashReport("Dispatcher.UIThread.UnhandledException", e.Exception, gamepad.ActiveBackendName, permissions.CheckAll());
+                };
+
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
                 var coordinator = _services.GetRequiredService<AppCoordinator>();
@@ -55,6 +63,13 @@ public partial class App : Application
                     onHelp: coordinator.ShowHelpWindow,
                     onSwitchStyle: coordinator.SwitchMenuStyle,
                     onQuit: () => coordinator.Quit(desktop));
+
+                if (trayInitialized && !coordinator.CurrentSettings.ShowInStatusBar)
+                    trayService.SetVisible(this, false);
+
+                Avalonia.Threading.Dispatcher.UIThread.Post(
+                    () => coordinator.ApplyShellVisibility(coordinator.CurrentSettings),
+                    Avalonia.Threading.DispatcherPriority.Background);
 
                 if (!trayInitialized)
                 {
