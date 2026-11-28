@@ -713,10 +713,54 @@ public partial class ManageWindow : Window
         }
     }
 
+    // ── Shortcut capture state ──────────────────────────────────────────────
+    private bool _shortcutCapturing;
+
+    /// <summary>
+    /// Toggles capture mode for the keyboard-shortcut TextBox.
+    /// While active the button reads "Press key…" and the TextBox receives focus.
+    /// </summary>
+    private void OnCaptureShortcutClicked(object? sender, RoutedEventArgs e)
+    {
+        _shortcutCapturing = !_shortcutCapturing;
+
+        if (ShortcutCaptureBtn is not null)
+            ShortcutCaptureBtn.Content = _shortcutCapturing ? "Press key…" : "Capture";
+
+        if (ShortcutCaptureHint is not null)
+            ShortcutCaptureHint.Text = _shortcutCapturing
+                ? "Now press the key combination you want to capture. Press Escape to cancel."
+                : "Press Capture, then press the key combination you want this item to send.";
+
+        if (_shortcutCapturing)
+            ShortcutCaptureBox?.Focus();
+    }
+
+    /// <summary>Resets the Capture button when the TextBox loses focus.</summary>
+    private void OnShortcutCaptureBoxLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (!_shortcutCapturing) return;
+        _shortcutCapturing = false;
+        if (ShortcutCaptureBtn is not null) ShortcutCaptureBtn.Content = "Capture";
+        if (ShortcutCaptureHint is not null)
+            ShortcutCaptureHint.Text = "Press Capture, then press the key combination you want this item to send.";
+    }
+
     private void OnShortcutCaptureKeyDown(object? sender, KeyEventArgs e)
     {
         if (_vm?.SelectedNode is null || !_vm.SelectedNode.IsShortcut)
             return;
+
+        // Escape cancels capture without saving
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && _shortcutCapturing)
+        {
+            _shortcutCapturing = false;
+            if (ShortcutCaptureBtn is not null) ShortcutCaptureBtn.Content = "Capture";
+            if (ShortcutCaptureHint is not null)
+                ShortcutCaptureHint.Text = "Press Capture, then press the key combination you want this item to send.";
+            e.Handled = true;
+            return;
+        }
 
         if (IsModifierOnlyKey(e.Key))
         {
@@ -737,6 +781,12 @@ public partial class ManageWindow : Window
         parts.Add(FormatCapturedKeyName(e.Key));
         _vm.SelectedNode.Command = string.Join("+", parts);
         e.Handled = true;
+
+        // Auto-exit capture mode after a successful capture
+        _shortcutCapturing = false;
+        if (ShortcutCaptureBtn is not null) ShortcutCaptureBtn.Content = "Capture";
+        if (ShortcutCaptureHint is not null)
+            ShortcutCaptureHint.Text = "Press Capture, then press the key combination you want this item to send.";
     }
 
     private void OnClearCapturedShortcutClicked(object? sender, RoutedEventArgs e)
