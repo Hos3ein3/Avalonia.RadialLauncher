@@ -22,7 +22,7 @@ public static class ThemeService
     [
         "ThemeSurfaceColor", "ThemeSurfaceBrush", "ThemeCardBrush", "ThemeSliceColor", "ThemeCategoryColor", "ThemeHubColor",
         "ThemeHoverColor", "ThemeBorderColor", "ThemeBorderBrush", "ThemeTextColor", "ThemeTextBrush", "ThemeMutedTextColor",
-        "ThemeMutedTextBrush", "ThemeDisabledColor", "ThemeLabelBackingColor"
+        "ThemeMutedTextBrush", "ThemeDisabledColor", "ThemeLabelBackingColor", "SystemControlBackgroundAltHighBrush", "SystemRegionBrush"
     ];
 
     public static void ApplyTheme(ThemePreference preference, string? accentHex = null)
@@ -100,6 +100,8 @@ public static class ThemeService
         app.Resources["ThemeMutedTextBrush"] = new SolidColorBrush(muted);
         app.Resources["ThemeDisabledColor"] = Blend(bg, text, 0.05);
         app.Resources["ThemeLabelBackingColor"] = Color.FromArgb(0xCC, bg.R, bg.G, bg.B);
+        app.Resources["SystemControlBackgroundAltHighBrush"] = new SolidColorBrush(card);
+        app.Resources["SystemRegionBrush"] = new SolidColorBrush(card);
 
         app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
     }

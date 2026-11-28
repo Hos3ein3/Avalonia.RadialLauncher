@@ -201,6 +201,7 @@ public partial class DockMenuWindow : Window
         BackButton.IsVisible = _vm.CanGoBack;
         DockItemsPanel.Spacing = Math.Clamp(_vm.Settings.DockSpacingPx, 2, 24);
         DockHints.IsVisible = _vm.Settings.DockShowHints;
+        DockScroll.HorizontalScrollBarVisibility = _vm.Settings.DockShowScrollbar ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden;
         var utility = _vm.Settings.DockShowUtilityButtons;
         var util = Math.Clamp(_vm.Settings.DockUtilitySizePx, 30, 64);
         foreach (var b in new[] { BackButton, DockManageBtn, DockSettingsBtn, DockCloseBtn })

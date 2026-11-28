@@ -180,6 +180,21 @@ public sealed class AppSettings
     public bool CarouselShowLabels { get; set; } = true;
     public bool CarouselUseTileColors { get; set; } = true;
     public bool CarouselShowItemCount { get; set; } = true;
+    public int RadialHubBorderWidthPercent { get; set; } = 100;
+    public int RadialHubOpacityPercent { get; set; } = 100;
+    public int ClassicContentMarginPx { get; set; } = 20;
+    public int TileContentMarginPx { get; set; } = 40;
+    public string? SpotlightPlaceholderText { get; set; }
+    public bool SpotlightAutoSelectFirst { get; set; } = true;
+    public bool DockShowScrollbar { get; set; } = true;
+    public int CarouselFocusBorderPx { get; set; } = 3;
+    public bool CarouselWrapAround { get; set; } = true;
+    public bool CarouselShowPosition { get; set; } = true;
+    public int ToastDurationSeconds { get; set; } = 5;
+    public ScreenCorner ToastPosition { get; set; } = ScreenCorner.BottomRight;
+    public int ToastWidthPx { get; set; } = 360;
+    public bool ConfirmBeforeQuit { get; set; } = false;
+    public int MenuOpenDelayMs { get; set; } = 0;
     public int CornerDockFontSize { get; set; } = 11;
     public bool EnableFlickToLaunch { get; set; }
     public bool EnableCustomLayoutSizing { get; set; }
@@ -262,6 +277,14 @@ public sealed class AppSettings
             UiScaleByScreen[key] = Math.Clamp(UiScaleByScreen[key], MinUiScalePercent, MaxUiScalePercent);
         RingThicknessScalePercent = Math.Clamp(RingThicknessScalePercent, 70, 140);
         RingGapPx = Math.Clamp(RingGapPx, 0, 16);
+        RadialHubBorderWidthPercent = Math.Clamp(RadialHubBorderWidthPercent, 0, 300);
+        RadialHubOpacityPercent = Math.Clamp(RadialHubOpacityPercent, 30, 100);
+        ClassicContentMarginPx = Math.Clamp(ClassicContentMarginPx, 0, 60);
+        TileContentMarginPx = Math.Clamp(TileContentMarginPx, 0, 120);
+        CarouselFocusBorderPx = Math.Clamp(CarouselFocusBorderPx, 0, 8);
+        ToastDurationSeconds = Math.Clamp(ToastDurationSeconds, 1, 30);
+        ToastWidthPx = Math.Clamp(ToastWidthPx, 260, 560);
+        MenuOpenDelayMs = Math.Clamp(MenuOpenDelayMs, 0, 1500);
         RadialLabelBackingPercent = Math.Clamp(RadialLabelBackingPercent, 0, 100);
         ClassicHeaderCornerRadiusPx = Math.Clamp(ClassicHeaderCornerRadiusPx, 0, 28);
         ClassicCardBorderWidthPx = Math.Clamp(ClassicCardBorderWidthPx, 0, 5);
@@ -497,6 +520,21 @@ public sealed class AppSettings
         CarouselShowLabels = CarouselShowLabels,
         CarouselUseTileColors = CarouselUseTileColors,
         CarouselShowItemCount = CarouselShowItemCount,
+        RadialHubBorderWidthPercent = RadialHubBorderWidthPercent,
+        RadialHubOpacityPercent = RadialHubOpacityPercent,
+        ClassicContentMarginPx = ClassicContentMarginPx,
+        TileContentMarginPx = TileContentMarginPx,
+        SpotlightPlaceholderText = SpotlightPlaceholderText,
+        SpotlightAutoSelectFirst = SpotlightAutoSelectFirst,
+        DockShowScrollbar = DockShowScrollbar,
+        CarouselFocusBorderPx = CarouselFocusBorderPx,
+        CarouselWrapAround = CarouselWrapAround,
+        CarouselShowPosition = CarouselShowPosition,
+        ToastDurationSeconds = ToastDurationSeconds,
+        ToastPosition = ToastPosition,
+        ToastWidthPx = ToastWidthPx,
+        ConfirmBeforeQuit = ConfirmBeforeQuit,
+        MenuOpenDelayMs = MenuOpenDelayMs,
         CornerDockFontSize = CornerDockFontSize,
         EnableFlickToLaunch = EnableFlickToLaunch,
         EnableCustomLayoutSizing = EnableCustomLayoutSizing,

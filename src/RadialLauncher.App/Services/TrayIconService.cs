@@ -56,6 +56,9 @@ public sealed class TrayIconService
             var styleDock = new NativeMenuItem("Floating Dock");
             styleDock.Click += (_, _) => onSwitchStyle(MenuStyleMode.DockBar);
 
+            var styleCarousel = new NativeMenuItem("Carousel");
+            styleCarousel.Click += (_, _) => onSwitchStyle(MenuStyleMode.Carousel);
+
             var styleSubmenu = new NativeMenu();
             styleSubmenu.Items.Add(styleAuto);
             styleSubmenu.Items.Add(styleRadial);
@@ -63,6 +66,7 @@ public sealed class TrayIconService
             styleSubmenu.Items.Add(styleTiles);
             styleSubmenu.Items.Add(styleSpotlight);
             styleSubmenu.Items.Add(styleDock);
+            styleSubmenu.Items.Add(styleCarousel);
 
             var styleRoot = new NativeMenuItem("Menu Mode") { Menu = styleSubmenu };
 

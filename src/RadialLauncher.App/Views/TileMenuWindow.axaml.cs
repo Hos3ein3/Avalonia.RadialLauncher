@@ -236,6 +236,8 @@ public partial class TileMenuWindow : Window
         BackButton.IsEnabled = _vm.CanGoBack;
         SearchBox.IsVisible = _vm.Settings.TileShowSearchBox;
         TileTitleText.IsVisible = _vm.Settings.TileShowTitle;
+        var tm = Math.Clamp(_vm.Settings.TileContentMarginPx, 0, 120);
+        ContentRoot.Margin = new Thickness(tm, Math.Round(tm * 0.82));
         TileTitleText.FontSize = Math.Clamp(_vm.Settings.TileHeaderFontSize, 16, 48);
         HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.TileShowHeaderButtons;
         BreadcrumbPanel.Children.Clear();

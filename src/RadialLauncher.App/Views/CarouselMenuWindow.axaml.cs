@@ -351,17 +351,19 @@ public partial class CarouselMenuWindow : Window
             card.SetValue(Canvas.TopProperty, cy - (h / 2.0));
             card.Opacity = d == 0 ? 1.0 : Math.Max(0.15, sideOpacity * (1.0 - (0.12 * (abs - 1))));
             card.RenderTransform = TransformOperations.Parse(string.Create(CultureInfo.InvariantCulture, $"scale({scale:0.####})"));
-            card.BorderThickness = new Thickness(d == 0 ? 3 : 0);
+            card.BorderThickness = new Thickness(d == 0 ? Math.Clamp(s.CarouselFocusBorderPx, 0, 8) : 0);
         }
 
-        PositionText.Text = _cards.Count == 0 ? string.Empty : $"{_index + 1} / {_cards.Count}";
+        PositionText.Text = _cards.Count == 0 || !s.CarouselShowPosition ? string.Empty : $"{_index + 1} / {_cards.Count}";
     }
 
     private void Move(int delta)
     {
         if (_cards.Count == 0)
             return;
-        var next = ((_index + delta) % _cards.Count + _cards.Count) % _cards.Count;
+        var next = _vm?.Settings.CarouselWrapAround == false
+            ? Math.Clamp(_index + delta, 0, _cards.Count - 1)
+            : ((_index + delta) % _cards.Count + _cards.Count) % _cards.Count;
         if (next == _index)
             return;
         _index = next;

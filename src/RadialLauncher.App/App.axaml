@@ -53,6 +53,7 @@
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
       <Setter Property="FontSize" Value="{DynamicResource AppBaseFontSize}" />
+      <Setter Property="Background" Value="{DynamicResource ThemeSurfaceBrush}" />
     </Style>
     <Style Selector="CheckBox">
       <Setter Property="VerticalContentAlignment" Value="Center" />

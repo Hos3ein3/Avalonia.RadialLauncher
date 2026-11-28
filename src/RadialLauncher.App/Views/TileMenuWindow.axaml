@@ -50,7 +50,7 @@
           BorderThickness="0"
           RenderTransformOrigin="0.5,0.5"
           Background="Transparent">
-    <DockPanel Margin="44,36">
+    <DockPanel x:Name="ContentRoot" Margin="44,36">
     <!-- Start Header -->
     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,18">
       <Button x:Name="BackButton"

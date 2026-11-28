@@ -977,8 +977,9 @@ public sealed class RadialMenuControl : Control
             // Center Hub
             var isCenterHovered = _hoveredRegion == RadialHitRegion.Center && _hoveredHubButton == 0 && (vm.CanGoBack || !IsPreviewMode);
             var hubFill = isCenterHovered ? palette.Hover : palette.Hub;
-            var hubPen = new Pen(new SolidColorBrush(isCenterHovered ? palette.Accent : palette.Border), isCenterHovered ? 2.2 : 1.5);
-            context.DrawEllipse(new SolidColorBrush(hubFill), hubPen, center, metrics.HubRadius, metrics.HubRadius);
+            var hubPen = new Pen(new SolidColorBrush(isCenterHovered ? palette.Accent : palette.Border), (isCenterHovered ? 2.2 : 1.5) * Math.Clamp(vm.Settings.RadialHubBorderWidthPercent / 100.0, 0.0, 3.0));
+            var hubAlpha = (byte)Math.Round(hubFill.A * Math.Clamp(vm.Settings.RadialHubOpacityPercent / 100.0, 0.3, 1.0));
+            context.DrawEllipse(new SolidColorBrush(Color.FromArgb(hubAlpha, hubFill.R, hubFill.G, hubFill.B)), hubPen, center, metrics.HubRadius, metrics.HubRadius);
 
             if (vm.Settings.RadialShowCenterTitle || vm.CanGoBack)
             DrawCenterHubText(context, center, metrics.HubRadius, vm.CenterTitle, vm.CenterSubtitle, vm.CanGoBack, !IsPreviewMode, _hoveredHubButton, palette);

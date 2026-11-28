@@ -63,7 +63,7 @@ public partial class App : Application
                     onManage: () => coordinator.ShowManageWindow(0),
                     onHelp: coordinator.ShowHelpWindow,
                     onSwitchStyle: coordinator.SwitchMenuStyle,
-                    onQuit: () => coordinator.Quit(desktop));
+                    onQuit: () => coordinator.RequestQuit(desktop));
 
                 if (trayInitialized && !coordinator.CurrentSettings.ShowInStatusBar)
                     trayService.SetVisible(this, false);

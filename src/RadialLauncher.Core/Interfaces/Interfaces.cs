@@ -243,3 +243,14 @@ public interface ISystemInfoService
 {
     Task<IReadOnlyList<SystemInfoEntry>> GetInfoAsync(CancellationToken cancellationToken = default);
 }
+
+/// <summary>Installs the SDL2 library that gives the launcher full game-controller support.</summary>
+public interface ISdl2InstallService
+{
+    bool IsInstalled();
+
+    /// <summary>What the install button does on this OS, e.g. "Install with Homebrew".</summary>
+    string InstallLabel { get; }
+
+    Task<LaunchResult> InstallAsync(IProgress<string>? progress = null, CancellationToken cancellationToken = default);
+}

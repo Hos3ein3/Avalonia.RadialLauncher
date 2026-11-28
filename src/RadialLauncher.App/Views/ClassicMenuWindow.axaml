@@ -36,7 +36,7 @@
     </Style>
   </Window.Styles>
 
-  <DockPanel Margin="20">
+  <DockPanel x:Name="ContentRoot" Margin="20">
     <controls:InputHintsBar DockPanel.Dock="Bottom" Margin="0,12,0,0" />
     <!-- Dismissible fallback notice -->
     <Border x:Name="FallbackNoticeBanner"

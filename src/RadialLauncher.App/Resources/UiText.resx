@@ -149,6 +149,13 @@
   <data name="Close the menu when it loses focus" xml:space="preserve"><value>Close the menu when it loses focus</value></data>
   <data name="Play subtle hover and click sounds" xml:space="preserve"><value>Play subtle hover and click sounds</value></data>
   <data name="Disable fade and scale transitions" xml:space="preserve"><value>Disable fade and scale transitions</value></data>
+  <data name="Controller support (SDL2)" xml:space="preserve"><value>Controller support (SDL2)</value></data>
+  <data name="Check again" xml:space="preserve"><value>Check again</value></data>
+  <data name="Pick" xml:space="preserve"><value>Pick</value></data>
+  <data name="Notifications &amp; Quitting" xml:space="preserve"><value>Notifications &amp; Quitting</value></data>
+  <data name="Quit" xml:space="preserve"><value>Quit</value></data>
+  <data name="Quit RadialLauncher?" xml:space="preserve"><value>Quit RadialLauncher?</value></data>
+  <data name="The menu and hotkeys will stop working until you start it again." xml:space="preserve"><value>The menu and hotkeys will stop working until you start it again.</value></data>
   <data name="This computer" xml:space="preserve"><value>This computer</value></data>
   <data name="Copy system info" xml:space="preserve"><value>Copy system info</value></data>
 </root>
