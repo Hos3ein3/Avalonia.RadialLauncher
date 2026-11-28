@@ -116,6 +116,7 @@ public partial class ClassicMenuWindow : Window
         BackButton.IsEnabled = _vm.CanGoBack;
         BreadcrumbScroll.IsVisible = _vm.Settings.ClassicShowBreadcrumbs;
         SearchBox.IsVisible = _vm.Settings.ClassicShowSearchBox;
+        ContentRoot.Margin = new Thickness(Math.Clamp(_vm.Settings.ClassicContentMarginPx, 0, 60));
         HeaderBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.ClassicHeaderCornerRadiusPx, 0, 28));
         HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.ClassicShowHeaderButtons;
 

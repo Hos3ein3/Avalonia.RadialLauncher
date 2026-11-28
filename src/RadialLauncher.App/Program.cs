@@ -149,6 +149,7 @@ internal static class Program
         collection.AddSingleton<IBatteryStatusService, BatteryStatusService>();
         collection.AddSingleton<IDeviceInventoryService, DeviceInventoryService>();
         collection.AddSingleton<ISystemInfoService, SystemInfoService>();
+        collection.AddSingleton<ISdl2InstallService, Sdl2InstallService>();
         collection.AddSingleton<IPermissionService, PermissionService>();
         collection.AddSingleton<ISyntheticInputService, SyntheticInputService>();
         collection.AddSingleton<INarrationService, NarrationService>();

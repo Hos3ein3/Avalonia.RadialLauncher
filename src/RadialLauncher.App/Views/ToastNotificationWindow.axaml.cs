@@ -11,6 +11,7 @@ namespace RadialLauncher.App.Views;
 public partial class ToastNotificationWindow : Window
 {
     private readonly DispatcherTimer _dismissTimer;
+    private ScreenCorner _corner = ScreenCorner.BottomRight;
 
     public ToastNotificationWindow()
     {
@@ -32,7 +33,9 @@ public partial class ToastNotificationWindow : Window
     {
         if (settings is not null)
         {
-            UiScale.Apply(this, settings, baseWidth: 360);
+            UiScale.Apply(this, settings, baseWidth: Math.Clamp(settings.ToastWidthPx, 260, 560));
+            _corner = settings.ToastPosition;
+            _dismissTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(settings.ToastDurationSeconds, 1, 30));
             Opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
         }
 
@@ -73,9 +76,11 @@ public partial class ToastNotificationWindow : Window
 
         var winW = (int)Math.Round(logicalW * scale);
         var winH = (int)Math.Round(logicalH * scale);
+        var right = _corner is ScreenCorner.TopRight or ScreenCorner.BottomRight;
+        var bottom = _corner is ScreenCorner.BottomLeft or ScreenCorner.BottomRight;
         Position = new PixelPoint(
-            Math.Max(area.X, area.Right - winW - margin),
-            Math.Max(area.Y, area.Bottom - winH - margin));
+            right ? Math.Max(area.X, area.Right - winW - margin) : area.X + margin,
+            bottom ? Math.Max(area.Y, area.Bottom - winH - margin) : area.Y + margin);
     }
 
     private void OnCloseClicked(object? sender, RoutedEventArgs e)

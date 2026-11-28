@@ -682,6 +682,9 @@ public sealed class AppCoordinator
 
     public async void ShowRadialMenu()
     {
+        if (_currentConfig.Settings.MenuOpenDelayMs > 0)
+            await Task.Delay(_currentConfig.Settings.MenuOpenDelayMs);
+
         _radialMenuViewModel.RecentItems = await _launchHistory.GetRecentAsync();
         if (_currentConfig.Settings.ShowRunningApps)
             _radialMenuViewModel.RunningAppsCategory = await _runningApps.CreateRunningAppsCategoryAsync();
@@ -971,8 +974,52 @@ public sealed class AppCoordinator
         WindowFocusHelper.BringToFront(_helpWindow);
     }
 
+    /// <summary>Quit from the tray menu; asks first when "Confirm before quitting" is on.</summary>
+    public async void RequestQuit(IClassicDesktopStyleApplicationLifetime lifetime)
+    {
+        if (_currentConfig.Settings.ConfirmBeforeQuit && !await ConfirmQuitAsync())
+            return;
+        Quit(lifetime);
+    }
+
+    private Task<bool> ConfirmQuitAsync() => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        Window dialog = null!;
+        var yes = new Button { Content = AppStrings.Translate("Quit"), MinWidth = 100, MinHeight = 44 };
+        var no = new Button { Content = AppStrings.Cancel, MinWidth = 100, MinHeight = 44 };
+        yes.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
+        no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+
+        var card = new Border
+        {
+            Width = 380,
+            Padding = new Thickness(22),
+            CornerRadius = new CornerRadius(14),
+            Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
+            {
+                Spacing = 14,
+                Children =
+                {
+                    new TextBlock { Text = AppStrings.Translate("Quit RadialLauncher?"), FontSize = 17, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = AppStrings.Translate("The menu and hotkeys will stop working until you start it again."), TextWrapping = TextWrapping.Wrap, Opacity = 0.8 },
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } }
+                }
+            }
+        };
+        card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+        dialog = DialogOverlay.Create("Quit", card, _currentConfig.Settings, _capabilities);
+        dialog.Closed += (_, _) => tcs.TrySetResult(false);
+        dialog.Show();
+        WindowFocusHelper.BringToFront(dialog, no);
+        return await tcs.Task;
+    });
+
     public void Quit(IClassicDesktopStyleApplicationLifetime lifetime)
     {
+        _carouselWindow?.Close();
         foreach (var win in _cornerWindows.Values)
             win.Close();
         _cornerWindows.Clear();

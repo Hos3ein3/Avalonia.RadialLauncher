@@ -149,6 +149,13 @@
   <data name="Close the menu when it loses focus" xml:space="preserve"><value>بستن منو هنگام از دست دادن فوکوس</value></data>
   <data name="Play subtle hover and click sounds" xml:space="preserve"><value>پخش صداهای ملایم هنگام حرکت و کلیک</value></data>
   <data name="Disable fade and scale transitions" xml:space="preserve"><value>غیرفعال کردن انتقال‌های محو و مقیاس</value></data>
+  <data name="Controller support (SDL2)" xml:space="preserve"><value>پشتیبانی دسته بازی (SDL2)</value></data>
+  <data name="Check again" xml:space="preserve"><value>بررسی دوباره</value></data>
+  <data name="Pick" xml:space="preserve"><value>انتخاب</value></data>
+  <data name="Notifications &amp; Quitting" xml:space="preserve"><value>اعلان‌ها و خروج</value></data>
+  <data name="Quit" xml:space="preserve"><value>خروج</value></data>
+  <data name="Quit RadialLauncher?" xml:space="preserve"><value>از RadialLauncher خارج شوید؟</value></data>
+  <data name="The menu and hotkeys will stop working until you start it again." xml:space="preserve"><value>منو و میانبرها تا اجرای دوباره برنامه کار نخواهند کرد.</value></data>
   <data name="This computer" xml:space="preserve"><value>این رایانه</value></data>
   <data name="Copy system info" xml:space="preserve"><value>کپی اطلاعات سیستم</value></data>
 </root>

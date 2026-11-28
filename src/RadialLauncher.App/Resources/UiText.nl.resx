@@ -149,6 +149,13 @@
   <data name="Close the menu when it loses focus" xml:space="preserve"><value>Menu sluiten wanneer het de focus verliest</value></data>
   <data name="Play subtle hover and click sounds" xml:space="preserve"><value>Subtiele hover- en klikgeluiden afspelen</value></data>
   <data name="Disable fade and scale transitions" xml:space="preserve"><value>Fade- en schaalovergangen uitschakelen</value></data>
+  <data name="Controller support (SDL2)" xml:space="preserve"><value>Controllerondersteuning (SDL2)</value></data>
+  <data name="Check again" xml:space="preserve"><value>Opnieuw controleren</value></data>
+  <data name="Pick" xml:space="preserve"><value>Kiezen</value></data>
+  <data name="Notifications &amp; Quitting" xml:space="preserve"><value>Meldingen &amp; afsluiten</value></data>
+  <data name="Quit" xml:space="preserve"><value>Afsluiten</value></data>
+  <data name="Quit RadialLauncher?" xml:space="preserve"><value>RadialLauncher afsluiten?</value></data>
+  <data name="The menu and hotkeys will stop working until you start it again." xml:space="preserve"><value>Het menu en de sneltoetsen werken niet meer totdat je de app opnieuw start.</value></data>
   <data name="This computer" xml:space="preserve"><value>Deze computer</value></data>
   <data name="Copy system info" xml:space="preserve"><value>Systeeminfo kopiëren</value></data>
 </root>

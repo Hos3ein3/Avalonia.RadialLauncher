@@ -110,6 +110,8 @@ public partial class SpotlightMenuWindow : Window
             SearchBox.FontSize = Math.Clamp(_vm.Settings.SpotlightSearchFontSize, 12, 30);
             SurfaceBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.SpotlightCornerRadiusPx, 0, 40));
             SpotlightHints.IsVisible = _vm.Settings.SpotlightShowHints;
+            if (!string.IsNullOrWhiteSpace(_vm.Settings.SpotlightPlaceholderText))
+                SearchBox.Watermark = _vm.Settings.SpotlightPlaceholderText;
             SpotlightSearchIcon.IsVisible = _vm.Settings.SpotlightShowSearchIcon;
             ResultsList.MaxHeight = Math.Clamp(_vm.Settings.SpotlightMaxListHeightPx, 200, 900);
             SurfaceBorder.BorderThickness = new Thickness(Math.Clamp(_vm.Settings.SpotlightBorderWidthPx, 0, 6));
@@ -212,7 +214,7 @@ public partial class SpotlightMenuWindow : Window
         }
 
         ResultsList.ItemsSource = results.Take(Math.Clamp(_vm.Settings.SpotlightMaxResults, 5, 60)).ToList();
-        if (results.Count > 0)
+        if (results.Count > 0 && _vm.Settings.SpotlightAutoSelectFirst)
             ResultsList.SelectedIndex = 0;
     }
 

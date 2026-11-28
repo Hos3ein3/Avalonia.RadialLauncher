@@ -273,7 +273,7 @@ public sealed class GamepadInputService : IGamepadInputService
             ? ["libSDL2-2.0.dylib", "libSDL2.dylib", "/opt/homebrew/lib/libSDL2-2.0.dylib", "/usr/local/lib/libSDL2-2.0.dylib"]
             : OperatingSystem.IsLinux()
                 ? ["libSDL2-2.0.so.0", "libSDL2.so"]
-                : ["SDL2.dll"];
+                : ["SDL2.dll", Path.Combine(_platform.GetAppDataDirectory(), "SDL2.dll")];
 
         foreach (var lib in candidates)
         {

@@ -635,7 +635,48 @@
                     <StackPanel Grid.Row="9" Grid.Column="1" Spacing="6">
                       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0" Text="{Binding BackgroundColorHex, Mode=TwoWay}" Watermark="Empty = theme default (e.g. #1E2A3A)" MinHeight="40" />
-                        <ColorPicker Grid.Column="1" Color="{Binding BackgroundColorValue, Mode=TwoWay}" MinHeight="40" MinWidth="64" />
+                        <Button Grid.Column="1" MinHeight="40" MinWidth="76" ToolTip.Tip="Pick a background color">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Width="22" Height="22" CornerRadius="11" BorderThickness="1.5" BorderBrush="{DynamicResource ThemeBorderBrush}"
+                                    Background="{Binding BackgroundSwatchBrush}" />
+                            <TextBlock Text="Pick" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                              <StackPanel Spacing="10" Width="300">
+                                <TextBlock Text="Presets" FontWeight="SemiBold" />
+                                <ItemsControl ItemsSource="{Binding BackgroundPresets}">
+                                  <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                      <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                  </ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="x:String">
+                                      <Button Background="{Binding .}" ToolTip.Tip="{Binding .}"
+                                              Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectBackgroundPresetCommand}"
+                                              CommandParameter="{Binding .}"
+                                              Width="34" Height="34" CornerRadius="17" Margin="0,0,8,8" Padding="0" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Custom color (red / green / blue)" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="22,*,40" RowDefinitions="Auto,Auto,Auto" RowSpacing="2" ColumnSpacing="6">
+                                  <TextBlock Grid.Row="0" Text="R" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding BackgroundRed, Mode=TwoWay}" />
+                                  <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding BackgroundRed}" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Row="1" Text="G" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding BackgroundGreen, Mode=TwoWay}" />
+                                  <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding BackgroundGreen}" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Row="2" Text="B" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="255" Value="{Binding BackgroundBlue, Mode=TwoWay}" />
+                                  <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding BackgroundBlue}" VerticalAlignment="Center" />
+                                </Grid>
+                                <Button Content="Reset to theme default" Command="{Binding ResetBackgroundColorCommand}" IsEnabled="{Binding HasBackgroundColor}" HorizontalAlignment="Left" />
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
                         <Button Grid.Column="2" Command="{Binding ResetBackgroundColorCommand}" MinHeight="40">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{x:Static controls:BuiltInIcons.RefreshIcon}" Width="14" Height="14" />
@@ -679,7 +720,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Radial Appearance" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding RadialIconScalePercent, StringFormat='Icon size ({0}%)'}" VerticalAlignment="Center" />
                           <Slider Grid.Row="0" Grid.Column="1" Minimum="50" Maximum="160" TickFrequency="5" Value="{Binding RadialIconScalePercent, Mode=TwoWay}" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding RadialHubSizePercent, StringFormat='Center hub size ({0}%)'}" VerticalAlignment="Center" />
@@ -706,7 +747,12 @@
                           <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the folder title and subtitle in the center hub" IsChecked="{Binding RadialShowCenterTitle, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="12" Grid.Column="0" Text="Pagination" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="12" Grid.Column="1" Content="Show page dots when a ring has more than one page" IsChecked="{Binding RadialShowPagination, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="{Binding RadialHubBorderWidthPercent, StringFormat='Hub border width ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="13" Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding RadialHubBorderWidthPercent, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="14" Grid.Column="0" Text="{Binding RadialHubOpacityPercent, StringFormat='Hub fill opacity ({0}%)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="14" Grid.Column="1" Minimum="30" Maximum="100" TickFrequency="5" Value="{Binding RadialHubOpacityPercent, Mode=TwoWay}" />
+</Grid>
                         </StackPanel>
                       </Border>
                       <Border Classes="card">
@@ -783,7 +829,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Classic Cards" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ClassicCardWidthPx, StringFormat='Card width ({0} px)'}" VerticalAlignment="Center" />
                           <Slider Grid.Row="0" Grid.Column="1" Minimum="110" Maximum="300" TickFrequency="10" Value="{Binding ClassicCardWidthPx, Mode=TwoWay}" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding ClassicCardHeightPx, StringFormat='Card height ({0} px)'}" VerticalAlignment="Center" />
@@ -814,7 +860,10 @@
                           <CheckBox Grid.Row="13" Grid.Column="1" Content="Show the shortcut-key badge beside card names" IsChecked="{Binding ClassicShowShortcutBadges, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="14" Grid.Column="0" Text="Filter scope" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="14" Grid.Column="1" Content="Filter also searches inside sub-folders of the current folder" IsChecked="{Binding ClassicSearchSubfolders, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="15" Grid.Column="0" Text="{Binding ClassicContentMarginPx, StringFormat='Window margin ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="15" Grid.Column="1" Minimum="0" Maximum="60" TickFrequency="2" Value="{Binding ClassicContentMarginPx, Mode=TwoWay}" />
+</Grid>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -834,7 +883,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Tile Behaviour" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="Open folders" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="0" Grid.Column="1" Content="Open a folder as a new page (off = expand it as a row of tiles below, like Windows 8)" IsChecked="{Binding TileOpenFoldersInNewPage, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding TileScalePercent, StringFormat='Tile size ({0}%)'}" VerticalAlignment="Center" />
@@ -863,7 +912,10 @@
                           <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the filter box in the header" IsChecked="{Binding TileShowSearchBox, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="13" Grid.Column="0" Text="Header buttons" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="13" Grid.Column="1" Content="Show Manage / Settings / Close in the header" IsChecked="{Binding TileShowHeaderButtons, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="14" Grid.Column="0" Text="{Binding TileContentMarginPx, StringFormat='Window margin ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="14" Grid.Column="1" Minimum="0" Maximum="120" TickFrequency="4" Value="{Binding TileContentMarginPx, Mode=TwoWay}" />
+</Grid>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -883,7 +935,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Spotlight Results" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding SpotlightWidthPx, StringFormat='Window width ({0} px)'}" VerticalAlignment="Center" />
                           <Slider Grid.Row="0" Grid.Column="1" Minimum="520" Maximum="1400" TickFrequency="20" Value="{Binding SpotlightWidthPx, Mode=TwoWay}" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding SpotlightMaxResults, StringFormat='Max results ({0})'}" VerticalAlignment="Center" />
@@ -918,7 +970,12 @@
                           <CheckBox Grid.Row="15" Grid.Column="1" Content="Show the keyboard / controller hint bar" IsChecked="{Binding SpotlightShowHints, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="16" Grid.Column="0" Text="Search scope" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="16" Grid.Column="1" Content="Typing searches every folder (off = only the current folder)" IsChecked="{Binding SpotlightSearchAllFolders, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="17" Grid.Column="0" Text="Search placeholder" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="17" Grid.Column="1" Text="{Binding SpotlightPlaceholderText, Mode=TwoWay}" Watermark="Empty = default text" MinHeight="40" />
+                          <TextBlock Grid.Row="18" Grid.Column="0" Text="First result" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="18" Grid.Column="1" Content="Highlight the first result automatically" IsChecked="{Binding SpotlightAutoSelectFirst, Mode=TwoWay}" MinHeight="44" />
+</Grid>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -938,7 +995,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Dock Layout" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="Position" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="0" Grid.Column="1" Content="Place the dock at the top of the screen (off = bottom)" IsChecked="{Binding DockAtTop, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding DockEdgeMarginPx, StringFormat='Distance from screen edge ({0} px)'}" VerticalAlignment="Center" />
@@ -965,7 +1022,10 @@
                           <CheckBox Grid.Row="11" Grid.Column="1" Content="Show Manage / Settings / Close buttons on the dock" IsChecked="{Binding DockShowUtilityButtons, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="12" Grid.Column="0" Text="Input hints" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="12" Grid.Column="1" Content="Show the keyboard / controller hint bar" IsChecked="{Binding DockShowHints, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="Scrollbar" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="13" Grid.Column="1" Content="Show a scrollbar when there are more items than fit" IsChecked="{Binding DockShowScrollbar, Mode=TwoWay}" MinHeight="44" />
+</Grid>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -984,7 +1044,7 @@
                       <Border Classes="card">
                         <StackPanel Spacing="14">
                           <TextBlock Text="Carousel Cards" FontSize="17" FontWeight="SemiBold" />
-                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                          <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding CarouselCardWidthPx, StringFormat='Card width ({0} px)'}" VerticalAlignment="Center" />
                           <Slider Grid.Row="0" Grid.Column="1" Minimum="120" Maximum="360" TickFrequency="10" Value="{Binding CarouselCardWidthPx, Mode=TwoWay}" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding CarouselCardHeightPx, StringFormat='Card height ({0} px)'}" VerticalAlignment="Center" />
@@ -1009,7 +1069,14 @@
                           <CheckBox Grid.Row="10" Grid.Column="1" Content="Show the item name on each card" IsChecked="{Binding CarouselShowLabels, Mode=TwoWay}" MinHeight="44" />
                           <TextBlock Grid.Row="11" Grid.Column="0" Text="Folder counts" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="11" Grid.Column="1" Content="Show the item count on folder cards" IsChecked="{Binding CarouselShowItemCount, Mode=TwoWay}" MinHeight="44" />
-                          </Grid>
+                          
+                          <TextBlock Grid.Row="12" Grid.Column="0" Text="{Binding CarouselFocusBorderPx, StringFormat='Focused card border ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="12" Grid.Column="1" Minimum="0" Maximum="8" TickFrequency="1" Value="{Binding CarouselFocusBorderPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="13" Grid.Column="0" Text="Wrap around" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="13" Grid.Column="1" Content="Continue from the last card back to the first" IsChecked="{Binding CarouselWrapAround, Mode=TwoWay}" MinHeight="44" />
+                          <TextBlock Grid.Row="14" Grid.Column="0" Text="Position" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="14" Grid.Column="1" Content="Show the card position (e.g. 3 / 12) under the carousel" IsChecked="{Binding CarouselShowPosition, Mode=TwoWay}" MinHeight="44" />
+</Grid>
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -1395,6 +1462,25 @@
                 </StackPanel>
               </Border>
 
+              <!-- Notifications & quitting -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Notifications &amp; Quitting" FontSize="17" FontWeight="SemiBold" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding ToastDurationSeconds, StringFormat='Toast duration ({0} s)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="0" Grid.Column="1" Minimum="1" Maximum="30" TickFrequency="1" Value="{Binding ToastDurationSeconds, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="Toast position" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ToastCornerOptions}" SelectedItem="{Binding ToastPosition, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ToastWidthPx, StringFormat='Toast width ({0} px)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="2" Grid.Column="1" Minimum="260" Maximum="560" TickFrequency="10" Value="{Binding ToastWidthPx, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding MenuOpenDelayMs, StringFormat='Delay before the menu opens ({0} ms)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="0" Maximum="1500" TickFrequency="50" Value="{Binding MenuOpenDelayMs, Mode=TwoWay}" />
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="Quitting" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="4" Grid.Column="1" Content="Ask for confirmation before quitting from the tray menu" IsChecked="{Binding ConfirmBeforeQuit, Mode=TwoWay}" MinHeight="44" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
               <!-- System & OS -->
               <Border Classes="card">
                 <StackPanel Spacing="14">
@@ -1592,6 +1678,21 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Classes="card">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Controller support (SDL2)" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="SDL2 gives full game-controller support (buttons, sticks, rumble, battery). It is optional on Windows and Linux and required on macOS."
+                                 Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Sdl2Status}" IsVisible="{Binding Sdl2Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding Sdl2InstallLabel}" Command="{Binding InstallSdl2Command}" Classes="accent" MinHeight="40"
+                                IsEnabled="{Binding !IsInstallingSdl2}" IsVisible="{Binding CanInstallSdl2}" />
+                        <Button Content="Check again" Command="{Binding CheckSdl2Command}" MinHeight="40" />
+                      </StackPanel>
                     </StackPanel>
                   </Border>
 

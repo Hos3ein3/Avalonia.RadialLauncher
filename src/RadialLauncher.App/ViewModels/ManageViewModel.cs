@@ -773,6 +773,51 @@ public partial class ManageViewModel : ObservableObject
     private bool _carouselShowItemCount;
 
     [ObservableProperty]
+    private int _radialHubBorderWidthPercent;
+
+    [ObservableProperty]
+    private int _radialHubOpacityPercent;
+
+    [ObservableProperty]
+    private int _classicContentMarginPx;
+
+    [ObservableProperty]
+    private int _tileContentMarginPx;
+
+    [ObservableProperty]
+    private string? _spotlightPlaceholderText;
+
+    [ObservableProperty]
+    private bool _spotlightAutoSelectFirst;
+
+    [ObservableProperty]
+    private bool _dockShowScrollbar;
+
+    [ObservableProperty]
+    private int _carouselFocusBorderPx;
+
+    [ObservableProperty]
+    private bool _carouselWrapAround;
+
+    [ObservableProperty]
+    private bool _carouselShowPosition;
+
+    [ObservableProperty]
+    private int _toastDurationSeconds;
+
+    [ObservableProperty]
+    private ScreenCorner _toastPosition;
+
+    [ObservableProperty]
+    private int _toastWidthPx;
+
+    [ObservableProperty]
+    private bool _confirmBeforeQuit;
+
+    [ObservableProperty]
+    private int _menuOpenDelayMs;
+
+    [ObservableProperty]
     private int _cornerDockFontSize;
 
     [ObservableProperty]
@@ -1060,6 +1105,7 @@ public partial class ManageViewModel : ObservableObject
     public bool IsBlurSupported => _capabilities.IsBlurSupported();
     public ICapabilityService Capabilities => _capabilities;
     public bool IsCursorSnapSupported => !_platform.IsLinux;
+    public IReadOnlyList<ScreenCorner> ToastCornerOptions { get; } = Enum.GetValues<ScreenCorner>();
     public bool IsMacHost => _platform.IsMacOS;
     public bool IsWindowsHost => _platform.IsWindows;
     public bool IsLinuxHost => _platform.IsLinux;
@@ -1095,6 +1141,74 @@ public partial class ManageViewModel : ObservableObject
     private readonly ICrashLogService? _crashLog;
     private readonly IDeviceInventoryService? _devices;
     private readonly ISystemInfoService? _systemInfo;
+    private readonly ISdl2InstallService? _sdl2;
+
+    // ── SDL2 (game-controller library) ──
+    [ObservableProperty]
+    private string? _sdl2Status;
+
+    [ObservableProperty]
+    private bool _isInstallingSdl2;
+
+    [ObservableProperty]
+    private bool _isSdl2Installed;
+
+    public bool CanInstallSdl2 => _sdl2 is not null && !IsSdl2Installed;
+    public string Sdl2InstallLabel => _sdl2?.InstallLabel ?? "Install SDL2";
+
+    partial void OnIsSdl2InstalledChanged(bool value) => OnPropertyChanged(nameof(CanInstallSdl2));
+
+    [RelayCommand]
+    private void CheckSdl2()
+    {
+        IsSdl2Installed = _sdl2?.IsInstalled() == true;
+        Sdl2Status = IsSdl2Installed
+            ? $"SDL2 is installed. Active controller backend: {_gamepadService?.ActiveBackendName ?? "n/a"}."
+            : "SDL2 was not found. Without it, controllers use the OS fallback (XInput on Windows, /dev/input on Linux) or nothing on macOS.";
+    }
+
+    [RelayCommand]
+    private async Task InstallSdl2Async()
+    {
+        if (_sdl2 is null || IsInstallingSdl2)
+            return;
+
+        IsInstallingSdl2 = true;
+        Sdl2Status = "Installing SDL2…";
+        try
+        {
+            var progress = new Progress<string>(line => Sdl2Status = line);
+            var result = await _sdl2.InstallAsync(progress);
+            IsSdl2Installed = _sdl2.IsInstalled();
+            if (result.Success)
+            {
+                Sdl2Status = "SDL2 installed.";
+                if (_gamepadService is { IsEnabled: true })
+                {
+                    await _gamepadService.StopAsync();
+                    await _gamepadService.StartAsync();
+                    Sdl2Status = $"SDL2 installed. Controller backend: {_gamepadService.ActiveBackendName}.";
+                }
+                else
+                {
+                    Sdl2Status = "SDL2 installed. Turn on 'Enable gamepad' to use it.";
+                }
+                await RefreshDevicesAsync();
+            }
+            else
+            {
+                Sdl2Status = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            Sdl2Status = $"SDL2 installation failed: {ex.Message}";
+        }
+        finally
+        {
+            IsInstallingSdl2 = false;
+        }
+    }
     private readonly IGamepadInputService? _gamepadService;
 
     public ManageViewModel(
@@ -1116,8 +1230,10 @@ public partial class ManageViewModel : ObservableObject
         ICrashLogService? crashLog = null,
         IDeviceInventoryService? devices = null,
         IGamepadInputService? gamepad = null,
-        ISystemInfoService? systemInfo = null)
+        ISystemInfoService? systemInfo = null,
+        ISdl2InstallService? sdl2 = null)
     {
+        _sdl2 = sdl2;
         _systemInfo = systemInfo;
         _devices = devices;
         _gamepadService = gamepad;
@@ -1167,6 +1283,7 @@ public partial class ManageViewModel : ObservableObject
         _loadedConfig = await _configStore.LoadAsync();
         LoadFromConfig(_loadedConfig);
         HasUnsavedChanges = false;
+        CheckSdl2();
         _ = RefreshDevicesAsync();
         StatusMessage = null;
         _ = PopulateProcessSuggestionsAsync();
@@ -1347,6 +1464,21 @@ public partial class ManageViewModel : ObservableObject
         _carouselShowLabels = s.CarouselShowLabels;
         _carouselUseTileColors = s.CarouselUseTileColors;
         _carouselShowItemCount = s.CarouselShowItemCount;
+        _radialHubBorderWidthPercent = s.RadialHubBorderWidthPercent;
+        _radialHubOpacityPercent = s.RadialHubOpacityPercent;
+        _classicContentMarginPx = s.ClassicContentMarginPx;
+        _tileContentMarginPx = s.TileContentMarginPx;
+        _spotlightPlaceholderText = s.SpotlightPlaceholderText;
+        _spotlightAutoSelectFirst = s.SpotlightAutoSelectFirst;
+        _dockShowScrollbar = s.DockShowScrollbar;
+        _carouselFocusBorderPx = s.CarouselFocusBorderPx;
+        _carouselWrapAround = s.CarouselWrapAround;
+        _carouselShowPosition = s.CarouselShowPosition;
+        _toastDurationSeconds = s.ToastDurationSeconds;
+        _toastPosition = s.ToastPosition;
+        _toastWidthPx = s.ToastWidthPx;
+        _confirmBeforeQuit = s.ConfirmBeforeQuit;
+        _menuOpenDelayMs = s.MenuOpenDelayMs;
         _cornerDockFontSize = s.CornerDockFontSize;
         _enableFlickToLaunch = s.EnableFlickToLaunch;
         _enableCustomLayoutSizing = s.EnableCustomLayoutSizing;
@@ -1639,6 +1771,21 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(CarouselShowLabels));
         OnPropertyChanged(nameof(CarouselUseTileColors));
         OnPropertyChanged(nameof(CarouselShowItemCount));
+        OnPropertyChanged(nameof(RadialHubBorderWidthPercent));
+        OnPropertyChanged(nameof(RadialHubOpacityPercent));
+        OnPropertyChanged(nameof(ClassicContentMarginPx));
+        OnPropertyChanged(nameof(TileContentMarginPx));
+        OnPropertyChanged(nameof(SpotlightPlaceholderText));
+        OnPropertyChanged(nameof(SpotlightAutoSelectFirst));
+        OnPropertyChanged(nameof(DockShowScrollbar));
+        OnPropertyChanged(nameof(CarouselFocusBorderPx));
+        OnPropertyChanged(nameof(CarouselWrapAround));
+        OnPropertyChanged(nameof(CarouselShowPosition));
+        OnPropertyChanged(nameof(ToastDurationSeconds));
+        OnPropertyChanged(nameof(ToastPosition));
+        OnPropertyChanged(nameof(ToastWidthPx));
+        OnPropertyChanged(nameof(ConfirmBeforeQuit));
+        OnPropertyChanged(nameof(MenuOpenDelayMs));
         OnPropertyChanged(nameof(CornerDockFontSize));
         OnScaleEditScreenChanged(ScaleEditScreen);
         OnPropertyChanged(nameof(EnableFlickToLaunch));
@@ -2090,6 +2237,11 @@ public partial class ManageViewModel : ObservableObject
     {
         ApplyLiveAccessibilityAndFonts();
         OnPropertyChanged(nameof(BackgroundColorValue));
+        OnPropertyChanged(nameof(BackgroundSwatchBrush));
+        OnPropertyChanged(nameof(HasBackgroundColor));
+        OnPropertyChanged(nameof(BackgroundRed));
+        OnPropertyChanged(nameof(BackgroundGreen));
+        OnPropertyChanged(nameof(BackgroundBlue));
         MarkDirty();
         RefreshValidationAndPreview();
     }
@@ -2108,6 +2260,50 @@ public partial class ManageViewModel : ObservableObject
 
     [RelayCommand]
     private void ResetBackgroundColor() => BackgroundColorHex = null;
+
+    public IReadOnlyList<string> BackgroundPresets { get; } =
+    [
+        "#000000", "#101418", "#1E2128", "#23262B", "#2B2B2B", "#1B2A41", "#16324F", "#0F3D3E",
+        "#2D1B3D", "#3B1F2B", "#3E2F1C", "#1F3A2A", "#F5F3EE", "#FFFFFF", "#E8EEF7", "#EAF4EA",
+        "#FFF4E5", "#F3E8FF", "#FDE8EC", "#E3E8EC"
+    ];
+
+    [RelayCommand]
+    private void SelectBackgroundPreset(string? hex)
+    {
+        if (!string.IsNullOrWhiteSpace(hex))
+            BackgroundColorHex = hex;
+    }
+
+    public Avalonia.Media.IBrush BackgroundSwatchBrush => string.IsNullOrWhiteSpace(BackgroundColorHex)
+        ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Colors.Transparent)
+        : new Avalonia.Media.SolidColorBrush(BackgroundColorValue);
+
+    public bool HasBackgroundColor => !string.IsNullOrWhiteSpace(BackgroundColorHex);
+
+    public int BackgroundRed
+    {
+        get => BackgroundColorValue.R;
+        set => SetBackgroundChannel(r: (byte)Math.Clamp(value, 0, 255));
+    }
+
+    public int BackgroundGreen
+    {
+        get => BackgroundColorValue.G;
+        set => SetBackgroundChannel(g: (byte)Math.Clamp(value, 0, 255));
+    }
+
+    public int BackgroundBlue
+    {
+        get => BackgroundColorValue.B;
+        set => SetBackgroundChannel(b: (byte)Math.Clamp(value, 0, 255));
+    }
+
+    private void SetBackgroundChannel(byte? r = null, byte? g = null, byte? b = null)
+    {
+        var c = BackgroundColorValue;
+        BackgroundColorValue = Avalonia.Media.Color.FromRgb(r ?? c.R, g ?? c.G, b ?? c.B);
+    }
 
     partial void OnShrinkDeepRingsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnRadialIconScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
@@ -2210,6 +2406,21 @@ public partial class ManageViewModel : ObservableObject
     partial void OnCarouselShowLabelsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnCarouselUseTileColorsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnCarouselShowItemCountChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialHubBorderWidthPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialHubOpacityPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicContentMarginPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileContentMarginPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightPlaceholderTextChanged(string? value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightAutoSelectFirstChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockShowScrollbarChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselFocusBorderPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselWrapAroundChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselShowPositionChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnToastDurationSecondsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnToastPositionChanged(ScreenCorner value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnToastWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnConfirmBeforeQuitChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnMenuOpenDelayMsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnCornerDockFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableFlickToLaunchChanged(bool value) => MarkDirty();
     partial void OnEnableCustomLayoutSizingChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
@@ -2450,6 +2661,21 @@ public partial class ManageViewModel : ObservableObject
             CarouselShowLabels = CarouselShowLabels,
             CarouselUseTileColors = CarouselUseTileColors,
             CarouselShowItemCount = CarouselShowItemCount,
+            RadialHubBorderWidthPercent = RadialHubBorderWidthPercent,
+            RadialHubOpacityPercent = RadialHubOpacityPercent,
+            ClassicContentMarginPx = ClassicContentMarginPx,
+            TileContentMarginPx = TileContentMarginPx,
+            SpotlightPlaceholderText = SpotlightPlaceholderText,
+            SpotlightAutoSelectFirst = SpotlightAutoSelectFirst,
+            DockShowScrollbar = DockShowScrollbar,
+            CarouselFocusBorderPx = CarouselFocusBorderPx,
+            CarouselWrapAround = CarouselWrapAround,
+            CarouselShowPosition = CarouselShowPosition,
+            ToastDurationSeconds = ToastDurationSeconds,
+            ToastPosition = ToastPosition,
+            ToastWidthPx = ToastWidthPx,
+            ConfirmBeforeQuit = ConfirmBeforeQuit,
+            MenuOpenDelayMs = MenuOpenDelayMs,
             CornerDockFontSize = CornerDockFontSize,
             EnableFlickToLaunch = EnableFlickToLaunch,
             EnableCustomLayoutSizing = EnableCustomLayoutSizing,
