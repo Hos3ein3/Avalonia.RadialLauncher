@@ -27,9 +27,20 @@ public partial class OnScreenKeyboardWindow : Window
             ? initialLayout.ToUpperInvariant()
             : "EN";
 
-        var scale = Math.Clamp(uiScalePercent / 100.0, 0.75, 1.8);
+        var scale = Math.Clamp(uiScalePercent / 100.0, 0.5, 5.5);
         Width = 780 * scale;
         Height = 340 * scale;
+        Opened += (_, _) =>
+        {
+            if (Screens.Primary is { } sc)
+            {
+                var unit = RadialLauncher.App.Services.WindowFocusHelper.UnitsPerDip(sc.Scaling);
+                var aw = sc.WorkingArea.Width / unit;
+                var ah = sc.WorkingArea.Height / unit;
+                var fit = Math.Min(1.0, Math.Min(aw / Width, ah / Height));
+                if (fit < 1.0) { Width *= fit; Height *= fit; }
+            }
+        };
 
         if (highContrast)
         {

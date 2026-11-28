@@ -404,6 +404,378 @@ public partial class ManageViewModel : ObservableObject
     private bool _useGlassGradientStyle;
 
     [ObservableProperty]
+    private bool _shrinkDeepRings;
+
+    // ── Per-screen UI scale ──
+    [ObservableProperty]
+    private bool _saveScalePerScreen;
+
+    [ObservableProperty]
+    private string? _scaleEditScreen;
+
+    [ObservableProperty]
+    private int _screenScalePercent = 100;
+
+    private Dictionary<string, int> _uiScaleByScreen = new();
+    private bool _suppressScreenScaleWrite;
+
+    [ObservableProperty]
+    private MenuStyleMode _scaleEditStyle = MenuStyleMode.Radial;
+
+    public IReadOnlyList<MenuStyleMode> ScaleStyleOptions { get; } =
+        [MenuStyleMode.Radial, MenuStyleMode.Classic, MenuStyleMode.Windows8Tiles, MenuStyleMode.Spotlight, MenuStyleMode.DockBar, MenuStyleMode.Carousel];
+
+    private string? ScaleEditKey => ScaleEditScreen is null ? null : AppSettings.ScaleKey(ScaleEditScreen, ScaleEditStyle);
+
+    public bool HasScreenScale => ScaleEditKey is { } k && _uiScaleByScreen.ContainsKey(k);
+
+    private void ReloadScreenScaleSlider()
+    {
+        _suppressScreenScaleWrite = true;
+        ScreenScalePercent = ScaleEditKey is { } k && _uiScaleByScreen.TryGetValue(k, out var v) ? v : UiScalePercent;
+        _suppressScreenScaleWrite = false;
+        OnPropertyChanged(nameof(HasScreenScale));
+    }
+
+    partial void OnScaleEditStyleChanged(MenuStyleMode value) => ReloadScreenScaleSlider();
+
+    partial void OnSaveScalePerScreenChanged(bool value)
+    {
+        if (value && ScaleEditScreen is null && AvailableScreens.Count > 0)
+            ScaleEditScreen = AvailableScreens[0];
+        MarkDirty();
+    }
+
+    partial void OnScaleEditScreenChanged(string? value)
+    {
+        ReloadScreenScaleSlider();
+    }
+
+    partial void OnScreenScalePercentChanged(int value)
+    {
+        if (_suppressScreenScaleWrite || ScaleEditKey is not { } key)
+            return;
+        _uiScaleByScreen[key] = value;
+        OnPropertyChanged(nameof(HasScreenScale));
+        MarkDirty();
+    }
+
+    [RelayCommand]
+    private void ClearScreenScale()
+    {
+        if (ScaleEditKey is not { } key || !_uiScaleByScreen.Remove(key))
+            return;
+        ReloadScreenScaleSlider();
+        MarkDirty();
+    }
+
+    [ObservableProperty]
+    private int _radialIconScalePercent;
+
+    [ObservableProperty]
+    private bool _radialLabelsOnHoverOnly;
+
+    [ObservableProperty]
+    private bool _tileOpenFoldersInNewPage;
+
+    [ObservableProperty]
+    private int _tileScalePercent;
+
+    [ObservableProperty]
+    private int _classicCardWidthPx;
+
+    [ObservableProperty]
+    private bool _classicSearchSubfolders;
+
+    [ObservableProperty]
+    private int _spotlightMaxResults;
+
+    [ObservableProperty]
+    private bool _spotlightShowPath;
+
+    [ObservableProperty]
+    private bool _dockAtTop;
+
+    [ObservableProperty]
+    private int _dockIconSizePx;
+
+    [ObservableProperty]
+    private int _cornerDockSizePx;
+
+    [ObservableProperty]
+    private bool _radialShowCenterTitle;
+
+    [ObservableProperty]
+    private int _radialHoverEmphasisPercent;
+
+    [ObservableProperty]
+    private bool _radialShowShortcutPills;
+
+    [ObservableProperty]
+    private int _classicCardHeightPx;
+
+    [ObservableProperty]
+    private bool _classicShowFolderBadge;
+
+    [ObservableProperty]
+    private bool _classicShowShortcutBadges;
+
+    [ObservableProperty]
+    private bool _tileRandomColors;
+
+    [ObservableProperty]
+    private bool _tileShowItemCount;
+
+    [ObservableProperty]
+    private int _tileSpacingPx;
+
+    [ObservableProperty]
+    private int _spotlightWidthPx;
+
+    [ObservableProperty]
+    private bool _spotlightShowBadges;
+
+    [ObservableProperty]
+    private bool _spotlightSearchAllFolders;
+
+    [ObservableProperty]
+    private bool _dockShowHints;
+
+    [ObservableProperty]
+    private int _dockSpacingPx;
+
+    [ObservableProperty]
+    private bool _dockShowUtilityButtons;
+
+    [ObservableProperty]
+    private int _cornerDockOpacityPercent;
+
+    [ObservableProperty]
+    private int _cornerDockHoverGrowPx;
+
+    [ObservableProperty]
+    private bool _cornerDockShowLabel;
+
+    [ObservableProperty]
+    private int _radialHubSizePercent;
+
+    [ObservableProperty]
+    private int _radialBorderWidthPercent;
+
+    [ObservableProperty]
+    private bool _classicShowBreadcrumbs;
+
+    [ObservableProperty]
+    private int _classicCardCornerRadiusPx;
+
+    [ObservableProperty]
+    private int _classicLabelFontSize;
+
+    [ObservableProperty]
+    private int _tileCornerRadiusPx;
+
+    [ObservableProperty]
+    private bool _tileShowShortcutKeys;
+
+    [ObservableProperty]
+    private int _tileLabelFontSize;
+
+    [ObservableProperty]
+    private int _spotlightSearchFontSize;
+
+    [ObservableProperty]
+    private int _spotlightResultFontSize;
+
+    [ObservableProperty]
+    private bool _spotlightUpperPosition;
+
+    [ObservableProperty]
+    private int _dockCornerRadiusPx;
+
+    [ObservableProperty]
+    private int _dockEdgeMarginPx;
+
+    [ObservableProperty]
+    private int _cornerDockBorderPercent;
+
+    [ObservableProperty]
+    private int _cornerDockIconSizePx;
+
+    [ObservableProperty]
+    private int _radialSliceOpacityPercent;
+
+    [ObservableProperty]
+    private int _radialLabelFontScalePercent;
+
+    [ObservableProperty]
+    private bool _radialShowPagination;
+
+    [ObservableProperty]
+    private int _radialLabelMaxChars;
+
+    [ObservableProperty]
+    private int _classicCardSpacingPx;
+
+    [ObservableProperty]
+    private int _classicIconSizePx;
+
+    [ObservableProperty]
+    private bool _classicShowSearchBox;
+
+    [ObservableProperty]
+    private int _classicLabelMaxLines;
+
+    [ObservableProperty]
+    private int _tileIconSizePx;
+
+    [ObservableProperty]
+    private bool _tileShowSearchBox;
+
+    [ObservableProperty]
+    private bool _tileShowTitle;
+
+    [ObservableProperty]
+    private int _tileBrightnessPercent;
+
+    [ObservableProperty]
+    private int _spotlightRowPaddingPx;
+
+    [ObservableProperty]
+    private int _spotlightIconSizePx;
+
+    [ObservableProperty]
+    private bool _spotlightShowHints;
+
+    [ObservableProperty]
+    private int _spotlightCornerRadiusPx;
+
+    [ObservableProperty]
+    private bool _spotlightShowUtilityButtons;
+
+    [ObservableProperty]
+    private bool _dockShowTooltips;
+
+    [ObservableProperty]
+    private int _dockPaddingPx;
+
+    [ObservableProperty]
+    private int _dockBorderWidthPercent;
+
+    [ObservableProperty]
+    private bool _dockShowSeparator;
+
+    [ObservableProperty]
+    private int _cornerDockOffsetPx;
+
+    [ObservableProperty]
+    private int _cornerDockLabelMaxChars;
+
+    [ObservableProperty]
+    private bool _cornerDockHideUntilHover;
+
+    [ObservableProperty]
+    private bool _radialIconTintOnHover;
+
+    [ObservableProperty]
+    private int _radialLabelBackingPercent;
+
+    [ObservableProperty]
+    private int _classicHeaderCornerRadiusPx;
+
+    [ObservableProperty]
+    private bool _classicShowHeaderButtons;
+
+    [ObservableProperty]
+    private int _classicCardBorderWidthPx;
+
+    [ObservableProperty]
+    private int _tileHeaderFontSize;
+
+    [ObservableProperty]
+    private bool _tileShowHeaderButtons;
+
+    [ObservableProperty]
+    private int _spotlightMaxListHeightPx;
+
+    [ObservableProperty]
+    private int _spotlightBorderWidthPx;
+
+    [ObservableProperty]
+    private bool _spotlightShowSearchIcon;
+
+    [ObservableProperty]
+    private int _spotlightPaddingPx;
+
+    [ObservableProperty]
+    private int _dockItemCornerRadiusPx;
+
+    [ObservableProperty]
+    private int _dockUtilitySizePx;
+
+    [ObservableProperty]
+    private bool _cornerDockShowBorder;
+
+    [ObservableProperty]
+    private string? _cornerDockFillColorHex;
+
+    [ObservableProperty]
+    private bool _rememberLastFolder;
+
+    [ObservableProperty]
+    private bool _showLaunchToast;
+
+    [ObservableProperty]
+    private bool _useNativeNotifications;
+
+    [ObservableProperty]
+    private bool _blockMenuInFullscreen;
+
+    [ObservableProperty]
+    private bool _closeOnFocusLoss;
+
+    [ObservableProperty]
+    private string? _backgroundColorHex;
+
+    [ObservableProperty]
+    private int _carouselCardWidthPx;
+
+    [ObservableProperty]
+    private int _carouselCardHeightPx;
+
+    [ObservableProperty]
+    private int _carouselVisibleCards;
+
+    [ObservableProperty]
+    private int _carouselCenterScalePercent;
+
+    [ObservableProperty]
+    private int _carouselSpacingPx;
+
+    [ObservableProperty]
+    private int _carouselCardCornerRadiusPx;
+
+    [ObservableProperty]
+    private int _carouselSideOpacityPercent;
+
+    [ObservableProperty]
+    private int _carouselAnimationMs;
+
+    [ObservableProperty]
+    private int _carouselVerticalPositionPercent;
+
+    [ObservableProperty]
+    private bool _carouselShowLabels;
+
+    [ObservableProperty]
+    private bool _carouselUseTileColors;
+
+    [ObservableProperty]
+    private bool _carouselShowItemCount;
+
+    [ObservableProperty]
+    private int _cornerDockFontSize;
+
+    [ObservableProperty]
     private bool _enableFlickToLaunch;
 
     [ObservableProperty]
@@ -457,8 +829,66 @@ public partial class ManageViewModel : ObservableObject
     // Fonts per language
     [ObservableProperty] private string _englishFontFamily = "Inter";
     [ObservableProperty] private string _persianFontFamily = "Vazirmatn";
-    public IReadOnlyList<string> EnglishFontOptions { get; } = ["Inter", "Segoe UI", "SF Pro Text", "Noto Sans", "Roboto", "JetBrains Mono", "Arial"];
-    public IReadOnlyList<string> PersianFontOptions { get; } = ["Vazirmatn", "Tahoma", "Geeza Pro", "Noto Naskh Arabic", "IRANSans", "Arial"];
+    public ObservableCollection<string> EnglishFontOptions { get; } = BuildEnglishFontOptions();
+
+    private static ObservableCollection<string> BuildEnglishFontOptions()
+    {
+        string[] curated =
+        [
+            "Inter", "Segoe UI", "Segoe UI Variable", "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Avenir Next",
+            "Noto Sans", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Source Sans 3", "Fira Sans", "Ubuntu",
+            "Cantarell", "IBM Plex Sans", "Calibri", "Verdana", "Tahoma", "Trebuchet MS", "Arial", "Georgia",
+            "Times New Roman", "Courier New", "Comic Sans MS", "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", "Menlo", "Monaco"
+        ];
+
+        var all = new List<string>(curated);
+        try
+        {
+            var installed = Avalonia.Media.FontManager.Current.SystemFonts
+                .Select(f => f.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n) && !n.StartsWith('.') && !n.StartsWith('@'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
+            foreach (var name in installed)
+                if (!all.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    all.Add(name);
+        }
+        catch
+        {
+            // Font enumeration is best-effort; the curated list is still usable.
+        }
+
+        return new ObservableCollection<string>(all);
+    }
+    public ObservableCollection<string> PersianFontOptions { get; } = BuildPersianFontOptions();
+
+    private static ObservableCollection<string> BuildPersianFontOptions()
+    {
+        // Vazirmatn ships with the app; the rest are common Arabic-script fonts plus everything installed.
+        var all = new List<string>
+        {
+            "Vazirmatn", "Tahoma", "Segoe UI", "Geeza Pro", "Noto Naskh Arabic", "Noto Sans Arabic", "Noto Kufi Arabic",
+            "IRANSans", "Sahel", "Shabnam", "Samim", "Arial", "Times New Roman", "Al Bayan", "Damascus", "Baghdad", "Dubai"
+        };
+        try
+        {
+            foreach (var name in Avalonia.Media.FontManager.Current.SystemFonts
+                         .Select(f => f.Name)
+                         .Where(n => !string.IsNullOrWhiteSpace(n) && !n.StartsWith('.') && !n.StartsWith('@'))
+                         .Distinct(StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!all.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    all.Add(name);
+            }
+        }
+        catch
+        {
+            // Best-effort font enumeration.
+        }
+
+        return new ObservableCollection<string>(all);
+    }
 
     // Task 2: Menu Display
     [ObservableProperty] private bool _alwaysOnTop = true;
@@ -557,17 +987,37 @@ public partial class ManageViewModel : ObservableObject
         MarkDirty();
     }
 
+    // While option lists are rebuilt a ComboBox briefly reports "no selection", which would overwrite the saved value.
+    private bool _rebuildingOptions;
+
     public void RefreshProfileAssetOptions()
     {
-        ProfileImageAssetOptions.Clear();
-        ProfileImageAssetOptions.Add("(None)");
-        foreach (var img in SplashAssetsService.GetAssets(isImage: true, RemovedSplashAssets, _platform))
-            ProfileImageAssetOptions.Add(img.Name);
+        var keepImage = ConfirmationImageAsset;
+        var keepSound = ConfirmationSoundAsset;
+        _rebuildingOptions = true;
+        try
+        {
+            ProfileImageAssetOptions.Clear();
+            ProfileImageAssetOptions.Add("(None)");
+            foreach (var img in SplashAssetsService.GetAssets(isImage: true, RemovedSplashAssets, _platform))
+                ProfileImageAssetOptions.Add(img.Name);
+            if (!string.IsNullOrWhiteSpace(keepImage) && !ProfileImageAssetOptions.Contains(keepImage))
+                ProfileImageAssetOptions.Add(keepImage);
 
-        ProfileSoundAssetOptions.Clear();
-        ProfileSoundAssetOptions.Add("(None)");
-        foreach (var snd in SplashAssetsService.GetAssets(isImage: false, RemovedSplashAssets, _platform))
-            ProfileSoundAssetOptions.Add(snd.Name);
+            ProfileSoundAssetOptions.Clear();
+            ProfileSoundAssetOptions.Add("(None)");
+            foreach (var snd in SplashAssetsService.GetAssets(isImage: false, RemovedSplashAssets, _platform))
+                ProfileSoundAssetOptions.Add(snd.Name);
+            if (!string.IsNullOrWhiteSpace(keepSound) && !ProfileSoundAssetOptions.Contains(keepSound))
+                ProfileSoundAssetOptions.Add(keepSound);
+
+            ConfirmationImageAsset = string.IsNullOrWhiteSpace(keepImage) ? "(None)" : keepImage;
+            ConfirmationSoundAsset = string.IsNullOrWhiteSpace(keepSound) ? "(None)" : keepSound;
+        }
+        finally
+        {
+            _rebuildingOptions = false;
+        }
     }
 
     [ObservableProperty]
@@ -610,6 +1060,10 @@ public partial class ManageViewModel : ObservableObject
     public bool IsBlurSupported => _capabilities.IsBlurSupported();
     public ICapabilityService Capabilities => _capabilities;
     public bool IsCursorSnapSupported => !_platform.IsLinux;
+    public bool IsMacHost => _platform.IsMacOS;
+    public bool IsWindowsHost => _platform.IsWindows;
+    public bool IsLinuxHost => _platform.IsLinux;
+    public bool SupportsNativeNotifications => !_platform.IsWindows;
     public bool IsRunningInFlatpak => _platform.IsRunningInFlatpak;
     public bool IsSpecificScreenSelected => ScreenMode == ScreenPreference.SpecificScreen;
     public MenuStyleMode EffectivePreviewStyle => _capabilities.ResolveEffectiveStyle(MenuStyle);
@@ -624,6 +1078,7 @@ public partial class ManageViewModel : ObservableObject
         MenuStyleMode.Windows8Tiles => "Windows 8 Tile preview • Click folders to browse",
         MenuStyleMode.Spotlight => "Spotlight preview • Click folders to browse",
         MenuStyleMode.DockBar => "Floating Dock preview • Click folders to browse",
+        MenuStyleMode.Carousel => "Carousel preview • Click folders to browse",
         MenuStyleMode.Classic => "Classic UI preview • Click folders to browse",
         _ => "Drag slices to reorder • Click categories to test"
     };
@@ -638,6 +1093,9 @@ public partial class ManageViewModel : ObservableObject
     private readonly INarrationService? _narration;
     private readonly IUpdateCheckService? _updateCheck;
     private readonly ICrashLogService? _crashLog;
+    private readonly IDeviceInventoryService? _devices;
+    private readonly ISystemInfoService? _systemInfo;
+    private readonly IGamepadInputService? _gamepadService;
 
     public ManageViewModel(
         IConfigStore configStore,
@@ -655,8 +1113,14 @@ public partial class ManageViewModel : ObservableObject
         IPermissionService? permissions = null,
         INarrationService? narration = null,
         IUpdateCheckService? updateCheck = null,
-        ICrashLogService? crashLog = null)
+        ICrashLogService? crashLog = null,
+        IDeviceInventoryService? devices = null,
+        IGamepadInputService? gamepad = null,
+        ISystemInfoService? systemInfo = null)
     {
+        _systemInfo = systemInfo;
+        _devices = devices;
+        _gamepadService = gamepad;
         _permissions = permissions;
         _narration = narration;
         _updateCheck = updateCheck;
@@ -676,12 +1140,26 @@ public partial class ManageViewModel : ObservableObject
 
     public void SetAvailableScreens(IEnumerable<string> screenNames)
     {
-        AvailableScreens.Clear();
-        foreach (var name in screenNames.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
-            AvailableScreens.Add(name);
+        var keepPreferred = PreferredScreenName;
+        var keepScaleScreen = ScaleEditScreen;
+        _rebuildingOptions = true;
+        try
+        {
+            AvailableScreens.Clear();
+            foreach (var name in screenNames.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase))
+                AvailableScreens.Add(name);
 
-        if (!string.IsNullOrWhiteSpace(PreferredScreenName) && !AvailableScreens.Contains(PreferredScreenName))
-            AvailableScreens.Add(PreferredScreenName);
+            // A saved screen that is not connected right now must stay selectable, or it would be lost on save.
+            if (!string.IsNullOrWhiteSpace(keepPreferred) && !AvailableScreens.Contains(keepPreferred))
+                AvailableScreens.Add(keepPreferred);
+
+            PreferredScreenName = keepPreferred;
+            ScaleEditScreen = keepScaleScreen ?? (AvailableScreens.Count > 0 ? AvailableScreens[0] : null);
+        }
+        finally
+        {
+            _rebuildingOptions = false;
+        }
     }
 
     public async Task LoadAsync()
@@ -689,6 +1167,7 @@ public partial class ManageViewModel : ObservableObject
         _loadedConfig = await _configStore.LoadAsync();
         LoadFromConfig(_loadedConfig);
         HasUnsavedChanges = false;
+        _ = RefreshDevicesAsync();
         StatusMessage = null;
         _ = PopulateProcessSuggestionsAsync();
     }
@@ -715,8 +1194,16 @@ public partial class ManageViewModel : ObservableObject
         }
     }
 
+    // Expanded-state snapshot taken before a tree rebuild so categories stay open.
+    private HashSet<Guid>? _expandedSnapshot;
+
     private void LoadFromConfig(MenuConfig config)
     {
+        if (TopLevelNodes.Count > 0)
+        {
+            _expandedSnapshot = new HashSet<Guid>();
+            CollectExpanded(TopLevelNodes, _expandedSnapshot);
+        }
         UnsubscribeAll(TopLevelNodes);
         TopLevelNodes.Clear();
 
@@ -756,6 +1243,111 @@ public partial class ManageViewModel : ObservableObject
         _ringGapPx = s.RingGapPx;
         _sliceSpacingDegrees = s.SliceSpacingDegrees;
         _useGlassGradientStyle = s.UseGlassGradientStyle;
+        _shrinkDeepRings = s.ShrinkDeepRings;
+        _saveScalePerScreen = s.SaveScalePerScreen;
+        _uiScaleByScreen = new Dictionary<string, int>(s.UiScaleByScreen ?? new Dictionary<string, int>());
+        _radialIconScalePercent = s.RadialIconScalePercent;
+        _radialLabelsOnHoverOnly = s.RadialLabelsOnHoverOnly;
+        _tileOpenFoldersInNewPage = s.TileOpenFoldersInNewPage;
+        _tileScalePercent = s.TileScalePercent;
+        _classicCardWidthPx = s.ClassicCardWidthPx;
+        _classicSearchSubfolders = s.ClassicSearchSubfolders;
+        _spotlightMaxResults = s.SpotlightMaxResults;
+        _spotlightShowPath = s.SpotlightShowPath;
+        _dockAtTop = s.DockAtTop;
+        _dockIconSizePx = s.DockIconSizePx;
+        _cornerDockSizePx = s.CornerDockSizePx;
+        _radialShowCenterTitle = s.RadialShowCenterTitle;
+        _radialHoverEmphasisPercent = s.RadialHoverEmphasisPercent;
+        _radialShowShortcutPills = s.RadialShowShortcutPills;
+        _classicCardHeightPx = s.ClassicCardHeightPx;
+        _classicShowFolderBadge = s.ClassicShowFolderBadge;
+        _classicShowShortcutBadges = s.ClassicShowShortcutBadges;
+        _tileRandomColors = s.TileRandomColors;
+        _tileShowItemCount = s.TileShowItemCount;
+        _tileSpacingPx = s.TileSpacingPx;
+        _spotlightWidthPx = s.SpotlightWidthPx;
+        _spotlightShowBadges = s.SpotlightShowBadges;
+        _spotlightSearchAllFolders = s.SpotlightSearchAllFolders;
+        _dockShowHints = s.DockShowHints;
+        _dockSpacingPx = s.DockSpacingPx;
+        _dockShowUtilityButtons = s.DockShowUtilityButtons;
+        _cornerDockOpacityPercent = s.CornerDockOpacityPercent;
+        _cornerDockHoverGrowPx = s.CornerDockHoverGrowPx;
+        _cornerDockShowLabel = s.CornerDockShowLabel;
+        _radialHubSizePercent = s.RadialHubSizePercent;
+        _radialBorderWidthPercent = s.RadialBorderWidthPercent;
+        _classicShowBreadcrumbs = s.ClassicShowBreadcrumbs;
+        _classicCardCornerRadiusPx = s.ClassicCardCornerRadiusPx;
+        _classicLabelFontSize = s.ClassicLabelFontSize;
+        _tileCornerRadiusPx = s.TileCornerRadiusPx;
+        _tileShowShortcutKeys = s.TileShowShortcutKeys;
+        _tileLabelFontSize = s.TileLabelFontSize;
+        _spotlightSearchFontSize = s.SpotlightSearchFontSize;
+        _spotlightResultFontSize = s.SpotlightResultFontSize;
+        _spotlightUpperPosition = s.SpotlightUpperPosition;
+        _dockCornerRadiusPx = s.DockCornerRadiusPx;
+        _dockEdgeMarginPx = s.DockEdgeMarginPx;
+        _cornerDockBorderPercent = s.CornerDockBorderPercent;
+        _cornerDockIconSizePx = s.CornerDockIconSizePx;
+        _radialSliceOpacityPercent = s.RadialSliceOpacityPercent;
+        _radialLabelFontScalePercent = s.RadialLabelFontScalePercent;
+        _radialShowPagination = s.RadialShowPagination;
+        _radialLabelMaxChars = s.RadialLabelMaxChars;
+        _classicCardSpacingPx = s.ClassicCardSpacingPx;
+        _classicIconSizePx = s.ClassicIconSizePx;
+        _classicShowSearchBox = s.ClassicShowSearchBox;
+        _classicLabelMaxLines = s.ClassicLabelMaxLines;
+        _tileIconSizePx = s.TileIconSizePx;
+        _tileShowSearchBox = s.TileShowSearchBox;
+        _tileShowTitle = s.TileShowTitle;
+        _tileBrightnessPercent = s.TileBrightnessPercent;
+        _spotlightRowPaddingPx = s.SpotlightRowPaddingPx;
+        _spotlightIconSizePx = s.SpotlightIconSizePx;
+        _spotlightShowHints = s.SpotlightShowHints;
+        _spotlightCornerRadiusPx = s.SpotlightCornerRadiusPx;
+        _spotlightShowUtilityButtons = s.SpotlightShowUtilityButtons;
+        _dockShowTooltips = s.DockShowTooltips;
+        _dockPaddingPx = s.DockPaddingPx;
+        _dockBorderWidthPercent = s.DockBorderWidthPercent;
+        _dockShowSeparator = s.DockShowSeparator;
+        _cornerDockOffsetPx = s.CornerDockOffsetPx;
+        _cornerDockLabelMaxChars = s.CornerDockLabelMaxChars;
+        _cornerDockHideUntilHover = s.CornerDockHideUntilHover;
+        _radialIconTintOnHover = s.RadialIconTintOnHover;
+        _radialLabelBackingPercent = s.RadialLabelBackingPercent;
+        _classicHeaderCornerRadiusPx = s.ClassicHeaderCornerRadiusPx;
+        _classicShowHeaderButtons = s.ClassicShowHeaderButtons;
+        _classicCardBorderWidthPx = s.ClassicCardBorderWidthPx;
+        _tileHeaderFontSize = s.TileHeaderFontSize;
+        _tileShowHeaderButtons = s.TileShowHeaderButtons;
+        _spotlightMaxListHeightPx = s.SpotlightMaxListHeightPx;
+        _spotlightBorderWidthPx = s.SpotlightBorderWidthPx;
+        _spotlightShowSearchIcon = s.SpotlightShowSearchIcon;
+        _spotlightPaddingPx = s.SpotlightPaddingPx;
+        _dockItemCornerRadiusPx = s.DockItemCornerRadiusPx;
+        _dockUtilitySizePx = s.DockUtilitySizePx;
+        _cornerDockShowBorder = s.CornerDockShowBorder;
+        _cornerDockFillColorHex = s.CornerDockFillColorHex;
+        _rememberLastFolder = s.RememberLastFolder;
+        _showLaunchToast = s.ShowLaunchToast;
+        _useNativeNotifications = s.UseNativeNotifications;
+        _blockMenuInFullscreen = s.BlockMenuInFullscreen;
+        _closeOnFocusLoss = s.CloseOnFocusLoss;
+        _backgroundColorHex = s.BackgroundColorHex;
+        _carouselCardWidthPx = s.CarouselCardWidthPx;
+        _carouselCardHeightPx = s.CarouselCardHeightPx;
+        _carouselVisibleCards = s.CarouselVisibleCards;
+        _carouselCenterScalePercent = s.CarouselCenterScalePercent;
+        _carouselSpacingPx = s.CarouselSpacingPx;
+        _carouselCardCornerRadiusPx = s.CarouselCardCornerRadiusPx;
+        _carouselSideOpacityPercent = s.CarouselSideOpacityPercent;
+        _carouselAnimationMs = s.CarouselAnimationMs;
+        _carouselVerticalPositionPercent = s.CarouselVerticalPositionPercent;
+        _carouselShowLabels = s.CarouselShowLabels;
+        _carouselUseTileColors = s.CarouselUseTileColors;
+        _carouselShowItemCount = s.CarouselShowItemCount;
+        _cornerDockFontSize = s.CornerDockFontSize;
         _enableFlickToLaunch = s.EnableFlickToLaunch;
         _enableCustomLayoutSizing = s.EnableCustomLayoutSizing;
         _enableTrackpadScrubbing = s.EnableTrackpadScrubbing;
@@ -856,8 +1448,34 @@ public partial class ManageViewModel : ObservableObject
         RebuildCornerOptions(s.CornerAssignments);
     }
 
+    private static void CollectExpanded(IEnumerable<MenuNodeViewModel> nodes, HashSet<Guid> into)
+    {
+        foreach (var n in nodes)
+        {
+            if (n.IsExpanded)
+                into.Add(n.Id);
+            CollectExpanded(n.Children, into);
+        }
+    }
+
+    private static void RestoreExpanded(IEnumerable<MenuNodeViewModel> nodes, HashSet<Guid> expanded)
+    {
+        foreach (var n in nodes)
+        {
+            n.IsExpanded = expanded.Contains(n.Id);
+            RestoreExpanded(n.Children, expanded);
+        }
+    }
+
     private void LoadNodesIntoTree(MenuNode root)
     {
+        var expanded = _expandedSnapshot;
+        _expandedSnapshot = null;
+        if (expanded is null && TopLevelNodes.Count > 0)
+        {
+            expanded = new HashSet<Guid>();
+            CollectExpanded(TopLevelNodes, expanded);
+        }
         UnsubscribeAll(TopLevelNodes);
         TopLevelNodes.Clear();
         foreach (var child in root.Children)
@@ -867,6 +1485,8 @@ public partial class ManageViewModel : ObservableObject
             TopLevelNodes.Add(vm);
         }
 
+        if (expanded is not null)
+            RestoreExpanded(TopLevelNodes, expanded);
         SelectedNode = TopLevelNodes.FirstOrDefault();
         RefreshValidationAndPreview();
     }
@@ -879,6 +1499,12 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(BlurStrengthPercent));
         OnPropertyChanged(nameof(StartWithSystem));
         OnPropertyChanged(nameof(ScreenMode));
+        if (!string.IsNullOrWhiteSpace(_persianFontFamily) && !PersianFontOptions.Contains(_persianFontFamily))
+            PersianFontOptions.Add(_persianFontFamily);
+        if (!string.IsNullOrWhiteSpace(_englishFontFamily) && !EnglishFontOptions.Contains(_englishFontFamily))
+            EnglishFontOptions.Add(_englishFontFamily);
+        if (!string.IsNullOrWhiteSpace(_preferredScreenName) && !AvailableScreens.Contains(_preferredScreenName))
+            AvailableScreens.Add(_preferredScreenName);
         OnPropertyChanged(nameof(PreferredScreenName));
         OnPropertyChanged(nameof(HitTargetSizePx));
         OnPropertyChanged(nameof(HoverDelayMs));
@@ -909,6 +1535,112 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(RingGapPx));
         OnPropertyChanged(nameof(SliceSpacingDegrees));
         OnPropertyChanged(nameof(UseGlassGradientStyle));
+        OnPropertyChanged(nameof(ShrinkDeepRings));
+        OnPropertyChanged(nameof(SaveScalePerScreen));
+        OnPropertyChanged(nameof(HasScreenScale));
+        OnPropertyChanged(nameof(RadialIconScalePercent));
+        OnPropertyChanged(nameof(RadialLabelsOnHoverOnly));
+        OnPropertyChanged(nameof(TileOpenFoldersInNewPage));
+        OnPropertyChanged(nameof(TileScalePercent));
+        OnPropertyChanged(nameof(ClassicCardWidthPx));
+        OnPropertyChanged(nameof(ClassicSearchSubfolders));
+        OnPropertyChanged(nameof(SpotlightMaxResults));
+        OnPropertyChanged(nameof(SpotlightShowPath));
+        OnPropertyChanged(nameof(DockAtTop));
+        OnPropertyChanged(nameof(DockIconSizePx));
+        OnPropertyChanged(nameof(CornerDockSizePx));
+        OnPropertyChanged(nameof(RadialShowCenterTitle));
+        OnPropertyChanged(nameof(RadialHoverEmphasisPercent));
+        OnPropertyChanged(nameof(RadialShowShortcutPills));
+        OnPropertyChanged(nameof(ClassicCardHeightPx));
+        OnPropertyChanged(nameof(ClassicShowFolderBadge));
+        OnPropertyChanged(nameof(ClassicShowShortcutBadges));
+        OnPropertyChanged(nameof(TileRandomColors));
+        OnPropertyChanged(nameof(TileShowItemCount));
+        OnPropertyChanged(nameof(TileSpacingPx));
+        OnPropertyChanged(nameof(SpotlightWidthPx));
+        OnPropertyChanged(nameof(SpotlightShowBadges));
+        OnPropertyChanged(nameof(SpotlightSearchAllFolders));
+        OnPropertyChanged(nameof(DockShowHints));
+        OnPropertyChanged(nameof(DockSpacingPx));
+        OnPropertyChanged(nameof(DockShowUtilityButtons));
+        OnPropertyChanged(nameof(CornerDockOpacityPercent));
+        OnPropertyChanged(nameof(CornerDockHoverGrowPx));
+        OnPropertyChanged(nameof(CornerDockShowLabel));
+        OnPropertyChanged(nameof(RadialHubSizePercent));
+        OnPropertyChanged(nameof(RadialBorderWidthPercent));
+        OnPropertyChanged(nameof(ClassicShowBreadcrumbs));
+        OnPropertyChanged(nameof(ClassicCardCornerRadiusPx));
+        OnPropertyChanged(nameof(ClassicLabelFontSize));
+        OnPropertyChanged(nameof(TileCornerRadiusPx));
+        OnPropertyChanged(nameof(TileShowShortcutKeys));
+        OnPropertyChanged(nameof(TileLabelFontSize));
+        OnPropertyChanged(nameof(SpotlightSearchFontSize));
+        OnPropertyChanged(nameof(SpotlightResultFontSize));
+        OnPropertyChanged(nameof(SpotlightUpperPosition));
+        OnPropertyChanged(nameof(DockCornerRadiusPx));
+        OnPropertyChanged(nameof(DockEdgeMarginPx));
+        OnPropertyChanged(nameof(CornerDockBorderPercent));
+        OnPropertyChanged(nameof(CornerDockIconSizePx));
+        OnPropertyChanged(nameof(RadialSliceOpacityPercent));
+        OnPropertyChanged(nameof(RadialLabelFontScalePercent));
+        OnPropertyChanged(nameof(RadialShowPagination));
+        OnPropertyChanged(nameof(RadialLabelMaxChars));
+        OnPropertyChanged(nameof(ClassicCardSpacingPx));
+        OnPropertyChanged(nameof(ClassicIconSizePx));
+        OnPropertyChanged(nameof(ClassicShowSearchBox));
+        OnPropertyChanged(nameof(ClassicLabelMaxLines));
+        OnPropertyChanged(nameof(TileIconSizePx));
+        OnPropertyChanged(nameof(TileShowSearchBox));
+        OnPropertyChanged(nameof(TileShowTitle));
+        OnPropertyChanged(nameof(TileBrightnessPercent));
+        OnPropertyChanged(nameof(SpotlightRowPaddingPx));
+        OnPropertyChanged(nameof(SpotlightIconSizePx));
+        OnPropertyChanged(nameof(SpotlightShowHints));
+        OnPropertyChanged(nameof(SpotlightCornerRadiusPx));
+        OnPropertyChanged(nameof(SpotlightShowUtilityButtons));
+        OnPropertyChanged(nameof(DockShowTooltips));
+        OnPropertyChanged(nameof(DockPaddingPx));
+        OnPropertyChanged(nameof(DockBorderWidthPercent));
+        OnPropertyChanged(nameof(DockShowSeparator));
+        OnPropertyChanged(nameof(CornerDockOffsetPx));
+        OnPropertyChanged(nameof(CornerDockLabelMaxChars));
+        OnPropertyChanged(nameof(CornerDockHideUntilHover));
+        OnPropertyChanged(nameof(RadialIconTintOnHover));
+        OnPropertyChanged(nameof(RadialLabelBackingPercent));
+        OnPropertyChanged(nameof(ClassicHeaderCornerRadiusPx));
+        OnPropertyChanged(nameof(ClassicShowHeaderButtons));
+        OnPropertyChanged(nameof(ClassicCardBorderWidthPx));
+        OnPropertyChanged(nameof(TileHeaderFontSize));
+        OnPropertyChanged(nameof(TileShowHeaderButtons));
+        OnPropertyChanged(nameof(SpotlightMaxListHeightPx));
+        OnPropertyChanged(nameof(SpotlightBorderWidthPx));
+        OnPropertyChanged(nameof(SpotlightShowSearchIcon));
+        OnPropertyChanged(nameof(SpotlightPaddingPx));
+        OnPropertyChanged(nameof(DockItemCornerRadiusPx));
+        OnPropertyChanged(nameof(DockUtilitySizePx));
+        OnPropertyChanged(nameof(CornerDockShowBorder));
+        OnPropertyChanged(nameof(CornerDockFillColorHex));
+        OnPropertyChanged(nameof(RememberLastFolder));
+        OnPropertyChanged(nameof(ShowLaunchToast));
+        OnPropertyChanged(nameof(UseNativeNotifications));
+        OnPropertyChanged(nameof(BlockMenuInFullscreen));
+        OnPropertyChanged(nameof(CloseOnFocusLoss));
+        OnPropertyChanged(nameof(BackgroundColorHex));
+        OnPropertyChanged(nameof(CarouselCardWidthPx));
+        OnPropertyChanged(nameof(CarouselCardHeightPx));
+        OnPropertyChanged(nameof(CarouselVisibleCards));
+        OnPropertyChanged(nameof(CarouselCenterScalePercent));
+        OnPropertyChanged(nameof(CarouselSpacingPx));
+        OnPropertyChanged(nameof(CarouselCardCornerRadiusPx));
+        OnPropertyChanged(nameof(CarouselSideOpacityPercent));
+        OnPropertyChanged(nameof(CarouselAnimationMs));
+        OnPropertyChanged(nameof(CarouselVerticalPositionPercent));
+        OnPropertyChanged(nameof(CarouselShowLabels));
+        OnPropertyChanged(nameof(CarouselUseTileColors));
+        OnPropertyChanged(nameof(CarouselShowItemCount));
+        OnPropertyChanged(nameof(CornerDockFontSize));
+        OnScaleEditScreenChanged(ScaleEditScreen);
         OnPropertyChanged(nameof(EnableFlickToLaunch));
         OnPropertyChanged(nameof(EnableCustomLayoutSizing));
         OnPropertyChanged(nameof(EnableTrackpadScrubbing));
@@ -936,7 +1668,242 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSpecificScreenSelected));
     }
 
-    partial void OnSelectedNodeChanged(MenuNodeViewModel? value) => UpdateSelectedNodeErrors(ValidateCurrentTree());
+    partial void OnSelectedNodeChanged(MenuNodeViewModel? value)
+    {
+        UpdateSelectedNodeErrors(ValidateCurrentTree());
+        OnPropertyChanged(nameof(IsRootSelected));
+        OnPropertyChanged(nameof(AddTargetLabel));
+    }
+
+    public string PredefinedShortcutsTitle => PredefinedShortcutCatalog.Title;
+    private readonly IReadOnlyList<PredefinedShortcutGroup> _allShortcutGroups = PredefinedShortcutCatalog.Groups(Program.IsDevLaunch);
+
+    [ObservableProperty]
+    private string _shortcutSearchText = string.Empty;
+
+    partial void OnShortcutSearchTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(PredefinedShortcutGroups));
+        OnPropertyChanged(nameof(HasNoShortcutMatches));
+    }
+
+    public IReadOnlyList<PredefinedShortcutGroup> PredefinedShortcutGroups
+    {
+        get
+        {
+            var q = ShortcutSearchText?.Trim();
+            if (string.IsNullOrEmpty(q))
+                return _allShortcutGroups;
+
+            return _allShortcutGroups
+                .Select(g => new PredefinedShortcutGroup(g.Title, g.Items.Where(i =>
+                    i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    i.Keys.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    i.Description.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList()))
+                .Where(g => g.Items.Count > 0)
+                .ToList();
+        }
+    }
+
+    public bool HasNoShortcutMatches => PredefinedShortcutGroups.Count == 0;
+
+    [RelayCommand]
+    private void UseMenuStyle(string? style)
+    {
+        if (Enum.TryParse<MenuStyleMode>(style, out var mode))
+            MenuStyle = mode;
+    }
+
+    // ── I/O tab ──────────────────────────────────────────────────────────
+    private IReadOnlyList<DeviceInfo> _displayInfos = Array.Empty<DeviceInfo>();
+
+    public ObservableCollection<DeviceSectionViewModel> DeviceSections { get; } = new();
+    public ObservableCollection<SystemInfoGroupViewModel> SystemInfoGroups { get; } = new();
+
+    /// <summary>Plain-text copy of the system information (for bug reports).</summary>
+    public string BuildSystemInfoText() =>
+        string.Join(Environment.NewLine + Environment.NewLine, SystemInfoGroups.Select(g =>
+            g.Title + Environment.NewLine + string.Join(Environment.NewLine, g.Items.Select(i => $"  {i.Label}: {i.Value}"))));
+
+    private async Task LoadSystemInfoAsync()
+    {
+        if (_systemInfo is null)
+            return;
+
+        try
+        {
+            var entries = (await _systemInfo.GetInfoAsync()).ToList();
+            if (_displayInfos.Count > 0)
+            {
+                entries.Insert(Math.Min(entries.Count, entries.FindLastIndex(e => e.Group == "Hardware") + 1),
+                    new SystemInfoEntry("Hardware", "Displays", string.Join(" • ", _displayInfos.Select(d => $"{d.Name} ({d.Detail})"))));
+            }
+
+            SystemInfoGroups.Clear();
+            foreach (var g in entries.GroupBy(e => e.Group))
+                SystemInfoGroups.Add(new SystemInfoGroupViewModel(g.Key, g.ToList()));
+        }
+        catch (Exception ex)
+        {
+            DeviceStatus = $"System info failed: {ex.Message}";
+        }
+    }
+
+    [ObservableProperty]
+    private bool _isScanningDevices;
+
+    [ObservableProperty]
+    private string? _deviceStatus;
+
+    [ObservableProperty]
+    private int _outputVolumePercent = 50;
+
+    private bool _suppressVolumeWrite;
+
+    public bool SupportsVolumeControl => _devices?.SupportsVolumeControl == true;
+
+    /// <summary>Called by the window with the screens Avalonia can see.</summary>
+    public void SetDisplays(IEnumerable<DeviceInfo> displays)
+    {
+        _displayInfos = displays.ToList();
+        RebuildSections(_lastScan);
+    }
+
+    private IReadOnlyList<DeviceInfo> _lastScan = Array.Empty<DeviceInfo>();
+
+    private void RebuildSections(IReadOnlyList<DeviceInfo> scan)
+    {
+        _lastScan = scan;
+        DeviceSections.Clear();
+
+        DeviceSectionViewModel Section(string title, string empty, DeviceKind kind, IEnumerable<DeviceInfo> items) =>
+            new(title, empty, kind, items.Where(d => d.Kind == kind).Select(d => new DeviceRowViewModel(d)).ToList());
+
+        DeviceSections.Add(Section("Displays (output)", "No displays detected.", DeviceKind.Display, _displayInfos));
+        DeviceSections.Add(Section("Audio outputs", "No audio output devices found.", DeviceKind.AudioOutput, scan));
+        DeviceSections.Add(Section("Audio inputs", "No audio input devices found.", DeviceKind.AudioInput, scan));
+        DeviceSections.Add(Section("Keyboards", "No keyboards found.", DeviceKind.Keyboard, scan));
+        DeviceSections.Add(Section("Mice & pointing devices", "No mice found.", DeviceKind.Mouse, scan));
+        DeviceSections.Add(Section("Game controllers", "No controllers connected.", DeviceKind.Controller, scan));
+    }
+
+    [RelayCommand]
+    private async Task RefreshDevicesAsync()
+    {
+        if (_devices is null)
+        {
+            DeviceStatus = "Device detection is not available.";
+            return;
+        }
+
+        IsScanningDevices = true;
+        DeviceStatus = "Scanning devices…";
+        try
+        {
+            await LoadSystemInfoAsync();
+            var scan = await _devices.GetDevicesAsync();
+            RebuildSections(scan);
+            DeviceStatus = $"Found {scan.Count + _displayInfos.Count} devices.";
+
+            if (_devices.SupportsVolumeControl && await _devices.GetOutputVolumeAsync() is { } vol)
+            {
+                _suppressVolumeWrite = true;
+                OutputVolumePercent = vol;
+                _suppressVolumeWrite = false;
+            }
+            OnPropertyChanged(nameof(SupportsVolumeControl));
+        }
+        catch (Exception ex)
+        {
+            DeviceStatus = $"Scan failed: {ex.Message}";
+        }
+        finally
+        {
+            IsScanningDevices = false;
+        }
+    }
+
+    partial void OnOutputVolumePercentChanged(int value)
+    {
+        if (_suppressVolumeWrite || _devices is null)
+            return;
+        _ = _devices.SetOutputVolumeAsync(value);
+    }
+
+    [RelayCommand]
+    private async Task SetDefaultAudioAsync(DeviceRowViewModel? row)
+    {
+        if (row is null || _devices is null)
+            return;
+
+        var result = await _devices.SetDefaultAudioDeviceAsync(row.Kind, row.Info.Id);
+        DeviceStatus = result.Success ? $"Default set to {row.Name}." : result.ErrorMessage;
+        if (result.Success)
+            await RefreshDevicesAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleMicMuteAsync()
+    {
+        if (_devices is null)
+            return;
+        var result = await _devices.ToggleMicMuteAsync();
+        DeviceStatus = result.Success ? "Microphone mute toggled." : result.ErrorMessage;
+    }
+
+    [RelayCommand]
+    private void OpenOsSettingsFor(DeviceSectionViewModel? section)
+    {
+        if (section is null || _devices is null)
+            return;
+        var result = _devices.OpenOsSettings(section.Kind);
+        DeviceStatus = result.Success ? "Opened the system settings." : result.ErrorMessage;
+    }
+
+    [RelayCommand]
+    private void TestRumble()
+    {
+        if (_gamepadService is null)
+            return;
+        _gamepadService.Rumble(0.7f, 350);
+        DeviceStatus = "Sent a rumble pulse to the active controller.";
+    }
+
+    [RelayCommand]
+    private void UseDisplayAsTarget(DeviceRowViewModel? row)
+    {
+        if (row is null)
+            return;
+        ScreenMode = ScreenPreference.SpecificScreen;
+        if (!AvailableScreens.Contains(row.Name))
+            AvailableScreens.Add(row.Name);
+        PreferredScreenName = row.Name;
+        DeviceStatus = $"Menus will open on {row.Name}. Remember to Save.";
+    }
+
+    [RelayCommand]
+    private void EditScaleForDisplay(DeviceRowViewModel? row)
+    {
+        if (row is null)
+            return;
+        SaveScalePerScreen = true;
+        if (!AvailableScreens.Contains(row.Name))
+            AvailableScreens.Add(row.Name);
+        ScaleEditScreen = row.Name;
+        DeviceStatus = $"Edit the scale for {row.Name} in Appearance & Fonts → UI scale.";
+    }
+
+    public bool IsRootSelected => SelectedNode is null;
+
+    /// <summary>Where the next Add button will create its item.</summary>
+    public string AddTargetLabel => SelectedNode is null
+        ? "New items are added to: Root"
+        : SelectedNode.IsCategory
+            ? $"New items are added inside: {SelectedNode.Name}"
+            : $"New items are added next to: {SelectedNode.Name}";
+
+    [RelayCommand]
+    private void SelectRoot() => SelectedNode = null;
     partial void OnMenuStyleChanged(MenuStyleMode value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnThemeChanged(ThemePreference value) { ThemeService.ApplyTheme(value, AccentColorHex); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnAccentColorHexChanged(string? value) { ThemeService.ApplyAccentColor(value); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
@@ -954,6 +1921,7 @@ public partial class ManageViewModel : ObservableObject
             return;
         AppStrings.SetLanguage(value.Code);
         NotifyLocalizedLabels();
+        ApplyLiveAccessibilityAndFonts();
         MarkDirty();
         RefreshValidationAndPreview();
     }
@@ -986,7 +1954,7 @@ public partial class ManageViewModel : ObservableObject
     partial void OnBlurStrengthPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnStartWithSystemChanged(bool value) => MarkDirty();
     partial void OnScreenModeChanged(ScreenPreference value) => MarkDirty();
-    partial void OnPreferredScreenNameChanged(string? value) => MarkDirty();
+    partial void OnPreferredScreenNameChanged(string? value) { if (!_rebuildingOptions) MarkDirty(); }
     partial void OnHitTargetSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnHoverDelayMsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnDwellToClickChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
@@ -1033,7 +2001,8 @@ public partial class ManageViewModel : ObservableObject
             FontScalePercent,
             HighContrastTheme,
             ColorBlindAccent,
-            AccentColorHex);
+            AccentColorHex,
+            BackgroundColorHex);
     partial void OnSoundVolumePercentChanged(int value) => MarkDirty();
     partial void OnEnableNarrationChanged(bool value) => MarkDirty();
     partial void OnCheckUpdatesOnStartupChanged(bool value) => MarkDirty();
@@ -1044,8 +2013,8 @@ public partial class ManageViewModel : ObservableObject
     partial void OnPublishCpuChanged(string value) => MarkDirty();
     partial void OnPublishOutputFolderChanged(string value) => MarkDirty();
     partial void OnPublishSelfContainedChanged(bool value) => MarkDirty();
-    partial void OnConfirmationImageAssetChanged(string value) => MarkDirty();
-    partial void OnConfirmationSoundAssetChanged(string value) => MarkDirty();
+    partial void OnConfirmationImageAssetChanged(string value) { if (!_rebuildingOptions) MarkDirty(); }
+    partial void OnConfirmationSoundAssetChanged(string value) { if (!_rebuildingOptions) MarkDirty(); }
     partial void OnShowInTaskbarChanged(bool value)
     {
         MarkDirty();
@@ -1117,6 +2086,131 @@ public partial class ManageViewModel : ObservableObject
     partial void OnRingGapPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnSliceSpacingDegreesChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnUseGlassGradientStyleChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnBackgroundColorHexChanged(string? value)
+    {
+        ApplyLiveAccessibilityAndFonts();
+        OnPropertyChanged(nameof(BackgroundColorValue));
+        MarkDirty();
+        RefreshValidationAndPreview();
+    }
+
+    /// <summary>Bridge between the hex text box and the color picker.</summary>
+    public Avalonia.Media.Color BackgroundColorValue
+    {
+        get => Avalonia.Media.Color.TryParse(BackgroundColorHex?.Trim() ?? string.Empty, out var c) ? c : Avalonia.Media.Color.Parse("#23262B");
+        set
+        {
+            var hex = $"#{value.R:X2}{value.G:X2}{value.B:X2}";
+            if (!string.Equals(BackgroundColorHex, hex, StringComparison.OrdinalIgnoreCase))
+                BackgroundColorHex = hex;
+        }
+    }
+
+    [RelayCommand]
+    private void ResetBackgroundColor() => BackgroundColorHex = null;
+
+    partial void OnShrinkDeepRingsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialIconScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialLabelsOnHoverOnlyChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileOpenFoldersInNewPageChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicCardWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicSearchSubfoldersChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightMaxResultsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightShowPathChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockAtTopChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockIconSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialShowCenterTitleChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialHoverEmphasisPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialShowShortcutPillsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicCardHeightPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicShowFolderBadgeChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicShowShortcutBadgesChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileRandomColorsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileShowItemCountChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileSpacingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightShowBadgesChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightSearchAllFoldersChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockShowHintsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockSpacingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockShowUtilityButtonsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockOpacityPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockHoverGrowPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockShowLabelChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialHubSizePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialBorderWidthPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicShowBreadcrumbsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicCardCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicLabelFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileShowShortcutKeysChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileLabelFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightSearchFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightResultFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightUpperPositionChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockEdgeMarginPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockBorderPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockIconSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialSliceOpacityPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialLabelFontScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialShowPaginationChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialLabelMaxCharsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicCardSpacingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicIconSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicShowSearchBoxChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicLabelMaxLinesChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileIconSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileShowSearchBoxChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileShowTitleChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileBrightnessPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightRowPaddingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightIconSizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightShowHintsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightShowUtilityButtonsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockShowTooltipsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockPaddingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockBorderWidthPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockShowSeparatorChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockOffsetPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockLabelMaxCharsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockHideUntilHoverChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialIconTintOnHoverChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRadialLabelBackingPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicHeaderCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicShowHeaderButtonsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnClassicCardBorderWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileHeaderFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnTileShowHeaderButtonsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightMaxListHeightPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightBorderWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightShowSearchIconChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnSpotlightPaddingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockItemCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnDockUtilitySizePxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockShowBorderChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockFillColorHexChanged(string? value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnRememberLastFolderChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnShowLaunchToastChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnUseNativeNotificationsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnBlockMenuInFullscreenChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCloseOnFocusLossChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselCardWidthPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselCardHeightPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselVisibleCardsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselCenterScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselSpacingPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselCardCornerRadiusPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselSideOpacityPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselAnimationMsChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselVerticalPositionPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselShowLabelsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselUseTileColorsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCarouselShowItemCountChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnCornerDockFontSizeChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableFlickToLaunchChanged(bool value) => MarkDirty();
     partial void OnEnableCustomLayoutSizingChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnableTrackpadScrubbingChanged(bool value) => MarkDirty();
@@ -1252,6 +2346,111 @@ public partial class ManageViewModel : ObservableObject
             RingGapPx = RingGapPx,
             SliceSpacingDegrees = SliceSpacingDegrees,
             UseGlassGradientStyle = UseGlassGradientStyle,
+            ShrinkDeepRings = ShrinkDeepRings,
+            SaveScalePerScreen = SaveScalePerScreen,
+            UiScaleByScreen = new Dictionary<string, int>(_uiScaleByScreen),
+            RadialIconScalePercent = RadialIconScalePercent,
+            RadialLabelsOnHoverOnly = RadialLabelsOnHoverOnly,
+            TileOpenFoldersInNewPage = TileOpenFoldersInNewPage,
+            TileScalePercent = TileScalePercent,
+            ClassicCardWidthPx = ClassicCardWidthPx,
+            ClassicSearchSubfolders = ClassicSearchSubfolders,
+            SpotlightMaxResults = SpotlightMaxResults,
+            SpotlightShowPath = SpotlightShowPath,
+            DockAtTop = DockAtTop,
+            DockIconSizePx = DockIconSizePx,
+            CornerDockSizePx = CornerDockSizePx,
+            RadialShowCenterTitle = RadialShowCenterTitle,
+            RadialHoverEmphasisPercent = RadialHoverEmphasisPercent,
+            RadialShowShortcutPills = RadialShowShortcutPills,
+            ClassicCardHeightPx = ClassicCardHeightPx,
+            ClassicShowFolderBadge = ClassicShowFolderBadge,
+            ClassicShowShortcutBadges = ClassicShowShortcutBadges,
+            TileRandomColors = TileRandomColors,
+            TileShowItemCount = TileShowItemCount,
+            TileSpacingPx = TileSpacingPx,
+            SpotlightWidthPx = SpotlightWidthPx,
+            SpotlightShowBadges = SpotlightShowBadges,
+            SpotlightSearchAllFolders = SpotlightSearchAllFolders,
+            DockShowHints = DockShowHints,
+            DockSpacingPx = DockSpacingPx,
+            DockShowUtilityButtons = DockShowUtilityButtons,
+            CornerDockOpacityPercent = CornerDockOpacityPercent,
+            CornerDockHoverGrowPx = CornerDockHoverGrowPx,
+            CornerDockShowLabel = CornerDockShowLabel,
+            RadialHubSizePercent = RadialHubSizePercent,
+            RadialBorderWidthPercent = RadialBorderWidthPercent,
+            ClassicShowBreadcrumbs = ClassicShowBreadcrumbs,
+            ClassicCardCornerRadiusPx = ClassicCardCornerRadiusPx,
+            ClassicLabelFontSize = ClassicLabelFontSize,
+            TileCornerRadiusPx = TileCornerRadiusPx,
+            TileShowShortcutKeys = TileShowShortcutKeys,
+            TileLabelFontSize = TileLabelFontSize,
+            SpotlightSearchFontSize = SpotlightSearchFontSize,
+            SpotlightResultFontSize = SpotlightResultFontSize,
+            SpotlightUpperPosition = SpotlightUpperPosition,
+            DockCornerRadiusPx = DockCornerRadiusPx,
+            DockEdgeMarginPx = DockEdgeMarginPx,
+            CornerDockBorderPercent = CornerDockBorderPercent,
+            CornerDockIconSizePx = CornerDockIconSizePx,
+            RadialSliceOpacityPercent = RadialSliceOpacityPercent,
+            RadialLabelFontScalePercent = RadialLabelFontScalePercent,
+            RadialShowPagination = RadialShowPagination,
+            RadialLabelMaxChars = RadialLabelMaxChars,
+            ClassicCardSpacingPx = ClassicCardSpacingPx,
+            ClassicIconSizePx = ClassicIconSizePx,
+            ClassicShowSearchBox = ClassicShowSearchBox,
+            ClassicLabelMaxLines = ClassicLabelMaxLines,
+            TileIconSizePx = TileIconSizePx,
+            TileShowSearchBox = TileShowSearchBox,
+            TileShowTitle = TileShowTitle,
+            TileBrightnessPercent = TileBrightnessPercent,
+            SpotlightRowPaddingPx = SpotlightRowPaddingPx,
+            SpotlightIconSizePx = SpotlightIconSizePx,
+            SpotlightShowHints = SpotlightShowHints,
+            SpotlightCornerRadiusPx = SpotlightCornerRadiusPx,
+            SpotlightShowUtilityButtons = SpotlightShowUtilityButtons,
+            DockShowTooltips = DockShowTooltips,
+            DockPaddingPx = DockPaddingPx,
+            DockBorderWidthPercent = DockBorderWidthPercent,
+            DockShowSeparator = DockShowSeparator,
+            CornerDockOffsetPx = CornerDockOffsetPx,
+            CornerDockLabelMaxChars = CornerDockLabelMaxChars,
+            CornerDockHideUntilHover = CornerDockHideUntilHover,
+            RadialIconTintOnHover = RadialIconTintOnHover,
+            RadialLabelBackingPercent = RadialLabelBackingPercent,
+            ClassicHeaderCornerRadiusPx = ClassicHeaderCornerRadiusPx,
+            ClassicShowHeaderButtons = ClassicShowHeaderButtons,
+            ClassicCardBorderWidthPx = ClassicCardBorderWidthPx,
+            TileHeaderFontSize = TileHeaderFontSize,
+            TileShowHeaderButtons = TileShowHeaderButtons,
+            SpotlightMaxListHeightPx = SpotlightMaxListHeightPx,
+            SpotlightBorderWidthPx = SpotlightBorderWidthPx,
+            SpotlightShowSearchIcon = SpotlightShowSearchIcon,
+            SpotlightPaddingPx = SpotlightPaddingPx,
+            DockItemCornerRadiusPx = DockItemCornerRadiusPx,
+            DockUtilitySizePx = DockUtilitySizePx,
+            CornerDockShowBorder = CornerDockShowBorder,
+            CornerDockFillColorHex = CornerDockFillColorHex,
+            RememberLastFolder = RememberLastFolder,
+            ShowLaunchToast = ShowLaunchToast,
+            UseNativeNotifications = UseNativeNotifications,
+            BlockMenuInFullscreen = BlockMenuInFullscreen,
+            CloseOnFocusLoss = CloseOnFocusLoss,
+            BackgroundColorHex = BackgroundColorHex,
+            CarouselCardWidthPx = CarouselCardWidthPx,
+            CarouselCardHeightPx = CarouselCardHeightPx,
+            CarouselVisibleCards = CarouselVisibleCards,
+            CarouselCenterScalePercent = CarouselCenterScalePercent,
+            CarouselSpacingPx = CarouselSpacingPx,
+            CarouselCardCornerRadiusPx = CarouselCardCornerRadiusPx,
+            CarouselSideOpacityPercent = CarouselSideOpacityPercent,
+            CarouselAnimationMs = CarouselAnimationMs,
+            CarouselVerticalPositionPercent = CarouselVerticalPositionPercent,
+            CarouselShowLabels = CarouselShowLabels,
+            CarouselUseTileColors = CarouselUseTileColors,
+            CarouselShowItemCount = CarouselShowItemCount,
+            CornerDockFontSize = CornerDockFontSize,
             EnableFlickToLaunch = EnableFlickToLaunch,
             EnableCustomLayoutSizing = EnableCustomLayoutSizing,
             EnableTrackpadScrubbing = EnableTrackpadScrubbing,
@@ -1546,8 +2745,26 @@ public partial class ManageViewModel : ObservableObject
         {
             var match = FindViewModelById(TopLevelNodes, selectId.Value);
             if (match is not null)
+            {
+                ExpandAncestors(TopLevelNodes, match.Id);
                 SelectedNode = match;
+            }
         }
+    }
+
+    private static bool ExpandAncestors(IEnumerable<MenuNodeViewModel> nodes, Guid id)
+    {
+        foreach (var n in nodes)
+        {
+            if (n.Id == id)
+                return true;
+            if (ExpandAncestors(n.Children, id))
+            {
+                n.IsExpanded = true;
+                return true;
+            }
+        }
+        return false;
     }
 
     private static MenuNodeViewModel? FindViewModelById(IEnumerable<MenuNodeViewModel> nodes, Guid id)

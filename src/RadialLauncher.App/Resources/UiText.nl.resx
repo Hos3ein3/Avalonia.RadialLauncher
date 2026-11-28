@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Appearance &amp; Fonts" xml:space="preserve"><value>Uiterlijk &amp; lettertypen</value></data>
+  <data name="Themes" xml:space="preserve"><value>Thema's</value></data>
+  <data name="Features &amp; System" xml:space="preserve"><value>Functies &amp; systeem</value></data>
+  <data name="Predefined Shortcuts" xml:space="preserve"><value>Vooraf gedefinieerde sneltoetsen</value></data>
+  <data name="Media (myMedia)" xml:space="preserve"><value>Media (myMedia)</value></data>
+  <data name="I/O Devices" xml:space="preserve"><value>I/O-apparaten</value></data>
+  <data name="Key Binding" xml:space="preserve"><value>Toetsbinding</value></data>
+  <data name="Radial" xml:space="preserve"><value>Radiaal</value></data>
+  <data name="Classic" xml:space="preserve"><value>Klassiek</value></data>
+  <data name="Windows 8 Tiles" xml:space="preserve"><value>Windows 8-tegels</value></data>
+  <data name="Spotlight" xml:space="preserve"><value>Spotlight</value></data>
+  <data name="Dock Bar" xml:space="preserve"><value>Dockbalk</value></data>
+  <data name="Carousel" xml:space="preserve"><value>Carrousel</value></data>
+  <data name="Corner Docks" xml:space="preserve"><value>Hoekdocks</value></data>
+  <data name="Appearance &amp; Display" xml:space="preserve"><value>Uiterlijk &amp; weergave</value></data>
+  <data name="Menu style" xml:space="preserve"><value>Menustijl</value></data>
+  <data name="Theme" xml:space="preserve"><value>Thema</value></data>
+  <data name="English font" xml:space="preserve"><value>Engels lettertype</value></data>
+  <data name="Persian font" xml:space="preserve"><value>Perzisch lettertype</value></data>
+  <data name="Language (Restart required)" xml:space="preserve"><value>Taal (herstart vereist)</value></data>
+  <data name="Focus accent color" xml:space="preserve"><value>Accentkleur voor focus</value></data>
+  <data name="Background color" xml:space="preserve"><value>Achtergrondkleur</value></data>
+  <data name="Target screen" xml:space="preserve"><value>Doelscherm</value></data>
+  <data name="Reset" xml:space="preserve"><value>Herstellen</value></data>
+  <data name="Reset Defaults" xml:space="preserve"><value>Standaardwaarden herstellen</value></data>
+  <data name="Capture" xml:space="preserve"><value>Vastleggen</value></data>
+  <data name="Clear" xml:space="preserve"><value>Wissen</value></data>
+  <data name="Copy" xml:space="preserve"><value>Kopiëren</value></data>
+  <data name="Delete" xml:space="preserve"><value>Verwijderen</value></data>
+  <data name="Duplicate" xml:space="preserve"><value>Dupliceren</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Sluiten</value></data>
+  <data name="Browse..." xml:space="preserve"><value>Bladeren...</value></data>
+  <data name="Pick..." xml:space="preserve"><value>Kiezen...</value></data>
+  <data name="Detect" xml:space="preserve"><value>Detecteren</value></data>
+  <data name="Rescan" xml:space="preserve"><value>Opnieuw scannen</value></data>
+  <data name="Exit" xml:space="preserve"><value>Afsluiten</value></data>
+  <data name="Settings" xml:space="preserve"><value>Instellingen</value></data>
+  <data name="Manage Menu" xml:space="preserve"><value>Menu beheren</value></data>
+  <data name="Close (Esc)" xml:space="preserve"><value>Sluiten (Esc)</value></data>
+  <data name="Back (Backspace)" xml:space="preserve"><value>Terug (Backspace)</value></data>
+  <data name="Go Back" xml:space="preserve"><value>Ga terug</value></data>
+  <data name="Menu Structure" xml:space="preserve"><value>Menustructuur</value></data>
+  <data name="Root (Home)" xml:space="preserve"><value>Hoofdniveau (Home)</value></data>
+  <data name="Item Details" xml:space="preserve"><value>Itemdetails</value></data>
+  <data name="Name *" xml:space="preserve"><value>Naam *</value></data>
+  <data name="Category" xml:space="preserve"><value>Categorie</value></data>
+  <data name="App" xml:space="preserve"><value>App</value></data>
+  <data name="Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Shortcut" xml:space="preserve"><value>Snelkoppeling</value></data>
+  <data name="Add from Installed Apps..." xml:space="preserve"><value>Toevoegen uit geïnstalleerde apps...</value></data>
+  <data name="Create OS Shortcut" xml:space="preserve"><value>Snelkoppeling in OS maken</value></data>
+  <data name="Menu Shortcut Key (optional)" xml:space="preserve"><value>Menusneltoets (optioneel)</value></data>
+  <data name="Icon Path (optional)" xml:space="preserve"><value>Pictogrampad (optioneel)</value></data>
+  <data name="Working Directory (optional)" xml:space="preserve"><value>Werkmap (optioneel)</value></data>
+  <data name="Arguments (optional)" xml:space="preserve"><value>Argumenten (optioneel)</value></data>
+  <data name="Run in terminal" xml:space="preserve"><value>Uitvoeren in terminal</value></data>
+  <data name="Test Launch" xml:space="preserve"><value>Testopstart</value></data>
+  <data name="Test Shortcut" xml:space="preserve"><value>Snelkoppeling testen</value></data>
+  <data name="Launch Type" xml:space="preserve"><value>Opstarttype</value></data>
+  <data name="Command" xml:space="preserve"><value>Opdracht</value></data>
+  <data name="Captured Keyboard Shortcut *" xml:space="preserve"><value>Vastgelegde sneltoets *</value></data>
+  <data name="Filter items..." xml:space="preserve"><value>Items filteren...</value></data>
+  <data name="Type to filter tiles..." xml:space="preserve"><value>Typ om tegels te filteren...</value></data>
+  <data name="Search apps, categories, shortcuts..." xml:space="preserve"><value>Zoek apps, categorieën, snelkoppelingen...</value></data>
+  <data name="Search shortcuts by name, keys or description..." xml:space="preserve"><value>Zoek sneltoetsen op naam, toetsen of beschrijving...</value></data>
+  <data name="No shortcuts match your search." xml:space="preserve"><value>Geen sneltoetsen gevonden.</value></data>
+  <data name="Common system shortcuts. Copy one, then paste it into a Shortcut item in the Menu Editor." xml:space="preserve"><value>Veelgebruikte systeemsneltoetsen. Kopieer er een en plak die in een Snelkoppeling-item in de Menu-editor.</value></data>
+  <data name="Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Sound feedback" xml:space="preserve"><value>Geluidsfeedback</value></data>
+  <data name="Reduce animations" xml:space="preserve"><value>Animaties beperken</value></data>
+  <data name="Auto-close timeout (sec)" xml:space="preserve"><value>Automatisch sluiten na (sec)</value></data>
+  <data name="Always on top" xml:space="preserve"><value>Altijd bovenaan</value></data>
+  <data name="Activation fallback" xml:space="preserve"><value>Terugvaloptie bij activering</value></data>
+  <data name="Fullscreen game warning" xml:space="preserve"><value>Waarschuwing volledig-scherm-game</value></data>
+  <data name="Focus test" xml:space="preserve"><value>Focustest</value></data>
+  <data name="Test show menu in 5 seconds" xml:space="preserve"><value>Menu over 5 seconden tonen (test)</value></data>
+  <data name="Interaction &amp; Behaviour" xml:space="preserve"><value>Interactie &amp; gedrag</value></data>
+  <data name="Menu Behaviour" xml:space="preserve"><value>Menugedrag</value></data>
+  <data name="System &amp; OS Integration" xml:space="preserve"><value>Systeem- &amp; OS-integratie</value></data>
+  <data name="System &amp; Integrations" xml:space="preserve"><value>Systeem &amp; integraties</value></data>
+  <data name="Remember folder" xml:space="preserve"><value>Map onthouden</value></data>
+  <data name="Focus" xml:space="preserve"><value>Focus</value></data>
+  <data name="Launch feedback" xml:space="preserve"><value>Opstartfeedback</value></data>
+  <data name="System notifications" xml:space="preserve"><value>Systeemmeldingen</value></data>
+  <data name="Fullscreen apps" xml:space="preserve"><value>Apps op volledig scherm</value></data>
+  <data name="This system" xml:space="preserve"><value>Dit systeem</value></data>
+  <data name="Start with system" xml:space="preserve"><value>Starten met systeem</value></data>
+  <data name="Run in background" xml:space="preserve"><value>Op de achtergrond draaien</value></data>
+  <data name="Show in taskbar" xml:space="preserve"><value>Tonen in taakbalk</value></data>
+  <data name="Show in status bar" xml:space="preserve"><value>Tonen in statusbalk</value></data>
+  <data name="Show date and time" xml:space="preserve"><value>Datum en tijd tonen</value></data>
+  <data name="Power Menu" xml:space="preserve"><value>Energiemenu</value></data>
+  <data name="Recent Launches" xml:space="preserve"><value>Recente starts</value></data>
+  <data name="Running Apps" xml:space="preserve"><value>Actieve apps</value></data>
+  <data name="Media Controls" xml:space="preserve"><value>Mediabediening</value></data>
+  <data name="Timer / Pomodoro" xml:space="preserve"><value>Timer / Pomodoro</value></data>
+  <data name="Presentation / Focus" xml:space="preserve"><value>Presentatie / Focus</value></data>
+  <data name="Audio &amp; Display Devices" xml:space="preserve"><value>Audio- &amp; weergaveapparaten</value></data>
+  <data name="Input &amp; Output Devices" xml:space="preserve"><value>Invoer- &amp; uitvoerapparaten</value></data>
+  <data name="Open OS settings" xml:space="preserve"><value>OS-instellingen openen</value></data>
+  <data name="Set as default" xml:space="preserve"><value>Als standaard instellen</value></data>
+  <data name="Use as target screen" xml:space="preserve"><value>Als doelscherm gebruiken</value></data>
+  <data name="Test rumble" xml:space="preserve"><value>Trilling testen</value></data>
+  <data name="Toggle microphone mute" xml:space="preserve"><value>Microfoon dempen aan/uit</value></data>
+  <data name="DEFAULT" xml:space="preserve"><value>STANDAARD</value></data>
+  <data name="Radial Appearance" xml:space="preserve"><value>Radiaal uiterlijk</value></data>
+  <data name="Radial Interaction" xml:space="preserve"><value>Radiale interactie</value></data>
+  <data name="Radial Menu" xml:space="preserve"><value>Radiaal menu</value></data>
+  <data name="Classic Window" xml:space="preserve"><value>Klassiek venster</value></data>
+  <data name="Classic Cards" xml:space="preserve"><value>Klassieke kaarten</value></data>
+  <data name="Tile Behaviour" xml:space="preserve"><value>Tegelgedrag</value></data>
+  <data name="Spotlight Search" xml:space="preserve"><value>Spotlight-zoekopdracht</value></data>
+  <data name="Spotlight Results" xml:space="preserve"><value>Spotlight-resultaten</value></data>
+  <data name="Dock Layout" xml:space="preserve"><value>Dockindeling</value></data>
+  <data name="Carousel Cards" xml:space="preserve"><value>Carrouselkaarten</value></data>
+  <data name="Screen Corner Docks (1/4 Circles)" xml:space="preserve"><value>Schermhoekdocks (kwartcirkels)</value></data>
+  <data name="Use Radial as the menu style" xml:space="preserve"><value>Radiaal als menustijl gebruiken</value></data>
+  <data name="Use Classic as the menu style" xml:space="preserve"><value>Klassiek als menustijl gebruiken</value></data>
+  <data name="Use Windows 8 Tiles as the menu style" xml:space="preserve"><value>Windows 8-tegels als menustijl gebruiken</value></data>
+  <data name="Use Spotlight as the menu style" xml:space="preserve"><value>Spotlight als menustijl gebruiken</value></data>
+  <data name="Use Dock Bar as the menu style" xml:space="preserve"><value>Dockbalk als menustijl gebruiken</value></data>
+  <data name="Use Carousel as the menu style" xml:space="preserve"><value>Carrousel als menustijl gebruiken</value></data>
+  <data name="Confirm Action" xml:space="preserve"><value>Actie bevestigen</value></data>
+  <data name="Please confirm before running this command" xml:space="preserve"><value>Bevestig voordat deze opdracht wordt uitgevoerd</value></data>
+  <data name="Are you sure you want to run &quot;{0}&quot;?" xml:space="preserve"><value>Weet je zeker dat je "{0}" wilt uitvoeren?</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Bevestigen</value></data>
+  <data name="Continue" xml:space="preserve"><value>Doorgaan</value></data>
+  <data name="Save" xml:space="preserve"><value>Opslaan</value></data>
+  <data name="Discard" xml:space="preserve"><value>Verwerpen</value></data>
+  <data name="Unsaved Changes" xml:space="preserve"><value>Niet-opgeslagen wijzigingen</value></data>
+  <data name="You have unsaved edits to your menu or settings. Choose whether to save or discard them." xml:space="preserve"><value>Je hebt niet-opgeslagen wijzigingen in je menu of instellingen. Kies of je ze wilt opslaan of verwerpen.</value></data>
+  <data name="Enter timer duration in minutes:" xml:space="preserve"><value>Voer de timerduur in minuten in:</value></data>
+  <data name="Start Timer" xml:space="preserve"><value>Timer starten</value></data>
+  <data name="Custom Timer (minutes)" xml:space="preserve"><value>Aangepaste timer (minuten)</value></data>
+  <data name="Launched" xml:space="preserve"><value>Gestart</value></data>
+  <data name="Menu blocked" xml:space="preserve"><value>Menu geblokkeerd</value></data>
+  <data name="Check now" xml:space="preserve"><value>Nu controleren</value></data>
+  <data name="Open Trigger Wizard..." xml:space="preserve"><value>Triggerwizard openen...</value></data>
+  <data name="Show APP / KEY / item-count badges" xml:space="preserve"><value>APP- / KEY- / aantalbadges tonen</value></data>
+  <data name="Show Manage / Settings / Close buttons" xml:space="preserve"><value>Knoppen Beheren / Instellingen / Sluiten tonen</value></data>
+  <data name="Show the keyboard / controller hint bar" xml:space="preserve"><value>Toetsenbord-/controllerhints tonen</value></data>
+  <data name="Show a notification after an item launches" xml:space="preserve"><value>Melding tonen nadat een item is gestart</value></data>
+  <data name="Close the menu when it loses focus" xml:space="preserve"><value>Menu sluiten wanneer het de focus verliest</value></data>
+  <data name="Play subtle hover and click sounds" xml:space="preserve"><value>Subtiele hover- en klikgeluiden afspelen</value></data>
+  <data name="Disable fade and scale transitions" xml:space="preserve"><value>Fade- en schaalovergangen uitschakelen</value></data>
+  <data name="This computer" xml:space="preserve"><value>Deze computer</value></data>
+  <data name="Copy system info" xml:space="preserve"><value>Systeeminfo kopiëren</value></data>
+</root>

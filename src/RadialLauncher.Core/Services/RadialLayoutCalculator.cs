@@ -20,7 +20,8 @@ public static class RadialLayoutCalculator
         double availableHeight,
         int ringCount,
         double minHubRadius = 48.0,
-        double uiScale = 1.0)
+        double uiScale = 1.0,
+        bool shrinkToFit = true)
     {
         var safeRings = Math.Max(1, ringCount);
         var maxRadius = Math.Max(80.0, (Math.Min(availableWidth, availableHeight) / 2.0) - 24.0);
@@ -31,7 +32,10 @@ public static class RadialLayoutCalculator
         var ringGap = 4.0;
 
         var idealTotal = idealHub + (safeRings * idealRingThickness) + ((safeRings - 1) * ringGap);
-        var scale = idealTotal > maxRadius ? maxRadius / idealTotal : 1.0;
+        // shrinkToFit=false keeps every ring at its ideal size; the caller supplies enough room instead.
+        var scale = shrinkToFit && idealTotal > maxRadius ? maxRadius / idealTotal : 1.0;
+        if (!shrinkToFit)
+            maxRadius = Math.Max(maxRadius, idealTotal);
 
         var hubRadius = Math.Max(minHubRadius * Math.Min(1.0, scale + 0.15), idealHub * scale);
         var remaining = Math.Max(40.0, maxRadius - hubRadius - ((safeRings - 1) * ringGap));

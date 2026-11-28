@@ -48,7 +48,8 @@ internal static class DialogOverlay
 
         PositionFullScreen(window, settings, owner);
 
-        var factor = Math.Clamp(settings.UiScalePercent / 100.0, 0.5, 3.0);
+        ScreenScale.ResolveInto(window, settings);
+        var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
         card.HorizontalAlignment = HorizontalAlignment.Center;
         card.VerticalAlignment = VerticalAlignment.Center;
         window.Content = new Grid

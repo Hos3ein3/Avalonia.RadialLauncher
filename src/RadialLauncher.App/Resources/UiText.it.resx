@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Appearance &amp; Fonts" xml:space="preserve"><value>Aspetto e caratteri</value></data>
+  <data name="Themes" xml:space="preserve"><value>Temi</value></data>
+  <data name="Features &amp; System" xml:space="preserve"><value>Funzioni e sistema</value></data>
+  <data name="Predefined Shortcuts" xml:space="preserve"><value>Scorciatoie predefinite</value></data>
+  <data name="Media (myMedia)" xml:space="preserve"><value>Media (myMedia)</value></data>
+  <data name="I/O Devices" xml:space="preserve"><value>Dispositivi I/O</value></data>
+  <data name="Key Binding" xml:space="preserve"><value>Associazione tasti</value></data>
+  <data name="Radial" xml:space="preserve"><value>Radiale</value></data>
+  <data name="Classic" xml:space="preserve"><value>Classico</value></data>
+  <data name="Windows 8 Tiles" xml:space="preserve"><value>Riquadri Windows 8</value></data>
+  <data name="Spotlight" xml:space="preserve"><value>Spotlight</value></data>
+  <data name="Dock Bar" xml:space="preserve"><value>Barra dock</value></data>
+  <data name="Carousel" xml:space="preserve"><value>Carosello</value></data>
+  <data name="Corner Docks" xml:space="preserve"><value>Dock agli angoli</value></data>
+  <data name="Appearance &amp; Display" xml:space="preserve"><value>Aspetto e schermo</value></data>
+  <data name="Menu style" xml:space="preserve"><value>Stile del menu</value></data>
+  <data name="Theme" xml:space="preserve"><value>Tema</value></data>
+  <data name="English font" xml:space="preserve"><value>Carattere inglese</value></data>
+  <data name="Persian font" xml:space="preserve"><value>Carattere persiano</value></data>
+  <data name="Language (Restart required)" xml:space="preserve"><value>Lingua (riavvio necessario)</value></data>
+  <data name="Focus accent color" xml:space="preserve"><value>Colore di accento del focus</value></data>
+  <data name="Background color" xml:space="preserve"><value>Colore di sfondo</value></data>
+  <data name="Target screen" xml:space="preserve"><value>Schermo di destinazione</value></data>
+  <data name="Reset" xml:space="preserve"><value>Ripristina</value></data>
+  <data name="Reset Defaults" xml:space="preserve"><value>Ripristina predefiniti</value></data>
+  <data name="Capture" xml:space="preserve"><value>Cattura</value></data>
+  <data name="Clear" xml:space="preserve"><value>Cancella</value></data>
+  <data name="Copy" xml:space="preserve"><value>Copia</value></data>
+  <data name="Delete" xml:space="preserve"><value>Elimina</value></data>
+  <data name="Duplicate" xml:space="preserve"><value>Duplica</value></data>
+  <data name="Dismiss" xml:space="preserve"><value>Chiudi</value></data>
+  <data name="Browse..." xml:space="preserve"><value>Sfoglia...</value></data>
+  <data name="Pick..." xml:space="preserve"><value>Scegli...</value></data>
+  <data name="Detect" xml:space="preserve"><value>Rileva</value></data>
+  <data name="Rescan" xml:space="preserve"><value>Riscansiona</value></data>
+  <data name="Exit" xml:space="preserve"><value>Esci</value></data>
+  <data name="Settings" xml:space="preserve"><value>Impostazioni</value></data>
+  <data name="Manage Menu" xml:space="preserve"><value>Gestisci menu</value></data>
+  <data name="Close (Esc)" xml:space="preserve"><value>Chiudi (Esc)</value></data>
+  <data name="Back (Backspace)" xml:space="preserve"><value>Indietro (Backspace)</value></data>
+  <data name="Go Back" xml:space="preserve"><value>Torna indietro</value></data>
+  <data name="Menu Structure" xml:space="preserve"><value>Struttura del menu</value></data>
+  <data name="Root (Home)" xml:space="preserve"><value>Radice (Home)</value></data>
+  <data name="Item Details" xml:space="preserve"><value>Dettagli elemento</value></data>
+  <data name="Name *" xml:space="preserve"><value>Nome *</value></data>
+  <data name="Category" xml:space="preserve"><value>Categoria</value></data>
+  <data name="App" xml:space="preserve"><value>App</value></data>
+  <data name="Script" xml:space="preserve"><value>Script</value></data>
+  <data name="Shortcut" xml:space="preserve"><value>Scorciatoia</value></data>
+  <data name="Add from Installed Apps..." xml:space="preserve"><value>Aggiungi dalle app installate...</value></data>
+  <data name="Create OS Shortcut" xml:space="preserve"><value>Crea scorciatoia di sistema</value></data>
+  <data name="Menu Shortcut Key (optional)" xml:space="preserve"><value>Tasto rapido del menu (facoltativo)</value></data>
+  <data name="Icon Path (optional)" xml:space="preserve"><value>Percorso icona (facoltativo)</value></data>
+  <data name="Working Directory (optional)" xml:space="preserve"><value>Cartella di lavoro (facoltativa)</value></data>
+  <data name="Arguments (optional)" xml:space="preserve"><value>Argomenti (facoltativi)</value></data>
+  <data name="Run in terminal" xml:space="preserve"><value>Esegui nel terminale</value></data>
+  <data name="Test Launch" xml:space="preserve"><value>Prova avvio</value></data>
+  <data name="Test Shortcut" xml:space="preserve"><value>Prova scorciatoia</value></data>
+  <data name="Launch Type" xml:space="preserve"><value>Tipo di avvio</value></data>
+  <data name="Command" xml:space="preserve"><value>Comando</value></data>
+  <data name="Captured Keyboard Shortcut *" xml:space="preserve"><value>Scorciatoia da tastiera catturata *</value></data>
+  <data name="Filter items..." xml:space="preserve"><value>Filtra elementi...</value></data>
+  <data name="Type to filter tiles..." xml:space="preserve"><value>Digita per filtrare i riquadri...</value></data>
+  <data name="Search apps, categories, shortcuts..." xml:space="preserve"><value>Cerca app, categorie, scorciatoie...</value></data>
+  <data name="Search shortcuts by name, keys or description..." xml:space="preserve"><value>Cerca scorciatoie per nome, tasti o descrizione...</value></data>
+  <data name="No shortcuts match your search." xml:space="preserve"><value>Nessuna scorciatoia corrisponde alla ricerca.</value></data>
+  <data name="Common system shortcuts. Copy one, then paste it into a Shortcut item in the Menu Editor." xml:space="preserve"><value>Scorciatoie di sistema comuni. Copiane una e incollala in un elemento Scorciatoia nell'editor del menu.</value></data>
+  <data name="Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Sound feedback" xml:space="preserve"><value>Feedback sonoro</value></data>
+  <data name="Reduce animations" xml:space="preserve"><value>Riduci animazioni</value></data>
+  <data name="Auto-close timeout (sec)" xml:space="preserve"><value>Chiusura automatica (sec)</value></data>
+  <data name="Always on top" xml:space="preserve"><value>Sempre in primo piano</value></data>
+  <data name="Activation fallback" xml:space="preserve"><value>Alternativa di attivazione</value></data>
+  <data name="Fullscreen game warning" xml:space="preserve"><value>Avviso gioco a schermo intero</value></data>
+  <data name="Focus test" xml:space="preserve"><value>Test del focus</value></data>
+  <data name="Test show menu in 5 seconds" xml:space="preserve"><value>Prova: mostra il menu tra 5 secondi</value></data>
+  <data name="Interaction &amp; Behaviour" xml:space="preserve"><value>Interazione e comportamento</value></data>
+  <data name="Menu Behaviour" xml:space="preserve"><value>Comportamento del menu</value></data>
+  <data name="System &amp; OS Integration" xml:space="preserve"><value>Integrazione con il sistema</value></data>
+  <data name="System &amp; Integrations" xml:space="preserve"><value>Sistema e integrazioni</value></data>
+  <data name="Remember folder" xml:space="preserve"><value>Ricorda cartella</value></data>
+  <data name="Focus" xml:space="preserve"><value>Focus</value></data>
+  <data name="Launch feedback" xml:space="preserve"><value>Feedback all'avvio</value></data>
+  <data name="System notifications" xml:space="preserve"><value>Notifiche di sistema</value></data>
+  <data name="Fullscreen apps" xml:space="preserve"><value>App a schermo intero</value></data>
+  <data name="This system" xml:space="preserve"><value>Questo sistema</value></data>
+  <data name="Start with system" xml:space="preserve"><value>Avvia con il sistema</value></data>
+  <data name="Run in background" xml:space="preserve"><value>Esegui in background</value></data>
+  <data name="Show in taskbar" xml:space="preserve"><value>Mostra nella barra delle applicazioni</value></data>
+  <data name="Show in status bar" xml:space="preserve"><value>Mostra nella barra di stato</value></data>
+  <data name="Show date and time" xml:space="preserve"><value>Mostra data e ora</value></data>
+  <data name="Power Menu" xml:space="preserve"><value>Menu di alimentazione</value></data>
+  <data name="Recent Launches" xml:space="preserve"><value>Avvii recenti</value></data>
+  <data name="Running Apps" xml:space="preserve"><value>App in esecuzione</value></data>
+  <data name="Media Controls" xml:space="preserve"><value>Controlli multimediali</value></data>
+  <data name="Timer / Pomodoro" xml:space="preserve"><value>Timer / Pomodoro</value></data>
+  <data name="Presentation / Focus" xml:space="preserve"><value>Presentazione / Focus</value></data>
+  <data name="Audio &amp; Display Devices" xml:space="preserve"><value>Dispositivi audio e display</value></data>
+  <data name="Input &amp; Output Devices" xml:space="preserve"><value>Dispositivi di ingresso e uscita</value></data>
+  <data name="Open OS settings" xml:space="preserve"><value>Apri impostazioni di sistema</value></data>
+  <data name="Set as default" xml:space="preserve"><value>Imposta come predefinito</value></data>
+  <data name="Use as target screen" xml:space="preserve"><value>Usa come schermo di destinazione</value></data>
+  <data name="Test rumble" xml:space="preserve"><value>Prova vibrazione</value></data>
+  <data name="Toggle microphone mute" xml:space="preserve"><value>Attiva/disattiva muto microfono</value></data>
+  <data name="DEFAULT" xml:space="preserve"><value>PREDEFINITO</value></data>
+  <data name="Radial Appearance" xml:space="preserve"><value>Aspetto radiale</value></data>
+  <data name="Radial Interaction" xml:space="preserve"><value>Interazione radiale</value></data>
+  <data name="Radial Menu" xml:space="preserve"><value>Menu radiale</value></data>
+  <data name="Classic Window" xml:space="preserve"><value>Finestra classica</value></data>
+  <data name="Classic Cards" xml:space="preserve"><value>Schede classiche</value></data>
+  <data name="Tile Behaviour" xml:space="preserve"><value>Comportamento dei riquadri</value></data>
+  <data name="Spotlight Search" xml:space="preserve"><value>Ricerca Spotlight</value></data>
+  <data name="Spotlight Results" xml:space="preserve"><value>Risultati Spotlight</value></data>
+  <data name="Dock Layout" xml:space="preserve"><value>Layout del dock</value></data>
+  <data name="Carousel Cards" xml:space="preserve"><value>Schede del carosello</value></data>
+  <data name="Screen Corner Docks (1/4 Circles)" xml:space="preserve"><value>Dock agli angoli (quarti di cerchio)</value></data>
+  <data name="Use Radial as the menu style" xml:space="preserve"><value>Usa Radiale come stile del menu</value></data>
+  <data name="Use Classic as the menu style" xml:space="preserve"><value>Usa Classico come stile del menu</value></data>
+  <data name="Use Windows 8 Tiles as the menu style" xml:space="preserve"><value>Usa Riquadri Windows 8 come stile del menu</value></data>
+  <data name="Use Spotlight as the menu style" xml:space="preserve"><value>Usa Spotlight come stile del menu</value></data>
+  <data name="Use Dock Bar as the menu style" xml:space="preserve"><value>Usa Barra dock come stile del menu</value></data>
+  <data name="Use Carousel as the menu style" xml:space="preserve"><value>Usa Carosello come stile del menu</value></data>
+  <data name="Confirm Action" xml:space="preserve"><value>Conferma azione</value></data>
+  <data name="Please confirm before running this command" xml:space="preserve"><value>Conferma prima di eseguire questo comando</value></data>
+  <data name="Are you sure you want to run &quot;{0}&quot;?" xml:space="preserve"><value>Vuoi davvero eseguire "{0}"?</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Conferma</value></data>
+  <data name="Continue" xml:space="preserve"><value>Continua</value></data>
+  <data name="Save" xml:space="preserve"><value>Salva</value></data>
+  <data name="Discard" xml:space="preserve"><value>Scarta</value></data>
+  <data name="Unsaved Changes" xml:space="preserve"><value>Modifiche non salvate</value></data>
+  <data name="You have unsaved edits to your menu or settings. Choose whether to save or discard them." xml:space="preserve"><value>Hai modifiche non salvate al menu o alle impostazioni. Scegli se salvarle o scartarle.</value></data>
+  <data name="Enter timer duration in minutes:" xml:space="preserve"><value>Inserisci la durata del timer in minuti:</value></data>
+  <data name="Start Timer" xml:space="preserve"><value>Avvia timer</value></data>
+  <data name="Custom Timer (minutes)" xml:space="preserve"><value>Timer personalizzato (minuti)</value></data>
+  <data name="Launched" xml:space="preserve"><value>Avviato</value></data>
+  <data name="Menu blocked" xml:space="preserve"><value>Menu bloccato</value></data>
+  <data name="Check now" xml:space="preserve"><value>Controlla ora</value></data>
+  <data name="Open Trigger Wizard..." xml:space="preserve"><value>Apri procedura guidata trigger...</value></data>
+  <data name="Show APP / KEY / item-count badges" xml:space="preserve"><value>Mostra badge APP / KEY / numero elementi</value></data>
+  <data name="Show Manage / Settings / Close buttons" xml:space="preserve"><value>Mostra i pulsanti Gestisci / Impostazioni / Chiudi</value></data>
+  <data name="Show the keyboard / controller hint bar" xml:space="preserve"><value>Mostra la barra dei suggerimenti tastiera / controller</value></data>
+  <data name="Show a notification after an item launches" xml:space="preserve"><value>Mostra una notifica dopo l'avvio di un elemento</value></data>
+  <data name="Close the menu when it loses focus" xml:space="preserve"><value>Chiudi il menu quando perde il focus</value></data>
+  <data name="Play subtle hover and click sounds" xml:space="preserve"><value>Riproduci suoni discreti al passaggio e al clic</value></data>
+  <data name="Disable fade and scale transitions" xml:space="preserve"><value>Disattiva le transizioni di dissolvenza e scala</value></data>
+  <data name="This computer" xml:space="preserve"><value>Questo computer</value></data>
+  <data name="Copy system info" xml:space="preserve"><value>Copia info di sistema</value></data>
+</root>

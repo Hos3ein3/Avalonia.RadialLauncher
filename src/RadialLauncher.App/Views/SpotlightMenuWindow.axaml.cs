@@ -41,15 +41,15 @@ public partial class SpotlightMenuWindow : Window
 
             var bmp = GetCachedBitmap(entry.Node.IconPath);
             Control iconControl = bmp is not null
-                ? new Image { Source = bmp, Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center }
+                ? new Image { Source = bmp, Width = Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48), Height = Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48), VerticalAlignment = VerticalAlignment.Center }
                 : new PathIcon
                 {
                     Data = BuiltInIcons.GetGeometry(
                         entry.Node.Type == MenuNodeType.Category
                             ? (entry.Node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? entry.Node.IconPath : "builtin:folder")
                             : (entry.Node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? entry.Node.IconPath : "ui:app")),
-                    Width = 18,
-                    Height = 18,
+                    Width = Math.Round(Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48) * 0.6),
+                    Height = Math.Round(Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48) * 0.6),
                     VerticalAlignment = VerticalAlignment.Center
                 };
 
@@ -59,14 +59,15 @@ public partial class SpotlightMenuWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    new TextBlock { Text = entry.Node.Name, FontWeight = FontWeight.SemiBold, FontSize = 14 },
-                    new TextBlock { Text = entry.PathLabel, FontSize = 11, Opacity = 0.65 }
+                    new TextBlock { Text = entry.Node.Name, FontWeight = FontWeight.SemiBold, FontSize = Math.Clamp(_vm?.Settings.SpotlightResultFontSize ?? 17, 12, 26) },
+                    new TextBlock { Text = entry.PathLabel, FontSize = Math.Max(10, Math.Clamp(_vm?.Settings.SpotlightResultFontSize ?? 17, 12, 26) - 4), Opacity = 0.65, IsVisible = _vm?.Settings.SpotlightShowPath != false }
                 }
             };
 
             var badge = new TextBlock
             {
                 Text = entry.BadgeLabel,
+                IsVisible = _vm?.Settings.SpotlightShowBadges != false,
                 FontSize = 10,
                 FontWeight = FontWeight.Bold,
                 Opacity = 0.7,
@@ -77,7 +78,7 @@ public partial class SpotlightMenuWindow : Window
             {
                 ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
                 ColumnSpacing = 10,
-                Margin = new Thickness(4, 3),
+                Margin = new Thickness(4, Math.Clamp(_vm?.Settings.SpotlightRowPaddingPx ?? 3, 0, 16)),
                 Children = { iconControl, stack, badge }
             };
             Grid.SetColumn(stack, 1);
@@ -100,18 +101,46 @@ public partial class SpotlightMenuWindow : Window
     public void PrepareAndShow()
     {
         SearchBox.Text = string.Empty;
-        _vm?.ResetToRoot();
+        if (_vm?.Settings.RememberLastFolder != true)
+            _vm?.ResetToRoot();
         if (_vm is not null)
         {
-            UiScale.Apply(this, _vm.Settings, baseWidth: 580);
+            UiScale.Apply(this, _vm.Settings, baseWidth: Math.Clamp(_vm.Settings.SpotlightWidthPx, 520, 1400));
             ConfigureTransparency(_vm.Settings);
+            SearchBox.FontSize = Math.Clamp(_vm.Settings.SpotlightSearchFontSize, 12, 30);
+            SurfaceBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.SpotlightCornerRadiusPx, 0, 40));
+            SpotlightHints.IsVisible = _vm.Settings.SpotlightShowHints;
+            SpotlightSearchIcon.IsVisible = _vm.Settings.SpotlightShowSearchIcon;
+            ResultsList.MaxHeight = Math.Clamp(_vm.Settings.SpotlightMaxListHeightPx, 200, 900);
+            SurfaceBorder.BorderThickness = new Thickness(Math.Clamp(_vm.Settings.SpotlightBorderWidthPx, 0, 6));
+            SurfaceBorder.Padding = new Thickness(Math.Clamp(_vm.Settings.SpotlightPaddingPx, 4, 40));
+            var utility = _vm.Settings.SpotlightShowUtilityButtons;
+            SpotlightManageBtn.IsVisible = utility;
+            SpotlightSettingsBtn.IsVisible = utility;
+            SpotlightCloseBtn.IsVisible = utility;
         }
         _clockTimer?.Stop();
         _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 15.0);
         RefreshResults();
         UpdateTimerBadge();
         Show();
+        if (_vm?.Settings.SpotlightUpperPosition == true)
+            Avalonia.Threading.Dispatcher.UIThread.Post(PositionUpperThird, Avalonia.Threading.DispatcherPriority.Loaded);
         WindowFocusHelper.BringToFront(this, SearchBox);
+    }
+
+    /// <summary>Spotlight-style placement: horizontally centered, in the upper part of the screen.</summary>
+    private void PositionUpperThird()
+    {
+        if (_vm is null || ScreenScale.ResolveTargetScreen(Screens, _vm.Settings) is not { } screen)
+            return;
+
+        var scale = WindowFocusHelper.UnitsPerDip(screen.Scaling);
+        var area = screen.WorkingArea;
+        var winW = (int)Math.Round(Bounds.Width * scale);
+        Position = new PixelPoint(
+            area.X + Math.Max(0, (area.Width - winW) / 2),
+            area.Y + (int)Math.Round(area.Height * 0.14));
     }
 
     private void ConfigureTransparency(AppSettings settings) =>
@@ -144,12 +173,13 @@ public partial class SpotlightMenuWindow : Window
         var q = SearchBox.Text?.Trim() ?? string.Empty;
         var results = new List<SpotlightEntry>();
 
-        if (string.IsNullOrEmpty(q))
+        if (string.IsNullOrEmpty(q) || !_vm.Settings.SpotlightSearchAllFolders)
         {
             var currentPath = _vm.CenterTitle;
             foreach (var child in _vm.CurrentItems)
             {
                 if (!child.IsEnabled) continue;
+                if (!string.IsNullOrEmpty(q) && !child.Name.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
 
                 var badge = child.Type == MenuNodeType.Category
                     ? $"{child.Children.Count} items"
@@ -181,7 +211,7 @@ public partial class SpotlightMenuWindow : Window
             Collect(_vm.OpenRingCategories[0], string.Empty);
         }
 
-        ResultsList.ItemsSource = results.Take(40).ToList();
+        ResultsList.ItemsSource = results.Take(Math.Clamp(_vm.Settings.SpotlightMaxResults, 5, 60)).ToList();
         if (results.Count > 0)
             ResultsList.SelectedIndex = 0;
     }

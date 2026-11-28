@@ -217,3 +217,29 @@ public interface IAudioDisplayService
     Task<LaunchResult> ExecuteAudioActionAsync(string action, CancellationToken cancellationToken = default);
     Task<LaunchResult> ExecuteDisplayActionAsync(string action, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Enumerates audio, pointing, keyboard and controller hardware and exposes the changes the OS allows.</summary>
+public interface IDeviceInventoryService
+{
+    /// <summary>Audio outputs/inputs, mice, keyboards and controllers (displays come from the UI toolkit).</summary>
+    Task<IReadOnlyList<DeviceInfo>> GetDevicesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Makes the audio device the system default. Where the OS offers no scripting hook this opens its sound settings.</summary>
+    Task<LaunchResult> SetDefaultAudioDeviceAsync(DeviceKind kind, string id, CancellationToken cancellationToken = default);
+
+    Task<int?> GetOutputVolumeAsync(CancellationToken cancellationToken = default);
+    Task<LaunchResult> SetOutputVolumeAsync(int percent, CancellationToken cancellationToken = default);
+    Task<LaunchResult> ToggleMicMuteAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Opens the OS settings page that manages this kind of device.</summary>
+    LaunchResult OpenOsSettings(DeviceKind kind);
+
+    /// <summary>True when <see cref="SetOutputVolumeAsync"/> can work on this OS.</summary>
+    bool SupportsVolumeControl { get; }
+}
+
+/// <summary>Collects everything useful about the machine and OS the launcher runs on.</summary>
+public interface ISystemInfoService
+{
+    Task<IReadOnlyList<SystemInfoEntry>> GetInfoAsync(CancellationToken cancellationToken = default);
+}

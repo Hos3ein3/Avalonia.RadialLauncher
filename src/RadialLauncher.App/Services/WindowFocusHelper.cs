@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using RadialLauncher.Core.Interfaces;
@@ -108,6 +109,28 @@ internal static class WindowFocusHelper
         var opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
         var applied = BackdropBlur.Apply(window, window, settings, fillOpacity: opacity);
         window.Opacity = applied ? 1.0 : opacity;
+    }
+
+    /// <summary>Sizes and positions a window to cover the preferred (or primary) screen.</summary>
+    public static void PositionFullScreen(Window window, AppSettings settings)
+    {
+        Screen? screen = null;
+        if (settings.ScreenMode == ScreenPreference.SpecificScreen && !string.IsNullOrWhiteSpace(settings.PreferredScreenName))
+        {
+            screen = window.Screens.All.FirstOrDefault(s =>
+                string.Equals(s.DisplayName, settings.PreferredScreenName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        screen ??= window.Screens.Primary ?? window.Screens.All.FirstOrDefault();
+        if (screen is null)
+            return;
+
+        var scale = UnitsPerDip(screen.Scaling);
+        var bounds = screen.Bounds;
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.Position = new PixelPoint(bounds.X, bounds.Y);
+        window.Width = bounds.Width / scale;
+        window.Height = Math.Max(400, (bounds.Height / scale) - 1);
     }
 
     /// <summary>Avalonia screen/window coordinates are device pixels on Windows/Linux but points on macOS.</summary>

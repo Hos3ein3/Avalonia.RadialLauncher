@@ -27,7 +27,8 @@ public enum MenuStyleMode
     Classic = 2,
     Windows8Tiles = 3,
     Spotlight = 4,
-    DockBar = 5
+    DockBar = 5,
+    Carousel = 6
 }
 
 public enum TileSize

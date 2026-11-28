@@ -126,7 +126,8 @@ public partial class RadialMenuWindow : Window
 
         if (DataContext is RadialMenuViewModel vm)
         {
-            vm.ResetToRoot();
+            if (!vm.Settings.RememberLastFolder)
+                vm.ResetToRoot();
             _autoCloseSeconds = vm.Settings.AutoCloseSeconds;
             PositionOnTargetScreen(vm.Settings);
             ConfigureTransparencyAndBlur(vm.Settings);
@@ -194,8 +195,9 @@ public partial class RadialMenuWindow : Window
 
     private void PositionOnTargetScreen(AppSettings settings)
     {
+        ScreenScale.ResolveInto(this, settings);
         var blurFullScreen = settings.EnableBlur && (_capabilities?.IsBlurSupported() ?? false);
-        var uiScale = settings.UiScalePercent / 100.0;
+        var uiScale = settings.EffectiveUiScalePercent / 100.0;
         var baseSize = 540.0 * uiScale;
 
         if (_platform is null || _platform.IsLinux)
@@ -245,9 +247,11 @@ public partial class RadialMenuWindow : Window
             return;
         }
 
+        var area = targetScreen.WorkingArea;
+        if (!settings.ShrinkDeepRings)
+            baseSize = Math.Max(baseSize, Math.Min(area.Width, area.Height) / scale);
         Width = baseSize;
         Height = baseSize;
-        var area = targetScreen.WorkingArea;
         var winW = (int)Math.Round(Width * scale);
         var winH = (int)Math.Round(Height * scale);
         var targetX = area.X + Math.Max(0, (area.Width - winW) / 2);

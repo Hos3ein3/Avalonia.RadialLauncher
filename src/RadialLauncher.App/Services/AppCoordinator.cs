@@ -58,6 +58,7 @@ public sealed class AppCoordinator
     private TileMenuWindow? _tileWindow;
     private SpotlightMenuWindow? _spotlightWindow;
     private DockMenuWindow? _dockWindow;
+    private CarouselMenuWindow? _carouselWindow;
     private ManageWindow? _manageWindow;
     private HelpWindow? _helpWindow;
     private Guid? _lastActiveProfileId;
@@ -94,6 +95,7 @@ public sealed class AppCoordinator
         _configStore = configStore;
         _processLauncher = processLauncher;
         _platform = platform;
+        ScreenScale.CursorProvider = () => _platform.TryGetCursorPosition();
         _capabilities = capabilities;
         _iconDetector = iconDetector;
         _soundFeedback = soundFeedback;
@@ -307,7 +309,7 @@ public sealed class AppCoordinator
         _oskWindow = new OnScreenKeyboardWindow(
             _syntheticInput,
             _currentConfig.Settings.OskLayout,
-            _currentConfig.Settings.UiScalePercent,
+            _currentConfig.Settings.EffectiveUiScalePercent,
             _currentConfig.Settings.HighContrastTheme);
         _oskWindow.Opacity = _currentConfig.Settings.HighContrastTheme ? 1.0 : Math.Clamp(_currentConfig.Settings.OpacityPercent / 100.0, 0.30, 1.0);
         _oskWindow.Closed += (_, _) => _oskWindow = null;
@@ -391,6 +393,7 @@ public sealed class AppCoordinator
         _radialWindow?.Close();
         _tileWindow?.Close();
         _dockWindow?.Close();
+        _carouselWindow?.Close();
         _spotlightWindow?.Close();
         _classicWindow?.Close();
     }
@@ -404,7 +407,7 @@ public sealed class AppCoordinator
         ResolveAndApplyActiveProfile(showPopupIfChanged: false);
         SyncBackgroundShutdownMode(_currentConfig.Settings.RunInBackground);
         _radialMenuViewModel.RecentItems = await _launchHistory.GetRecentAsync();
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder);
         await SyncGamepadStateAsync(_currentConfig.Settings.EnableGamepad);
         SyncCornerDocks();
         StartProfileMonitorTimer();
@@ -519,7 +522,7 @@ public sealed class AppCoordinator
                 if (_currentConfig.Settings.RunInBackground)
                     return;
                 if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
-                    _spotlightWindow is not null || _dockWindow is not null || _manageWindow is not null ||
+                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _manageWindow is not null ||
                     _helpWindow is not null)
                     return;
                 if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -703,7 +706,7 @@ public sealed class AppCoordinator
         {
             if (_currentConfig.Settings.EnableGamepadRumble)
                 _gamepad.Rumble(0.35f, 65);
-            if (Avalonia.Media.Color.TryParse(_currentConfig.Settings.AccentColorHex, out var accent))
+            if (Avalonia.Media.Color.TryParse(ThemeService.ResolveAccentHex(_currentConfig.Settings) ?? string.Empty, out var accent))
                 _gamepad.SetLightbarColor(accent.R, accent.G, accent.B);
         }
 
@@ -711,6 +714,12 @@ public sealed class AppCoordinator
         {
             _fullscreenWarningShown = true;
             ShowToast("Fullscreen Game Detected", "The menu may be hidden. Use borderless/windowed-fullscreen in the game.");
+        }
+
+        if (_currentConfig.Settings.BlockMenuInFullscreen && WindowFocusHelper.IsExclusiveFullscreenForeground(null))
+        {
+            ShowToast("Menu blocked", "A fullscreen app is in front. Leave fullscreen or turn off 'Block menu in fullscreen' in Settings.");
+            return;
         }
 
         var effectiveStyle = _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle);
@@ -733,6 +742,12 @@ public sealed class AppCoordinator
             return;
         }
 
+        if (effectiveStyle == MenuStyleMode.Carousel)
+        {
+            ShowCarouselMenu();
+            return;
+        }
+
         if (effectiveStyle == MenuStyleMode.Classic)
         {
             var reason = _currentConfig.Settings.MenuStyle == MenuStyleMode.Auto && !_capabilities.IsTransparencySupported()
@@ -746,12 +761,12 @@ public sealed class AppCoordinator
 
         if (_radialWindow is not null)
         {
-            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
             _radialWindow.PrepareAndShow();
             return;
         }
 
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _radialWindow = new RadialMenuWindow(_radialMenuViewModel, _platform, _capabilities, _soundFeedback);
         _radialWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _radialWindow.ManageRequested += () => ShowManageWindow(0);
@@ -768,6 +783,7 @@ public sealed class AppCoordinator
             _logger.LogWarning("Transparency fallback triggered: {Reason}", reason);
             ShowClassicMenu(reason);
         };
+        AttachFocusLossClose(_radialWindow);
         _radialWindow.Closed += (_, _) => { _radialWindow = null; OnTrackedWindowClosed(); };
         _radialWindow.PrepareAndShow();
     }
@@ -778,16 +794,17 @@ public sealed class AppCoordinator
 
         if (_classicWindow is not null)
         {
-            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
             _classicWindow.PrepareAndShow(fallbackReason);
             return;
         }
 
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _classicWindow = new ClassicMenuWindow(_radialMenuViewModel, _soundFeedback);
         _classicWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _classicWindow.ManageRequested += () => ShowManageWindow(0);
         _classicWindow.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(_classicWindow);
         _classicWindow.Closed += (_, _) => { _classicWindow = null; OnTrackedWindowClosed(); };
         _classicWindow.PrepareAndShow(fallbackReason);
     }
@@ -798,16 +815,17 @@ public sealed class AppCoordinator
 
         if (_tileWindow is not null)
         {
-            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
             _tileWindow.PrepareAndShow();
             return;
         }
 
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _tileWindow = new TileMenuWindow(_radialMenuViewModel, _capabilities, _soundFeedback);
         _tileWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _tileWindow.ManageRequested += () => ShowManageWindow(0);
         _tileWindow.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(_tileWindow);
         _tileWindow.Closed += (_, _) => { _tileWindow = null; OnTrackedWindowClosed(); };
         _tileWindow.PrepareAndShow();
     }
@@ -817,16 +835,17 @@ public sealed class AppCoordinator
         var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
         if (_spotlightWindow is not null)
         {
-            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
             _spotlightWindow.PrepareAndShow();
             return;
         }
 
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _spotlightWindow = new SpotlightMenuWindow(_radialMenuViewModel, _capabilities, _soundFeedback);
         _spotlightWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _spotlightWindow.ManageRequested += () => ShowManageWindow(0);
         _spotlightWindow.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(_spotlightWindow);
         _spotlightWindow.Closed += (_, _) => { _spotlightWindow = null; OnTrackedWindowClosed(); };
         _spotlightWindow.PrepareAndShow();
     }
@@ -836,18 +855,39 @@ public sealed class AppCoordinator
         var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
         if (_dockWindow is not null)
         {
-            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+            _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
             _dockWindow.PrepareAndShow();
             return;
         }
 
-        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: true, effectiveRoot: activeRoot);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _dockWindow = new DockMenuWindow(_radialMenuViewModel, _capabilities, _soundFeedback);
         _dockWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _dockWindow.ManageRequested += () => ShowManageWindow(0);
         _dockWindow.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(_dockWindow);
         _dockWindow.Closed += (_, _) => { _dockWindow = null; OnTrackedWindowClosed(); };
         _dockWindow.PrepareAndShow();
+    }
+
+    private void ShowCarouselMenu()
+    {
+        var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
+
+        if (_carouselWindow is not null)
+        {
+            _carouselWindow.PrepareAndShow();
+            return;
+        }
+
+        _carouselWindow = new CarouselMenuWindow(_radialMenuViewModel, _capabilities, _soundFeedback);
+        _carouselWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
+        _carouselWindow.ManageRequested += () => ShowManageWindow(0);
+        _carouselWindow.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(_carouselWindow);
+        _carouselWindow.Closed += (_, _) => { _carouselWindow = null; OnTrackedWindowClosed(); };
+        _carouselWindow.PrepareAndShow();
     }
 
     public async void ShowManageWindow(int initialTabIndex = 0)
@@ -886,6 +926,20 @@ public sealed class AppCoordinator
         WindowFocusHelper.BringToFront(_manageWindow);
     }
 
+    /// <summary>Closes a menu window shortly after it loses focus (Settings → Features → Close menu when it loses focus).</summary>
+    private void AttachFocusLossClose(Window window)
+    {
+        window.Deactivated += async (_, _) =>
+        {
+            if (!_currentConfig.Settings.CloseOnFocusLoss)
+                return;
+
+            await Task.Delay(300);
+            if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true)
+                window.Close();
+        };
+    }
+
     private void ResetCachedMenuWindows()
     {
         _radialWindow?.Close();
@@ -898,6 +952,8 @@ public sealed class AppCoordinator
         _spotlightWindow = null;
         _dockWindow?.Close();
         _dockWindow = null;
+        _carouselWindow?.Close();
+        _carouselWindow = null;
     }
 
     public void ShowHelpWindow()
@@ -1008,6 +1064,9 @@ public sealed class AppCoordinator
             if (result.Success)
                 await _launchHistory.RecordLaunchAsync(node);
         }
+
+        if (result.Success && _currentConfig.Settings.ShowLaunchToast)
+            ShowToast("Launched", node.Name);
 
         if (!result.Success)
         {
@@ -1282,7 +1341,7 @@ public sealed class AppCoordinator
                 Background = cardBrush,
                 Child = new TextBlock
                 {
-                    Text = $"Are you sure you want to run \"{appName}\"?",
+                    Text = string.Format(AppStrings.Translate("Are you sure you want to run \"{0}\"?"), appName),
                     FontSize = 14.5,
                     Foreground = textBrush,
                     TextWrapping = TextWrapping.Wrap
@@ -1316,6 +1375,38 @@ public sealed class AppCoordinator
         });
     }
 
+    /// <summary>macOS (osascript) and Linux (notify-send) system notifications. Returns false when unavailable.</summary>
+    private bool TryShowNativeNotification(string title, string message)
+    {
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                static string Esc(string v) => v.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                var psi = new System.Diagnostics.ProcessStartInfo("/usr/bin/osascript") { UseShellExecute = false, CreateNoWindow = true };
+                psi.ArgumentList.Add("-e");
+                psi.ArgumentList.Add($"display notification \"{Esc(message)}\" with title \"{Esc(title)}\"");
+                System.Diagnostics.Process.Start(psi);
+                return true;
+            }
+
+            if (OperatingSystem.IsLinux() && (_services.GetService<ICommandAvailabilityChecker>()?.IsCommandAvailable("notify-send") ?? false))
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("notify-send") { UseShellExecute = false, CreateNoWindow = true };
+                psi.ArgumentList.Add(title);
+                psi.ArgumentList.Add(message);
+                System.Diagnostics.Process.Start(psi);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Native notification failed; using the in-app toast.");
+        }
+
+        return false;
+    }
+
     private void ShowToast(string title, string message)
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -1323,6 +1414,9 @@ public sealed class AppCoordinator
             Dispatcher.UIThread.Post(() => ShowToast(title, message));
             return;
         }
+
+        if (_currentConfig.Settings.UseNativeNotifications && TryShowNativeNotification(title, message))
+            return;
 
         try
         {

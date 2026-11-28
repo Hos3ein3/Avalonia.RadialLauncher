@@ -44,6 +44,12 @@ public partial class ManageWindow : Window
             .Select((s, i) => string.IsNullOrWhiteSpace(s.DisplayName) ? $"Screen {i + 1}" : s.DisplayName!)
             .ToList();
         viewModel.SetAvailableScreens(screenNames);
+        viewModel.SetDisplays(Screens.All.Select((s, i) => new DeviceInfo(
+            DeviceKind.Display,
+            screenNames[i],
+            screenNames[i],
+            $"{s.Bounds.Width}×{s.Bounds.Height} px • scaling {s.Scaling:0.##}×{(s.IsPrimary ? " • primary" : string.Empty)}",
+            s.IsPrimary)));
         PreviewRadialControl.SliceReordered += (ring, from, to) => viewModel.ReorderPreviewSlice(ring, from, to);
         viewModel.PropertyChanged += OnViewModelPreviewPropertyChanged;
         viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
@@ -729,8 +735,8 @@ public partial class ManageWindow : Window
 
         if (ShortcutCaptureHint is not null)
             ShortcutCaptureHint.Text = _shortcutCapturing
-                ? "Now press the key combination you want to capture. Press Escape to cancel."
-                : "Press Capture, then press the key combination you want this item to send.";
+                ? "Now press the key combination you want to capture. Press Escape to cancel. (OS-reserved combos can't be captured; type them, e.g. Cmd+Ctrl+Shift+4.)"
+                : "Press Capture, then press the key combination you want this item to send, or type it directly.";
 
         if (_shortcutCapturing)
             ShortcutCaptureBox?.Focus();
@@ -748,7 +754,9 @@ public partial class ManageWindow : Window
 
     private void OnShortcutCaptureKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_vm?.SelectedNode is null || !_vm.SelectedNode.IsShortcut)
+        // Outside capture mode the box is a normal text field, so OS-reserved combos
+        // (e.g. macOS screenshot keys, which the OS swallows) can be typed by hand.
+        if (_vm?.SelectedNode is null || !_vm.SelectedNode.IsShortcut || !_shortcutCapturing)
             return;
 
         // Escape cancels capture without saving
@@ -916,8 +924,98 @@ public partial class ManageWindow : Window
         Focus();
     }
 
+    // ── Generic "press a key" capture for text fields (open-menu hotkey, item shortcut key) ──
+    private Button? _textCaptureBtn;
+    private Action<string>? _textCaptureApply;
+    private bool _textCaptureCombo;
+
+    private void BeginTextCapture(object? sender, Action<string> apply, bool combo)
+    {
+        if (sender is not Button btn)
+            return;
+
+        var wasSame = ReferenceEquals(_textCaptureBtn, btn);
+        EndTextCapture();
+        if (wasSame)
+            return;
+
+        _textCaptureBtn = btn;
+        _textCaptureApply = apply;
+        _textCaptureCombo = combo;
+        btn.Content = "Press key…";
+        Focus();
+    }
+
+    private void EndTextCapture()
+    {
+        if (_textCaptureBtn is not null)
+            _textCaptureBtn.Content = "Capture";
+        _textCaptureBtn = null;
+        _textCaptureApply = null;
+    }
+
+    private async void OnCopySystemInfoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || Clipboard is null)
+            return;
+
+        await Clipboard.SetTextAsync(_vm.BuildSystemInfoText());
+        _vm.DeviceStatus = "System information copied to the clipboard.";
+    }
+
+    private async void OnCopyPredefinedShortcutClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string keys } || Clipboard is null || _vm is null)
+            return;
+
+        await Clipboard.SetTextAsync(keys);
+        _vm.IsStatusError = false;
+        _vm.StatusMessage = $"Copied {keys}";
+    }
+
+    private void OnCaptureOpenMenuShortcutClicked(object? sender, RoutedEventArgs e) =>
+        BeginTextCapture(sender, v => { if (_vm is not null) _vm.OpenMenuShortcut = v; }, combo: true);
+
+    private void OnCaptureItemShortcutKeyClicked(object? sender, RoutedEventArgs e) =>
+        BeginTextCapture(sender, v => { if (_vm?.SelectedNode is not null) _vm.SelectedNode.ShortcutKey = v; }, combo: false);
+
+    private bool HandleTextCaptureKey(KeyEventArgs e)
+    {
+        if (_textCaptureApply is null)
+            return false;
+
+        e.Handled = true;
+        if (IsModifierOnlyKey(e.Key))
+            return true;
+
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        {
+            EndTextCapture();
+            return true;
+        }
+
+        var parts = new List<string>();
+        if (_textCaptureCombo)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) parts.Add("Ctrl");
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Alt)) parts.Add("Alt");
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) parts.Add("Shift");
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+                parts.Add(OperatingSystem.IsMacOS() ? "Cmd" : (OperatingSystem.IsWindows() ? "Win" : "Super"));
+        }
+        parts.Add(FormatCapturedKeyName(e.Key));
+
+        var apply = _textCaptureApply;
+        EndTextCapture();
+        apply(string.Join("+", parts));
+        return true;
+    }
+
     private async void OnManageWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (HandleTextCaptureKey(e))
+            return;
+
         if (_activeNavCaptureButton is null || string.IsNullOrEmpty(_activeNavCaptureTarget) || _vm is null)
         {
             if (_vm is not null && MainTabControl is { ItemCount: > 0 } && FocusManager?.GetFocusedElement() is not TextBox)
@@ -1027,6 +1125,8 @@ public partial class ManageWindow : Window
             Key.Back => "Backspace",
             Key.Prior => "PageUp",
             Key.Next => "PageDown",
+            Key.Snapshot => "PrintScreen",
+            Key.OemComma => "Comma",
             _ => key.ToString()
         };
     }

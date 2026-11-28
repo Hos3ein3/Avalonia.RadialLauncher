@@ -30,6 +30,7 @@ public partial class App : Application
 
     public override void Initialize()
     {
+        RadialLauncher.App.Services.UiTranslator.Install();
         AvaloniaXamlLoader.Load(this);
     }
 

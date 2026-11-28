@@ -187,20 +187,25 @@ public sealed class RadialMenuControl : Control
     {
         var vm = ViewModel;
         var ringCount = vm?.OpenRingCategories.Count ?? 1;
-        var uiScale = (vm?.Settings.UiScalePercent ?? 100) / 100.0;
+        var uiScale = (vm?.Settings.EffectiveUiScalePercent ?? 100) / 100.0;
         var minHub = Math.Max(48.0, (vm?.Settings.HitTargetSizePx ?? 52) * 0.95 * uiScale);
-        var effectiveSize = Math.Min(Math.Min(Bounds.Width, Bounds.Height), 580.0 * uiScale);
-        var metrics = RadialLayoutCalculator.CalculateConcentricMetrics(effectiveSize, effectiveSize, ringCount, minHub, uiScale);
+        var shrink = vm?.Settings.ShrinkDeepRings == true;
+        var boundsMin = Math.Min(Bounds.Width, Bounds.Height);
+        // Default: rings keep their size and the layout may grow to the whole window; the old behaviour capped it at 580*scale.
+        var effectiveSize = shrink ? Math.Min(boundsMin, 580.0 * uiScale) : boundsMin;
+        var metrics = RadialLayoutCalculator.CalculateConcentricMetrics(effectiveSize, effectiveSize, ringCount, minHub, uiScale, shrinkToFit: shrink);
 
         var thicknessFactor = vm?.Settings.EnableCustomRingGeometry == true
             ? vm.Settings.RingThicknessScalePercent / 100.0
             : 1.0;
 
         var scale = 0.88 + (0.12 * _animProgress);
+        var hubFactor = Math.Clamp((vm?.Settings.RadialHubSizePercent ?? 100) / 100.0, 0.7, 1.4);
+        var hubRadius = metrics.HubRadius * scale * hubFactor;
         var scaledMetrics = new RingMetrics(
-            metrics.HubRadius * scale,
+            hubRadius,
             metrics.RingThickness * thicknessFactor * scale,
-            metrics.TotalOuterRadius * scale,
+            (metrics.TotalOuterRadius * scale) + (hubRadius - (metrics.HubRadius * scale)),
             metrics.ScaleFactor);
 
         var counts = new List<int>(ringCount);
@@ -975,9 +980,10 @@ public sealed class RadialMenuControl : Control
             var hubPen = new Pen(new SolidColorBrush(isCenterHovered ? palette.Accent : palette.Border), isCenterHovered ? 2.2 : 1.5);
             context.DrawEllipse(new SolidColorBrush(hubFill), hubPen, center, metrics.HubRadius, metrics.HubRadius);
 
+            if (vm.Settings.RadialShowCenterTitle || vm.CanGoBack)
             DrawCenterHubText(context, center, metrics.HubRadius, vm.CenterTitle, vm.CenterSubtitle, vm.CanGoBack, !IsPreviewMode, _hoveredHubButton, palette);
 
-            if (vm.PageCount > 1)
+            if (vm.PageCount > 1 && vm.Settings.RadialShowPagination)
                 DrawPagination(context, vm.CurrentPageIndex, vm.PageCount, palette);
 
             if (_showTooltip && _hoveredRegion == RadialHitRegion.Slice)
@@ -1047,6 +1053,7 @@ public sealed class RadialMenuControl : Control
                 ? palette.Accent
                 : (customCatColor ?? palette.Border);
 
+        opacity *= Math.Clamp((ViewModel?.Settings.RadialSliceOpacityPercent ?? 100) / 100.0, 0.3, 1.0);
         IBrush fillBrush;
         if (ViewModel?.Settings.EnableCustomRingGeometry == true && ViewModel.Settings.UseGlassGradientStyle)
         {
@@ -1071,22 +1078,26 @@ public sealed class RadialMenuControl : Control
 
         context.DrawGeometry(
             fillBrush,
-            new Pen(new SolidColorBrush(borderColor), (isHovered || isActivePath) ? 2.2 : 1.2),
+            new Pen(new SolidColorBrush(borderColor), ((isHovered || isActivePath) ? 2.2 : 1.2) * Math.Clamp((ViewModel?.Settings.RadialBorderWidthPercent ?? 100) / 100.0, 0.0, 3.0)),
             geometry);
 
         var midRad = slice.MidAngleDegrees * (Math.PI / 180.0);
-        var midR = (innerR + outerR) * (isHovered ? 0.515 : 0.50);
+        var midR = (innerR + outerR) * (isHovered ? 0.50 + (0.015 * Math.Clamp((ViewModel?.Settings.RadialHoverEmphasisPercent ?? 100) / 100.0, 0.0, 2.0)) : 0.50);
         var itemCenter = new Point(center.X + midR * Math.Cos(midRad), center.Y + midR * Math.Sin(midRad));
 
-        var baseIconSize = Math.Clamp((outerR - innerR) * 0.34, 16, 30);
-        var iconSize = isHovered ? baseIconSize * 1.12 : baseIconSize;
-        var iconRect = new Rect(itemCenter.X - iconSize / 2, itemCenter.Y - iconSize * 0.78, iconSize, iconSize);
+        var radialSettings = ViewModel?.Settings;
+        var iconScale = Math.Clamp((radialSettings?.RadialIconScalePercent ?? 100) / 100.0, 0.5, 1.6);
+        var labelsHidden = radialSettings?.RadialLabelsOnHoverOnly == true && !isHovered;
+        var baseIconSize = Math.Clamp((outerR - innerR) * 0.34 * iconScale, 16, 30 * iconScale);
+        var hoverK = Math.Clamp((radialSettings?.RadialHoverEmphasisPercent ?? 100) / 100.0, 0.0, 2.0);
+        var iconSize = isHovered ? baseIconSize * (1.0 + (0.12 * hoverK)) : baseIconSize;
+        var iconRect = new Rect(itemCenter.X - iconSize / 2, itemCenter.Y - iconSize * (labelsHidden ? 0.5 : 0.78), iconSize, iconSize);
 
         using (isEnabled ? default : context.PushOpacity(0.45))
         {
             if (slice.Node.IconPath is { } iconKey && iconKey.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
             {
-                DrawBuiltInIcon(context, iconRect, iconKey, isHovered ? palette.Accent : palette.Text);
+                DrawBuiltInIcon(context, iconRect, iconKey, (isHovered && radialSettings?.RadialIconTintOnHover != false) ? palette.Accent : palette.Text);
             }
             else
             {
@@ -1094,13 +1105,16 @@ public sealed class RadialMenuControl : Control
                 if (bitmap is not null)
                     context.DrawImage(bitmap, iconRect);
                 else
-                    DrawFallbackIcon(context, iconRect, slice.Node.Type, isHovered ? palette.Accent : palette.Text);
+                    DrawFallbackIcon(context, iconRect, slice.Node.Type, (isHovered && radialSettings?.RadialIconTintOnHover != false) ? palette.Accent : palette.Text);
             }
 
-            var fontSize = Math.Clamp(12.0 * scaleFactor, 9.5, 13.0);
-            var hasShortcut = !string.IsNullOrWhiteSpace(slice.Node.ShortcutKey);
+            if (labelsHidden)
+                return;
+
+            var fontSize = Math.Clamp(12.0 * scaleFactor, 9.5, 13.0) * Math.Clamp((radialSettings?.RadialLabelFontScalePercent ?? 100) / 100.0, 0.7, 1.6);
+            var hasShortcut = !string.IsNullOrWhiteSpace(slice.Node.ShortcutKey) && radialSettings?.RadialShowShortcutPills != false;
             var labelText = CreateFormattedText(
-                TruncateLabel(slice.Node.Name, totalSlices > 8 ? 10 : 14),
+                TruncateLabel(slice.Node.Name, totalSlices > 8 ? Math.Max(6, (radialSettings?.RadialLabelMaxChars ?? 14) - 4) : (radialSettings?.RadialLabelMaxChars ?? 14)),
                 fontSize,
                 isEnabled ? palette.Text : palette.MutedText,
                 isHovered ? FontWeight.SemiBold : FontWeight.Medium,
@@ -1118,7 +1132,7 @@ public sealed class RadialMenuControl : Control
                 var rowTopY = iconRect.Bottom + 3;
 
                 var backingRect = new Rect(startX - 5, rowTopY - 1, totalW + 10, rowH + 2);
-                context.DrawRectangle(new SolidColorBrush(palette.LabelBacking), null, backingRect, 5, 5);
+                context.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Round(palette.LabelBacking.A * Math.Clamp((radialSettings?.RadialLabelBackingPercent ?? 100) / 100.0, 0.0, 1.0)), palette.LabelBacking.R, palette.LabelBacking.G, palette.LabelBacking.B)), null, backingRect, 5, 5);
 
                 var pillRect = new Rect(startX, rowTopY + (rowH - keyPillH) / 2.0, keyPillW, keyPillH);
                 context.DrawRectangle(
@@ -1134,7 +1148,7 @@ public sealed class RadialMenuControl : Control
             {
                 var textPos = new Point(itemCenter.X - labelText.Width / 2.0, iconRect.Bottom + 3);
                 var backingRect = new Rect(textPos.X - 5, textPos.Y - 1, labelText.Width + 10, labelText.Height + 2);
-                context.DrawRectangle(new SolidColorBrush(palette.LabelBacking), null, backingRect, 5, 5);
+                context.DrawRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Round(palette.LabelBacking.A * Math.Clamp((radialSettings?.RadialLabelBackingPercent ?? 100) / 100.0, 0.0, 1.0)), palette.LabelBacking.R, palette.LabelBacking.G, palette.LabelBacking.B)), null, backingRect, 5, 5);
                 context.DrawText(labelText, textPos);
             }
         }
@@ -1311,7 +1325,7 @@ public sealed class RadialMenuControl : Control
             text,
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
-            new Typeface(FontFamily.Default, FontStyle.Normal, weight),
+            new Typeface(RadialLauncher.App.Services.AppFont.Current, FontStyle.Normal, weight),
             fontSize,
             new SolidColorBrush(color));
 
@@ -1375,8 +1389,9 @@ public sealed class RadialMenuControl : Control
         var accent = GetColor("ThemeAccentColor", isDark ? Color.Parse("#F59E0B") : Color.Parse("#B45309"));
         var hover = GetColor("ThemeHoverColor", isDark ? Color.Parse("#4A4232") : Color.Parse("#F6E6C9"));
 
-        if (!string.IsNullOrWhiteSpace(ViewModel?.Settings.AccentColorHex) &&
-            Color.TryParse(ViewModel.Settings.AccentColorHex.Trim(), out var customAccent))
+        var resolvedAccentHex = RadialLauncher.App.Services.ThemeService.ResolveAccentHex(ViewModel?.Settings);
+        if (!string.IsNullOrWhiteSpace(resolvedAccentHex) &&
+            Color.TryParse(resolvedAccentHex, out var customAccent))
         {
             accent = customAccent;
             hover = BlendOpaque(sliceColor, customAccent, isDark ? 0.30 : 0.24);

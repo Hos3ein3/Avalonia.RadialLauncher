@@ -36,6 +36,9 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="White" />
     </Style>
+    <Style Selector="Button.metro-tile.expanded">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
+    </Style>
     <Style Selector="Button.metro-tile.selected">
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
       <Setter Property="BorderThickness" Value="3" />
@@ -61,7 +64,7 @@
 
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
         <StackPanel Orientation="Horizontal" Spacing="12">
-          <TextBlock Text="Start" FontSize="26" FontWeight="Light" VerticalAlignment="Center" />
+          <TextBlock x:Name="TileTitleText" Text="Start" FontSize="26" FontWeight="Light" VerticalAlignment="Center" />
           <Border x:Name="TimerBadge"
                   IsVisible="False"
                   Padding="10,4"
@@ -100,7 +103,7 @@
                VerticalAlignment="Center"
                TextChanged="OnSearchTextChanged" />
 
-      <Button Grid.Column="3"
+      <Button x:Name="HdrManageBtn" Grid.Column="3"
               MinWidth="44"
               MinHeight="44"
               CornerRadius="22"
@@ -109,7 +112,7 @@
         <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />
       </Button>
 
-      <Button Grid.Column="4"
+      <Button x:Name="HdrSettingsBtn" Grid.Column="4"
               MinWidth="44"
               MinHeight="44"
               CornerRadius="22"
@@ -118,7 +121,7 @@
         <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="15" Height="15" />
       </Button>
 
-      <Button Grid.Column="5"
+      <Button x:Name="HdrCloseBtn" Grid.Column="5"
               MinWidth="44"
               MinHeight="44"
               CornerRadius="22"

@@ -80,7 +80,8 @@ public partial class StartupSplashWindow : Window
         window.Height = Math.Round(pxH * scale);
         if (settings is not null)
         {
-            var factor = Math.Clamp(settings.UiScalePercent / 100.0, 0.5, 3.0);
+            RadialLauncher.App.Services.ScreenScale.ResolveInto(window, settings);
+            var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
             window.Width *= factor;
             window.Height *= factor;
             window.Opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);

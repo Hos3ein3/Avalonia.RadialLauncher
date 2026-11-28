@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using RadialLauncher.App.Controls;
 using RadialLauncher.App.Services;
 using RadialLauncher.App.ViewModels;
@@ -57,20 +58,48 @@ public partial class DockMenuWindow : Window
 
     public void PrepareAndShow()
     {
-        _vm?.ResetToRoot();
+        if (_vm?.Settings.RememberLastFolder != true)
+            _vm?.ResetToRoot();
         RebuildDock();
         UpdateTimerBadge();
         if (_vm is not null)
             UiScale.Apply(this, _vm.Settings);
+        SurfaceBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm?.Settings.DockCornerRadiusPx ?? 22, 0, 40));
+        var pad = Math.Clamp(_vm?.Settings.DockPaddingPx ?? 12, 2, 30);
+        SurfaceBorder.Padding = new Thickness(pad, Math.Round(pad * 0.83));
+        SurfaceBorder.BorderThickness = new Thickness(1.2 * Math.Clamp((_vm?.Settings.DockBorderWidthPercent ?? 100) / 100.0, 0.0, 3.0));
+        DockSeparator.IsVisible = _vm?.Settings.DockShowSeparator != false;
+        PointerPressed -= OnBackdropPressed;
+        PointerPressed += OnBackdropPressed;
+        _fullScreenBackdrop = _vm is not null && _vm.Settings.BlurStrengthPercent > 0 && !_vm.Settings.HighContrastTheme && (_capabilities?.IsBlurSupported() ?? false);
         PositionBottomCenter();
         if (_vm is not null)
             ConfigureTransparency(_vm.Settings);
         _clockTimer?.Stop();
-        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0);
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0, compact: true);
         Show();
         PositionBottomCenter();
         Dispatcher.UIThread.Post(PositionBottomCenter, DispatcherPriority.Loaded);
         WindowFocusHelper.BringToFront(this, this);
+    }
+
+    private bool _fullScreenBackdrop;
+
+    private void OnBackdropPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!_fullScreenBackdrop || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+        if (e.Source is Visual v && IsInsideSurface(v))
+            return;
+        Close();
+    }
+
+    private bool IsInsideSurface(Visual v)
+    {
+        for (Visual? cur = v; cur is not null; cur = cur.GetVisualParent())
+            if (ReferenceEquals(cur, SurfaceBorder))
+                return true;
+        return false;
     }
 
     private void PositionBottomCenter()
@@ -89,6 +118,31 @@ public partial class DockMenuWindow : Window
         var area = screen.WorkingArea;
         var scale = WindowFocusHelper.UnitsPerDip(screen.Scaling);
 
+        if (_fullScreenBackdrop)
+        {
+            // Blur on: the window covers the whole screen (blurred backdrop) and the dock sits at its bottom.
+            var b = screen.Bounds;
+            SizeToContent = SizeToContent.Manual;
+            MaxWidth = double.PositiveInfinity;
+            Width = b.Width / scale;
+            Height = Math.Max(400, (b.Height / scale) - 1);
+            SurfaceBorder.VerticalAlignment = _vm?.Settings.DockAtTop == true ? Avalonia.Layout.VerticalAlignment.Top : Avalonia.Layout.VerticalAlignment.Bottom;
+            var edge = Math.Clamp(_vm?.Settings.DockEdgeMarginPx ?? 16, 0, 80);
+            var inset = Math.Max(0, (b.Height - area.Height) / scale / 2);
+            SurfaceBorder.Margin = _vm?.Settings.DockAtTop == true
+                ? new Thickness(10, edge + inset, 10, 10)
+                : new Thickness(10, 10, 10, edge + inset);
+            Position = new PixelPoint(b.X, b.Y);
+            return;
+        }
+
+        // Compact mode: size to content but never wider than the screen (the item list scrolls).
+        SizeToContent = SizeToContent.WidthAndHeight;
+        Width = double.NaN;
+        Height = double.NaN;
+        MaxWidth = Math.Max(300, (area.Width / scale) - 8);
+        SurfaceBorder.Margin = new Thickness(10);
+
         var logicalW = Bounds.Width > 1 ? Bounds.Width : DesiredSize.Width;
         var logicalH = Bounds.Height > 1 ? Bounds.Height : DesiredSize.Height;
         if (logicalW <= 1 || logicalH <= 1)
@@ -105,12 +159,21 @@ public partial class DockMenuWindow : Window
         var winH = (int)Math.Round(logicalH * scale);
 
         var x = area.X + Math.Max(0, (area.Width - winW) / 2);
-        var y = area.Y + Math.Max(0, area.Height - winH - (int)Math.Round(16 * scale));
+        var y = _vm?.Settings.DockAtTop == true
+            ? area.Y + (int)Math.Round(Math.Clamp(_vm?.Settings.DockEdgeMarginPx ?? 16, 0, 80) * scale)
+            : area.Y + Math.Max(0, area.Height - winH - (int)Math.Round(Math.Clamp(_vm?.Settings.DockEdgeMarginPx ?? 16, 0, 80) * scale));
         Position = new PixelPoint(x, y);
     }
 
-    private void ConfigureTransparency(AppSettings settings) =>
-        WindowFocusHelper.ConfigureWindowBlur(this, SurfaceBorder, settings, _capabilities);
+    private void ConfigureTransparency(AppSettings settings)
+    {
+        WindowFocusHelper.ConfigureWindowBlur(this, SurfaceBorder, settings, _capabilities, fullScreenBlurBackdrop: _fullScreenBackdrop);
+        if (_fullScreenBackdrop)
+        {
+            // The full-screen layer carries the blur; the dock bar itself keeps a surface fill.
+            SurfaceBorder.Background = new Avalonia.Media.SolidColorBrush(WindowFocusHelper.ResolveThemeSurfaceColor());
+        }
+    }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -136,6 +199,18 @@ public partial class DockMenuWindow : Window
         if (_vm is null) return;
 
         BackButton.IsVisible = _vm.CanGoBack;
+        DockItemsPanel.Spacing = Math.Clamp(_vm.Settings.DockSpacingPx, 2, 24);
+        DockHints.IsVisible = _vm.Settings.DockShowHints;
+        var utility = _vm.Settings.DockShowUtilityButtons;
+        var util = Math.Clamp(_vm.Settings.DockUtilitySizePx, 30, 64);
+        foreach (var b in new[] { BackButton, DockManageBtn, DockSettingsBtn, DockCloseBtn })
+        {
+            b.Width = util;
+            b.Height = util;
+        }
+        DockManageBtn.IsVisible = utility;
+        DockSettingsBtn.IsVisible = utility;
+        DockCloseBtn.IsVisible = utility;
         DockItemsPanel.Children.Clear();
         _dockButtons.Clear();
         _dockNodes.Clear();
@@ -157,14 +232,22 @@ public partial class DockMenuWindow : Window
                     Height = 24
                 };
 
+            var iconPx = Math.Clamp(_vm.Settings.DockIconSizePx, 36, 110);
+            if (icon is Image img) { img.Width = iconPx * 0.55; img.Height = iconPx * 0.55; }
+            else if (icon is PathIcon pi) { pi.Width = iconPx * 0.43; pi.Height = iconPx * 0.43; }
+
             var btn = new Button
             {
+                Width = iconPx,
+                Height = iconPx,
                 Content = icon,
                 IsEnabled = available,
                 Opacity = available ? 1.0 : 0.45
             };
             btn.Classes.Add("dock-item");
-            ToolTip.SetTip(btn, string.IsNullOrWhiteSpace(node.ShortcutKey) ? node.Name : $"[{node.ShortcutKey}] {node.Name}");
+            btn.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.DockItemCornerRadiusPx, 0, 28));
+            if (_vm.Settings.DockShowTooltips)
+                ToolTip.SetTip(btn, string.IsNullOrWhiteSpace(node.ShortcutKey) ? node.Name : $"[{node.ShortcutKey}] {node.Name}");
 
             var idx = _dockButtons.Count;
             btn.PointerEntered += (_, _) =>

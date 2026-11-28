@@ -36,13 +36,18 @@
 
   <Border x:Name="SurfaceBorder"
           Margin="10"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Bottom"
           Padding="12,10"
           CornerRadius="22"
           BorderThickness="1.2"
           BorderBrush="{DynamicResource ThemeBorderBrush}"
           Background="{DynamicResource ThemeSurfaceBrush}">
-    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+    <DockPanel LastChildFill="True">
       <Button x:Name="BackButton"
+              DockPanel.Dock="Left"
+              Margin="0,0,8,0"
+              VerticalAlignment="Center"
               Width="44"
               Height="44"
               CornerRadius="12"
@@ -51,11 +56,8 @@
         <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="14" Height="14" />
       </Button>
 
-      <ScrollViewer MaxWidth="740" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="DockItemsPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
-      </ScrollViewer>
-
-      <Border Width="1" Height="34" Background="{DynamicResource ThemeBorderBrush}" Opacity="0.6" Margin="2,0" />
+      <StackPanel x:Name="DockRightPanel" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="8,0,0,0">
+      <Border x:Name="DockSeparator" Width="1" Height="34" Background="{DynamicResource ThemeBorderBrush}" Opacity="0.6" Margin="2,0" />
 
       <Border x:Name="TimerBadge"
               IsVisible="False"
@@ -79,16 +81,21 @@
         <TextBlock x:Name="ClockBadgeText" FontSize="14" FontWeight="SemiBold" />
       </Border>
 
-      <Button Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
+      <Button x:Name="DockManageBtn" Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
         <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
       </Button>
-      <Button Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Settings" Click="OnSettingsClicked">
+      <Button x:Name="DockSettingsBtn" Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Settings" Click="OnSettingsClicked">
         <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="14" Height="14" />
       </Button>
-      <Button Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
+      <Button x:Name="DockCloseBtn" Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
         <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
       </Button>
-      <controls:InputHintsBar Margin="8,0,0,0" VerticalAlignment="Center" />
-    </StackPanel>
+      <controls:InputHintsBar x:Name="DockHints" Margin="8,0,0,0" VerticalAlignment="Center" />
+          </StackPanel>
+
+      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="DockItemsPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
+      </ScrollViewer>
+    </DockPanel>
   </Border>
 </Window>
