@@ -71,6 +71,7 @@
 
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Border x:Name="ProfileBadge"
+            IsVisible="False"
                 Padding="10,6"
                 CornerRadius="10"
                 BorderThickness="1"

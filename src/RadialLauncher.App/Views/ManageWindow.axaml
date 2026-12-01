@@ -2231,6 +2231,7 @@
                       <WrapPanel Orientation="Horizontal">
                         <Button Content="Run checks" Command="{Binding RunDiagnosticsCommand}" IsEnabled="{Binding !IsRunningDiagnostics}" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
                         <Button Content="Copy report" Click="OnCopyDiagnosticsReportClicked" MinHeight="40" Margin="0,0,8,4" />
+                        <Button Content="Open settings folder" Click="OnOpenDataFolderClicked" MinHeight="40" Margin="0,0,8,4" />
                       </WrapPanel>
                       <TextBlock Text="{Binding DiagnosticsSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </StackPanel>

@@ -82,13 +82,31 @@ public sealed class GamepadInputService : IGamepadInputService
         await StopAsync().ConfigureAwait(false);
     }
 
+    // Listeners run on the polling thread. A listener that throws must never stop the polling loop (that used to make the
+    // controller go dead after the first problem), so every raise is guarded.
+    private void Guard(Action raise)
+    {
+        try
+        {
+            raise();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "A gamepad listener threw; input polling continues.");
+        }
+    }
+
+    private void RaiseStick(double x, double y) => Guard(() => StickMoved?.Invoke(x, y));
+    private void RaiseRightStick(double x, double y) => Guard(() => RightStickMoved?.Invoke(x, y));
+    private void RaiseReleased(string key) => Guard(() => ButtonReleased?.Invoke(key));
+
     private void EmitButton(string key)
     {
-        ButtonPressed?.Invoke(key);
+        Guard(() => ButtonPressed?.Invoke(key));
         if (key == "FaceBottom")
-            ConfirmPressed?.Invoke();
+            Guard(() => ConfirmPressed?.Invoke());
         else if (key == "FaceRight")
-            BackPressed?.Invoke();
+            Guard(() => BackPressed?.Invoke());
     }
 
     private async Task PollXInputLoopAsync(CancellationToken ct)
@@ -119,17 +137,23 @@ public sealed class GamepadInputService : IGamepadInputService
         {
             try
             {
-                if (XInputGetState(0, out var state) == 0)
+                // Use the first connected pad (it is not always slot 0, e.g. after a reconnect or with a second pad).
+                XInputState state = default;
+                var connected = false;
+                for (uint slot = 0; slot < 4 && !connected; slot++)
+                    connected = XInputGetState(slot, out state) == 0;
+
+                if (connected)
                 {
                     var nx = Math.Clamp(state.Gamepad.sThumbLX / 32767.0, -1.0, 1.0);
                     var ny = Math.Clamp(-state.Gamepad.sThumbLY / 32767.0, -1.0, 1.0);
                     if (Math.Sqrt((nx * nx) + (ny * ny)) >= 0.35)
-                        StickMoved?.Invoke(nx, ny);
+                        RaiseStick(nx, ny);
 
                     var rx = Math.Clamp(state.Gamepad.sThumbRX / 32767.0, -1.0, 1.0);
                     var ry = Math.Clamp(-state.Gamepad.sThumbRY / 32767.0, -1.0, 1.0);
                     if (Math.Sqrt((rx * rx) + (ry * ry)) >= 0.25)
-                        RightStickMoved?.Invoke(rx, ry);
+                        RaiseRightStick(rx, ry);
 
                     var buttons = state.Gamepad.wButtons;
                     foreach (var (mask, key) in xinputMap)
@@ -139,7 +163,7 @@ public sealed class GamepadInputService : IGamepadInputService
                         if (down && !wasDown)
                             EmitButton(key);
                         else if (!down && wasDown)
-                            ButtonReleased?.Invoke(key);
+                            RaiseReleased(key);
                     }
                     prevButtons = buttons;
 
@@ -154,8 +178,9 @@ public sealed class GamepadInputService : IGamepadInputService
             }
             catch (Exception ex)
             {
+                // Keep polling: one failed read must not leave the controller dead until restart.
                 _logger.LogDebug(ex, "XInput poll error.");
-                break;
+                await Task.Delay(250, ct).ConfigureAwait(false);
             }
 
             await Task.Delay(33, ct).ConfigureAwait(false);
@@ -220,7 +245,7 @@ public sealed class GamepadInputService : IGamepadInputService
                     }
 
                     if (Math.Sqrt((axisX * axisX) + (axisY * axisY)) >= 0.35)
-                        StickMoved?.Invoke(axisX, axisY);
+                        RaiseStick(axisX, axisY);
                 }
             }
         }
@@ -342,6 +367,8 @@ public sealed class GamepadInputService : IGamepadInputService
             (15, "Touchpad") // SDL_CONTROLLER_BUTTON_TOUCHPAD (PS4 / PS5 pads)
         };
 
+        while (!ct.IsCancellationRequested)
+        {
         try
         {
             while (!ct.IsCancellationRequested)
@@ -371,12 +398,12 @@ public sealed class GamepadInputService : IGamepadInputService
                     var lx = Math.Clamp(_sdlGetAxis(controller, 0) / 32767.0, -1.0, 1.0);
                     var ly = Math.Clamp(_sdlGetAxis(controller, 1) / 32767.0, -1.0, 1.0);
                     if (Math.Sqrt((lx * lx) + (ly * ly)) >= 0.35)
-                        StickMoved?.Invoke(lx, ly);
+                        RaiseStick(lx, ly);
 
                     var rx = Math.Clamp(_sdlGetAxis(controller, 2) / 32767.0, -1.0, 1.0);
                     var ry = Math.Clamp(_sdlGetAxis(controller, 3) / 32767.0, -1.0, 1.0);
                     if (Math.Sqrt((rx * rx) + (ry * ry)) >= 0.25)
-                        RightStickMoved?.Invoke(rx, ry);
+                        RaiseRightStick(rx, ry);
 
                     foreach (var (idx, key) in sdlButtons)
                     {
@@ -384,7 +411,7 @@ public sealed class GamepadInputService : IGamepadInputService
                         if (pressed && !prevButtons[idx])
                             EmitButton(key);
                         else if (!pressed && prevButtons[idx])
-                            ButtonReleased?.Invoke(key);
+                            RaiseReleased(key);
                         prevButtons[idx] = pressed;
                     }
 
@@ -402,21 +429,30 @@ public sealed class GamepadInputService : IGamepadInputService
         }
         catch (OperationCanceledException)
         {
-            // Normal shutdown.
+            break; // normal shutdown
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "SDL2 poll loop stopped.");
+            // Keep the controller alive: drop the handle (it is reopened on the next pass) and carry on.
+            _logger.LogDebug(ex, "SDL2 poll error; reopening the controller.");
+            CloseSdlController(ref controller);
+            Array.Clear(prevButtons);
+            try { await Task.Delay(500, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
         }
-        finally
-        {
-            if (controller != nint.Zero)
-            {
-                lock (_sdlControllers)
-                    _sdlControllers.Remove(controller);
-                _sdlClose?.Invoke(controller);
-            }
         }
+
+        CloseSdlController(ref controller);
+    }
+
+    private void CloseSdlController(ref nint controller)
+    {
+        if (controller == nint.Zero)
+            return;
+
+        lock (_sdlControllers)
+            _sdlControllers.Remove(controller);
+        try { _sdlClose?.Invoke(controller); } catch { /* handle already invalid */ }
+        controller = nint.Zero;
     }
 
     [StructLayout(LayoutKind.Sequential)]

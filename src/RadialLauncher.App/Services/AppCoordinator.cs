@@ -148,11 +148,25 @@ public sealed class AppCoordinator
         WireGamepadEvents();
     }
 
+    private DateTime _lastDeviceNotifyUtc = DateTime.MinValue;
+
+    /// <summary>Detects which controller family is in use. Runs on the UI thread, at most every 1.5 s (it queries the controller).</summary>
+    private void NotifyGamepadThrottled()
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastDeviceNotifyUtc).TotalSeconds < 1.5)
+            return;
+
+        _lastDeviceNotifyUtc = now;
+        InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
+    }
+
+    // The gamepad service raises these events on its polling thread. Nothing here may touch windows or other UI objects from
+    // that thread (Avalonia throws, which used to end the polling loop for good): everything is posted to the UI thread first.
     private void WireGamepadEvents()
     {
         _gamepad.StickMoved += (dx, dy) =>
         {
-            InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
             if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
             {
                 if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Left)
@@ -161,87 +175,104 @@ public sealed class AppCoordinator
                     Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
                 return;
             }
-            if (HasMappedStick(_currentConfig.Settings, "LStick"))
-            {
-                // The user mapped this stick's directions in Input & Controls: use their mapping instead of the built-in navigation.
-                Dispatcher.UIThread.Post(() => EmitMappedStickPress("LStick", dx, dy));
-                return;
-            }
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_floatingControllerActive && _floatingWindow is not null && !IsAnyMenuVisible())
-                {
-                    if (MenuControllerInput.DirectionFromStick(dx, dy) is { } floatDir)
-                    {
-                        var now = DateTime.UtcNow;
-                        var repeatMs = floatDir == _lastStickDirection ? 230 : 120;
-                        if ((now - _lastStickNavUtc).TotalMilliseconds >= repeatMs)
-                        {
-                            _lastStickNavUtc = now;
-                            _lastStickDirection = floatDir;
-                            _floatingWindow.Navigate(floatDir);
-                        }
-                    }
-                    else
-                    {
-                        _lastStickDirection = null;
-                    }
-                    return;
-                }
 
-                if (_radialWindow?.IsVisible == true)
-                {
-                    _radialWindow.HighlightByDirection(dx, dy);
-                    return;
-                }
-
-                // Other menu styles are keyboard driven: turn the stick into repeated arrow presses.
-                if (ActiveNonRadialMenu() is { } other && MenuControllerInput.DirectionFromStick(dx, dy) is { } dir)
-                {
-                    var now = DateTime.UtcNow;
-                    var repeatMs = dir == _lastStickDirection ? 230 : 120;
-                    if ((now - _lastStickNavUtc).TotalMilliseconds < repeatMs)
-                        return;
-                    _lastStickNavUtc = now;
-                    _lastStickDirection = dir;
-                    MenuControllerInput.Send(other, _currentConfig.Settings, dir);
-                }
-                else
-                {
-                    _lastStickDirection = null;
-                }
-            });
+            Dispatcher.UIThread.Post(() => HandleLeftStick(dx, dy));
         };
         _gamepad.RightStickMoved += (dx, dy) =>
         {
-            if (!_isGamepadMouseMode || !_currentConfig.Settings.EnableGamepadMouse)
+            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
             {
-                if (HasMappedStick(_currentConfig.Settings, "RStick"))
-                    Dispatcher.UIThread.Post(() => EmitMappedStickPress("RStick", dx, dy));
+                if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
+                    Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
+                else
+                    Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
                 return;
             }
-            if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
-                Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
-            else
-                Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (HasMappedStick(_currentConfig.Settings, "RStick"))
+                    EmitMappedStickPress("RStick", dx, dy);
+            });
         };
         _gamepad.ButtonPressed += buttonKey =>
         {
-            _heldGamepadButtons.Add(buttonKey);
-            InputDeviceTracker.NotifyGamepad(_currentConfig.Settings.ActiveControllerProfileKey, _gamepad.GetConnectedControllers());
-            Dispatcher.UIThread.Post(() => HandleGamepadButton(buttonKey));
+            Dispatcher.UIThread.Post(() =>
+            {
+                _heldGamepadButtons.Add(buttonKey);
+                NotifyGamepadThrottled();
+                HandleGamepadButton(buttonKey);
+            });
         };
         _gamepad.ButtonReleased += buttonKey =>
         {
-            _heldGamepadButtons.Remove(buttonKey);
-            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse && _oskWindow is null)
+            Dispatcher.UIThread.Post(() =>
             {
-                if (buttonKey is "FaceBottom" or "RT")
-                    _syntheticInput.MouseButton(isRightButton: false, isDown: false);
-                else if (buttonKey is "FaceRight" or "FaceLeft" or "LT")
-                    _syntheticInput.MouseButton(isRightButton: true, isDown: false);
-            }
+                _heldGamepadButtons.Remove(buttonKey);
+                if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse && _oskWindow is null)
+                {
+                    if (buttonKey is "FaceBottom" or "RT")
+                        _syntheticInput.MouseButton(isRightButton: false, isDown: false);
+                    else if (buttonKey is "FaceRight" or "FaceLeft" or "LT")
+                        _syntheticInput.MouseButton(isRightButton: true, isDown: false);
+                }
+            });
         };
+    }
+
+    /// <summary>Left stick while the launcher is in normal mode (UI thread).</summary>
+    private void HandleLeftStick(double dx, double dy)
+    {
+        NotifyGamepadThrottled();
+
+        if (HasMappedStick(_currentConfig.Settings, "LStick"))
+        {
+            // The user mapped this stick's directions in Input & Controls: use their mapping instead of the built-in navigation.
+            EmitMappedStickPress("LStick", dx, dy);
+            return;
+        }
+
+        if (_floatingControllerActive && _floatingWindow is not null && !IsAnyMenuVisible())
+        {
+            if (MenuControllerInput.DirectionFromStick(dx, dy) is { } floatDir)
+            {
+                var now = DateTime.UtcNow;
+                var repeatMs = floatDir == _lastStickDirection ? 230 : 120;
+                if ((now - _lastStickNavUtc).TotalMilliseconds >= repeatMs)
+                {
+                    _lastStickNavUtc = now;
+                    _lastStickDirection = floatDir;
+                    _floatingWindow.Navigate(floatDir);
+                }
+            }
+            else
+            {
+                _lastStickDirection = null;
+            }
+            return;
+        }
+
+        if (_radialWindow?.IsVisible == true)
+        {
+            _radialWindow.HighlightByDirection(dx, dy);
+            return;
+        }
+
+        // Other menu styles are keyboard driven: turn the stick into repeated arrow presses.
+        if (ActiveNonRadialMenu() is { } other && MenuControllerInput.DirectionFromStick(dx, dy) is { } dir)
+        {
+            var now = DateTime.UtcNow;
+            var repeatMs = dir == _lastStickDirection ? 230 : 120;
+            if ((now - _lastStickNavUtc).TotalMilliseconds < repeatMs)
+                return;
+            _lastStickNavUtc = now;
+            _lastStickDirection = dir;
+            MenuControllerInput.Send(other, _currentConfig.Settings, dir);
+        }
+        else
+        {
+            _lastStickDirection = null;
+        }
     }
 
     private DateTime _lastStickNavUtc = DateTime.MinValue;
@@ -666,6 +697,7 @@ public sealed class AppCoordinator
         HideMenuWindow(_carouselWindow);
         HideMenuWindow(_spotlightWindow);
         HideMenuWindow(_classicWindow);
+        ScheduleMemoryTrim();
 
         if (_suppressNextRestore)
         {
@@ -735,6 +767,7 @@ public sealed class AppCoordinator
         SyncCornerDocks();
         SyncFloatingControl(_currentConfig.Settings);
         await InitUserProfilesAsync();
+        ScheduleMemoryTrim(10);
         StartProfileMonitorTimer();
         _ = PopulateMissingAppIconsAsync(_currentConfig);
         CheckStartupDiagnosticsAndUpdates();
@@ -798,6 +831,7 @@ public sealed class AppCoordinator
 
         var activeProfile = _profileSelector.ResolveActiveProfile(_currentConfig, screenCount);
         _radialMenuViewModel.SetActiveProfileName(activeProfile?.Name);
+        InputDeviceTracker.ActiveContextProfileName = activeProfile?.Name ?? string.Empty;
         // Settings → Profiles → Context-aware: a context profile may be allowed to change the theme and/or the menu, or neither.
         var allowTheme = _currentConfig.Settings.ContextProfilesChangeTheme;
         var allowMenu = _currentConfig.Settings.ContextProfilesChangeMenu;
@@ -841,8 +875,25 @@ public sealed class AppCoordinator
     /// When "Run in background" is off, the app exits once the user has used a menu/settings window and
     /// every one of them is closed again. When it is on, the app stays resident in the tray / menu bar.
     /// </summary>
+    private DispatcherTimer? _trimTimer;
+
+    /// <summary>A few seconds after the last window is gone, hand unused memory back to the OS.</summary>
+    private void ScheduleMemoryTrim(int seconds = 4)
+    {
+        _trimTimer?.Stop();
+        _trimTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        _trimTimer.Tick += (_, _) =>
+        {
+            _trimTimer?.Stop();
+            if (!IsAnyMenuVisible() && _manageWindow is null && _helpWindow is null)
+                _ = Task.Run(MemoryTrimmer.Trim);
+        };
+        _trimTimer.Start();
+    }
+
     private void OnTrackedWindowClosed()
     {
+        ScheduleMemoryTrim();
         // A tracked window only closes after the user opened it, so the splash / auto-start instance never exits here.
         _ = Task.Run(async () =>
         {

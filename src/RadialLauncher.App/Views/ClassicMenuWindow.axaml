@@ -96,6 +96,7 @@
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Border x:Name="ProfileBadge"
+            IsVisible="False"
                   Padding="10,6"
                   CornerRadius="10"
                   VerticalAlignment="Center"

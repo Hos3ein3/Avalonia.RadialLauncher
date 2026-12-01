@@ -59,6 +59,9 @@ public partial class ManageViewModel
 {
     public ObservableCollection<DiagnosticGroup> DiagnosticGroups { get; } = new();
 
+    /// <summary>Where menus, settings, user profiles, game covers, icon cache and logs are stored.</summary>
+    public string DataDirectory => _platform.GetAppDataDirectory();
+
     [ObservableProperty] private bool _isRunningDiagnostics;
     [ObservableProperty] private string _diagnosticsSummary = "Press “Run checks” to test this computer.";
 
@@ -229,6 +232,8 @@ public partial class ManageViewModel
 
         // ── Files & assets ──
         var files = new List<DiagnosticItem>();
+        files.Add(new(DiagnosticLevel.Info, "Settings & profiles folder",
+            $"{_platform.GetAppDataDirectory()} — holds your menus, settings, user profiles (users/), game covers and icon cache. It is kept when you delete or update the app; delete this folder (while the app is closed) to start from scratch."));
         var configPath = _platform.GetConfigFilePath();
         files.Add(File.Exists(configPath)
             ? new(DiagnosticLevel.Ok, "Menu file", $"{configPath} ({new FileInfo(configPath).Length / 1024} KB)")

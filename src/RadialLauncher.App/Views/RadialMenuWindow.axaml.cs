@@ -199,7 +199,8 @@ public partial class RadialMenuWindow : Window
     private void PositionOnTargetScreen(AppSettings settings)
     {
         ScreenScale.ResolveInto(this, settings);
-        var blurFullScreen = settings.EnableBlur && (_capabilities?.IsBlurSupported() ?? false);
+        // The window always covers the screen so the hints (bottom-left) and the battery (bottom-right) sit in the screen corners.
+        var blurFullScreen = true;
         var uiScale = settings.EffectiveUiScalePercent / 100.0;
         var baseSize = 540.0 * uiScale;
 

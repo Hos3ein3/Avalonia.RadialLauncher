@@ -19,6 +19,8 @@ public static class InputDeviceTracker
     /// <summary>Shown in every menu: who is using the launcher and which game profile is active (empty when none).</summary>
     public static string ActiveUserName { get; set; } = string.Empty;
     public static string ActiveGameProfileName { get; set; } = string.Empty;
+    /// <summary>Name of the context-aware profile in effect (night time, game running ...); empty when none.</summary>
+    public static string ActiveContextProfileName { get; set; } = string.Empty;
 
     /// <summary>Controller family and PlayStation generation of the pad in use (drives the button pictures in the menus).</summary>
     public static ControllerButtonLabels.Family CurrentFamily { get; private set; } = ControllerButtonLabels.Family.Xbox;
