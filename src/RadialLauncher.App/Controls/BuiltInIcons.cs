@@ -420,6 +420,8 @@ public static class BuiltInIcons
             ["ui:ps_square"] = "M4 4V20H20V4H4ZM18 18H6V6H18V18Z",
             ["ui:ps_triangle"] = "M12 3L2 21H22L12 3ZM12 7.5L18.5 19H5.5L12 7.5Z",
             ["ui:chevron_left"] = "M15.41 7.41L14 6L8 12L14 18L15.41 16.59L10.83 12L15.41 7.41Z",
+            ["ui:arrow_up"] = ArrowUp,
+            ["ui:arrow_down"] = ArrowDown,
             ["ui:check"] = "M9 16.17L4.83 12L3.41 13.41L9 19L21 7L19.59 5.59L9 16.17Z",
             ["ui:warning"] = "M1 21H23L12 2L1 21ZM13 18H11V16H13V18ZM13 14H11V10H13V14Z",
             ["ui:info"] = "M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM13 17H11V11H13V17ZM13 9H11V7H13V9Z",

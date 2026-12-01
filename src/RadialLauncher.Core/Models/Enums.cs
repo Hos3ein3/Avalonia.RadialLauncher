@@ -71,7 +71,11 @@ public enum MediaAction
     PreviousTrack = 2,
     VolumeUp = 3,
     VolumeDown = 4,
-    Mute = 5
+    Mute = 5,
+    /// <summary>Jump back 10 seconds in the player that is playing.</summary>
+    SeekBack10 = 6,
+    /// <summary>Jump forward 10 seconds in the player that is playing.</summary>
+    SeekForward10 = 7
 }
 
 public enum ScreenCorner

@@ -9,6 +9,8 @@ using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
 using RadialLauncher.Infrastructure.Platform;
 using RadialLauncher.Core.Services;
+using RadialLauncher.Infrastructure.GameLibrary;
+using RadialLauncher.Infrastructure.Storage;
 
 namespace RadialLauncher.App.ViewModels;
 
@@ -199,6 +201,15 @@ public partial class ManageViewModel : ObservableObject
     };
 
     public IReadOnlyList<AccentColorPreset> AccentColorPresets => AccentColorPresetsStatic;
+
+    /// <summary>Tile colours for the Windows 8 Tiles / Carousel styles (the classic Metro palette first).</summary>
+    public IReadOnlyList<AccentColorPreset> TileColorPresets { get; } =
+    [
+        new("Blue", "#0078D7"), new("Teal", "#008272"), new("Purple", "#68217A"), new("Orange", "#D83B01"),
+        new("Green", "#107C10"), new("Magenta", "#B4009E"), new("Deep blue", "#004E8C"), new("Slate", "#4A5568"),
+        new("Red", "#C50F1F"), new("Gold", "#CA8A04"), new("Pink", "#E3008C"), new("Cyan", "#0099BC"),
+        new("Lime", "#7FBA00"), new("Brown", "#8E562E"), new("Charcoal", "#2D2D2D"), new("Black", "#000000")
+    ];
 
     public sealed record LanguageOption(string Code, string DisplayName)
     {
@@ -1200,6 +1211,7 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(MouseChordFirstOptions));
         RefreshChordPickers();
         RefreshMouseChordPickers();
+        RefreshFloatingChordPickers();
     }
 
     private void ApplyChordPickers()
@@ -1387,8 +1399,12 @@ public partial class ManageViewModel : ObservableObject
         IFocusManager? focusManager = null,
         KWinFocusHelperService? kwinHelper = null,
         ISessionTimerService? timerService = null,
-        IPresentationModeService? presentationService = null)
+        IPresentationModeService? presentationService = null,
+        GameLibraryService? gameLibraryService = null,
+        UserProfileService? userProfileService = null)
     {
+        InitGameLibrary(gameLibraryService);
+        InitUserProfiles(userProfileService);
         _focusManager = focusManager;
         _kwinHelper = kwinHelper;
         _overlaySetup = overlaySetup;
@@ -1500,6 +1516,7 @@ public partial class ManageViewModel : ObservableObject
         _enableTriggerWizard = s.EnableTriggerWizard;
         _reduceAnimation = s.ReduceAnimation;
         _showPowerMenu = s.ShowPowerMenu;
+        LoadExtrasFromConfig(config);
         _autoCloseSeconds = s.AutoCloseSeconds;
         _enableSoundFeedback = s.EnableSoundFeedback;
         _snapCursorToCenter = s.SnapCursorToCenter;
@@ -1815,6 +1832,7 @@ public partial class ManageViewModel : ObservableObject
         "focus" => ShowFocusMenu,
         "devices" => ShowDeviceSwitcherMenu,
         "power" => ShowPowerMenu,
+        "games" => ShowGameLibrary,
         _ => false
     };
 
@@ -1829,6 +1847,7 @@ public partial class ManageViewModel : ObservableObject
             case "focus": ShowFocusMenu = value; break;
             case "devices": ShowDeviceSwitcherMenu = value; break;
             case "power": ShowPowerMenu = value; break;
+            case "games": ShowGameLibrary = value; break;
         }
     }
 
@@ -2111,6 +2130,7 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowDateAndTime));
         OnPropertyChanged(nameof(ClockScalePercent));
         OnPropertyChanged(nameof(HideTaskbarWhileMenuOpen));
+        NotifyExtrasLoaded();
         OnPropertyChanged(nameof(InputHintsScalePercent));
         OnPropertyChanged(nameof(BatteryScalePercent));
         OnPropertyChanged(nameof(ChordButtonOptions));
@@ -3291,6 +3311,7 @@ public partial class ManageViewModel : ObservableObject
             BatteryScalePercent = BatteryScalePercent,
             GameSafeExecutables = GameSafeExecutables.ToList()
         };
+        ApplyExtrasToSettings(settings);
         settings.Normalize();
 
         return new MenuConfig
@@ -3299,7 +3320,8 @@ public partial class ManageViewModel : ObservableObject
             Version = _loadedConfig.Version,
             Settings = settings,
             Root = defaultRoot,
-            Profiles = profiles
+            Profiles = profiles,
+            GameLibrary = GameLibrarySnapshot()
         };
     }
 
@@ -3674,14 +3696,14 @@ public partial class ManageViewModel : ObservableObject
     [RelayCommand]
     private void SelectCategoryColor(string hex)
     {
-        if (SelectedNode is { IsCategory: true })
+        if (SelectedNode is { IsSystemPlaceholder: false })
             SelectedNode.CustomColorHex = hex;
     }
 
     [RelayCommand]
     private void ClearCategoryColor()
     {
-        if (SelectedNode is { IsCategory: true })
+        if (SelectedNode is { IsSystemPlaceholder: false })
             SelectedNode.CustomColorHex = null;
     }
 

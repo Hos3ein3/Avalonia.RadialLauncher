@@ -12,6 +12,14 @@ public partial class ControllerMapperControl : UserControl
     private string _controllerKey = "Xbox";
     private string _selectedButtonId = string.Empty;
     private bool _suppressComboEvent;
+    private bool _suppressStickEvent;
+
+    /// <summary>Analog stick directions that can be mapped like buttons (the app turns stick movement into these presses).</summary>
+    public static readonly IReadOnlyList<(string Key, string Label)> StickInputs =
+    [
+        ("LStickUp", "Left stick up"), ("LStickDown", "Left stick down"), ("LStickLeft", "Left stick left"), ("LStickRight", "Left stick right"),
+        ("RStickUp", "Right stick up"), ("RStickDown", "Right stick down"), ("RStickLeft", "Right stick left"), ("RStickRight", "Right stick right")
+    ];
 
     public event Action<string, Dictionary<string, ControllerAction>>? ProfileSaveRequested;
     public event Action<string, Dictionary<string, ControllerAction>>? MappingsChanged;
@@ -20,6 +28,7 @@ public partial class ControllerMapperControl : UserControl
     {
         InitializeComponent();
         ActionComboBox.ItemsSource = Enum.GetValues<ControllerAction>();
+        StickInputComboBox.ItemsSource = StickInputs.Select(s => s.Label).ToList();
         ControllerMap.ButtonClicked += OnMapButtonClicked;
         RenderControllerDiagram();
     }
@@ -137,6 +146,14 @@ public partial class ControllerMapperControl : UserControl
         "DpadRight" => "D-Pad Right",
         "L3" => IsSteamLayout ? "Left Trackpad (L3)" : "Left Stick (L3)",
         "R3" => IsSteamLayout ? "Right Trackpad (R3)" : "Right Stick (R3)",
+        "LStickUp" => "Left stick up",
+        "LStickDown" => "Left stick down",
+        "LStickLeft" => "Left stick left",
+        "LStickRight" => "Left stick right",
+        "RStickUp" => "Right stick up",
+        "RStickDown" => "Right stick down",
+        "RStickLeft" => "Right stick left",
+        "RStickRight" => "Right stick right",
         "LG" => "Left Grip (LG)",
         "RG" => "Right Grip (RG)",
         "Touchpad" => "Touchpad",
@@ -156,10 +173,23 @@ public partial class ControllerMapperControl : UserControl
         SelectButton(profileKey, normalizedButtonName);
     }
 
+    private void OnStickInputSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressStickEvent || StickInputComboBox.SelectedItem is not string label)
+            return;
+
+        var key = StickInputs.FirstOrDefault(s => s.Label == label).Key;
+        if (!string.IsNullOrEmpty(key))
+            SelectButton(key);
+    }
+
     private void ClearSelection()
     {
         _selectedButtonId = string.Empty;
         SelectedButtonLabel.Text = AppStrings.ClickButtonPrompt;
+        _suppressStickEvent = true;
+        StickInputComboBox.SelectedItem = null;
+        _suppressStickEvent = false;
         ControllerMap.SelectedButton = null;
         _suppressComboEvent = true;
         ActionComboBox.SelectedItem = null;
@@ -177,6 +207,11 @@ public partial class ControllerMapperControl : UserControl
 
         _selectedButtonId = id;
         SelectedButtonLabel.Text = GetButtonDisplayName(id);
+
+        // Keep the stick drop-down in step with what is selected (blank when a diagram button is selected).
+        _suppressStickEvent = true;
+        StickInputComboBox.SelectedItem = StickInputs.Any(s => s.Key == id) ? StickInputs.First(s => s.Key == id).Label : null;
+        _suppressStickEvent = false;
         ControllerMap.SelectedButton = normalizedOverride ?? MapProfileKeyToNormalized(id).FirstOrDefault();
 
         _mappings.TryGetValue(id, out var action);

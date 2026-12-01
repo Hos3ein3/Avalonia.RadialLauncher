@@ -27,6 +27,9 @@ public sealed class MenuConfig
 
     public List<MenuProfile> Profiles { get; set; } = new();
 
+    /// <summary>Games found by the library scanners plus the ones added by hand.</summary>
+    public List<GameLibraryEntry> GameLibrary { get; set; } = new();
+
     [JsonIgnore]
     public bool IsLegacyV1 => SchemaVersion < CurrentSchemaVersion;
 
@@ -36,7 +39,8 @@ public sealed class MenuConfig
         Version = Version,
         Settings = Settings.Clone(),
         Root = Root.Clone(),
-        Profiles = Profiles.Select(p => p.Clone()).ToList()
+        Profiles = Profiles.Select(p => p.Clone()).ToList(),
+        GameLibrary = GameLibrary.Select(g => g.Clone()).ToList()
     };
 
     public string IncrementVersion()

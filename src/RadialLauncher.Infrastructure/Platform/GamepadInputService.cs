@@ -330,7 +330,7 @@ public sealed class GamepadInputService : IGamepadInputService
     private async Task PollSdl2LoopAsync(CancellationToken ct)
     {
         nint controller = nint.Zero;
-        var prevButtons = new bool[15];
+        var prevButtons = new bool[24];
         bool prevLt = false, prevRt = false;
 
         var sdlButtons = new (int Index, string Key)[]
@@ -338,7 +338,8 @@ public sealed class GamepadInputService : IGamepadInputService
             (0, "FaceBottom"), (1, "FaceRight"), (2, "FaceLeft"), (3, "FaceTop"),
             (4, "Back"), (5, "Guide"), (6, "Start"),
             (7, "L3"), (8, "R3"), (9, "LB"), (10, "RB"),
-            (11, "DpadUp"), (12, "DpadDown"), (13, "DpadLeft"), (14, "DpadRight")
+            (11, "DpadUp"), (12, "DpadDown"), (13, "DpadLeft"), (14, "DpadRight"),
+            (15, "Touchpad") // SDL_CONTROLLER_BUTTON_TOUCHPAD (PS4 / PS5 pads)
         };
 
         try

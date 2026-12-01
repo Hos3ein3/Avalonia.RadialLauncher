@@ -34,6 +34,7 @@ public static class MenuConfigMigrator
             config.SchemaVersion = MenuConfig.CurrentSchemaVersion;
         }
 
+        config.GameLibrary ??= new List<GameLibraryEntry>();
         config.Settings ??= new AppSettings();
         config.Settings.Normalize();
 

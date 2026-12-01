@@ -161,8 +161,34 @@ public sealed class AppCoordinator
                     Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
                 return;
             }
+            if (HasMappedStick(_currentConfig.Settings, "LStick"))
+            {
+                // The user mapped this stick's directions in Input & Controls: use their mapping instead of the built-in navigation.
+                Dispatcher.UIThread.Post(() => EmitMappedStickPress("LStick", dx, dy));
+                return;
+            }
             Dispatcher.UIThread.Post(() =>
             {
+                if (_floatingControllerActive && _floatingWindow is not null && !IsAnyMenuVisible())
+                {
+                    if (MenuControllerInput.DirectionFromStick(dx, dy) is { } floatDir)
+                    {
+                        var now = DateTime.UtcNow;
+                        var repeatMs = floatDir == _lastStickDirection ? 230 : 120;
+                        if ((now - _lastStickNavUtc).TotalMilliseconds >= repeatMs)
+                        {
+                            _lastStickNavUtc = now;
+                            _lastStickDirection = floatDir;
+                            _floatingWindow.Navigate(floatDir);
+                        }
+                    }
+                    else
+                    {
+                        _lastStickDirection = null;
+                    }
+                    return;
+                }
+
                 if (_radialWindow?.IsVisible == true)
                 {
                     _radialWindow.HighlightByDirection(dx, dy);
@@ -189,7 +215,11 @@ public sealed class AppCoordinator
         _gamepad.RightStickMoved += (dx, dy) =>
         {
             if (!_isGamepadMouseMode || !_currentConfig.Settings.EnableGamepadMouse)
+            {
+                if (HasMappedStick(_currentConfig.Settings, "RStick"))
+                    Dispatcher.UIThread.Post(() => EmitMappedStickPress("RStick", dx, dy));
                 return;
+            }
             if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
                 Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
             else
@@ -225,9 +255,10 @@ public sealed class AppCoordinator
     }
 
     /// <summary>True when every button of the configured open-menu chord is held and <paramref name="buttonKey"/> is one of them.</summary>
-    private bool IsOpenChordTriggered(string buttonKey)
+    private bool IsOpenChordTriggered(string buttonKey) => IsChordTriggered(_currentConfig.Settings.ControllerMenuChord, buttonKey);
+
+    private bool IsChordTriggered(string? chord, string buttonKey)
     {
-        var chord = _currentConfig.Settings.ControllerMenuChord;
         if (string.IsNullOrWhiteSpace(chord))
             return false;
 
@@ -237,9 +268,174 @@ public sealed class AppCoordinator
                && parts.All(p => _heldGamepadButtons.Contains(p));
     }
 
+    // ── Analog sticks as mappable inputs ──
+    private readonly Dictionary<string, (DateTime Utc, MenuNavAction? Dir)> _mappedStickState = new();
+
+    /// <summary>True when the active controller profile maps any direction of this stick ("LStick" / "RStick").</summary>
+    private bool HasMappedStick(AppSettings settings, string prefix)
+    {
+        foreach (var dir in new[] { "Up", "Down", "Left", "Right" })
+            if (ResolveControllerAction(settings, prefix + dir) != ControllerAction.None)
+                return true;
+        return false;
+    }
+
+    /// <summary>Turns stick movement into repeated presses of "LStickUp" ... so the mapper's choices apply.</summary>
+    private void EmitMappedStickPress(string prefix, double dx, double dy)
+    {
+        var dir = MenuControllerInput.DirectionFromStick(dx, dy);
+        _mappedStickState.TryGetValue(prefix, out var state);
+        if (dir is null)
+        {
+            _mappedStickState[prefix] = (state.Utc, null);
+            return;
+        }
+
+        var repeatMs = dir == state.Dir ? 230 : 120;
+        var now = DateTime.UtcNow;
+        if ((now - state.Utc).TotalMilliseconds < repeatMs)
+            return;
+
+        _mappedStickState[prefix] = (now, dir);
+        var name = dir switch
+        {
+            MenuNavAction.Up => "Up",
+            MenuNavAction.Down => "Down",
+            MenuNavAction.Left => "Left",
+            _ => "Right"
+        };
+        HandleGamepadButton(prefix + name);
+    }
+
+    // ── Floating control (media / remote / mouse / keyboard panel) ──
+    private FloatingControlWindow? _floatingWindow;
+    private bool _floatingControllerActive;
+
+    private void SyncFloatingControl(AppSettings s)
+    {
+        if (!s.EnableFloatingControl)
+        {
+            _floatingControllerActive = false;
+            _floatingWindow?.Close();
+            _floatingWindow = null;
+            return;
+        }
+
+        if (_floatingWindow is null)
+        {
+            _floatingWindow = new FloatingControlWindow(_syntheticInput, _mediaControl);
+            _floatingWindow.Closed += (_, _) =>
+            {
+                _floatingWindow = null;
+                _floatingControllerActive = false;
+            };
+        }
+
+        _floatingWindow.ApplySettings(s);
+        _floatingWindow.ShowFloating();
+    }
+
+    private void SetFloatingControllerActive(bool active)
+    {
+        _floatingControllerActive = active && _floatingWindow is not null;
+        _floatingWindow?.SetControllerActive(_floatingControllerActive);
+        if (_currentConfig.Settings.EnableGamepadRumble)
+            _gamepad.Rumble(0.3f, 50);
+    }
+
+    // ── Per-game controller profiles ──
+    private GameControllerProfile? _activeGameProfile;
+    private DateTime _gameProfileCheckedUtc = DateTime.MinValue;
+
+    /// <summary>The game profile whose game is running right now (process list is re-read at most every 2 seconds).</summary>
+    private GameControllerProfile? ActiveGameProfile(AppSettings settings)
+    {
+        if (settings.GameControllerProfiles.Count == 0)
+            return null;
+
+        var now = DateTime.UtcNow;
+        if ((now - _gameProfileCheckedUtc).TotalSeconds < 2)
+            return _activeGameProfile;
+
+        _gameProfileCheckedUtc = now;
+        try
+        {
+            var names = System.Diagnostics.Process.GetProcesses().Select(p =>
+            {
+                try { return p.ProcessName; }
+                catch { return string.Empty; }
+                finally { p.Dispose(); }
+            }).Where(n => n.Length > 0).ToList();
+            _activeGameProfile = GameControllerProfile.FindActive(settings.GameControllerProfiles, names);
+        }
+        catch
+        {
+            _activeGameProfile = null;
+        }
+
+        InputDeviceTracker.ActiveGameProfileName = _activeGameProfile?.Name ?? string.Empty;
+        return _activeGameProfile;
+    }
+
+    private ControllerAction ResolveControllerAction(AppSettings settings, string buttonKey)
+    {
+        // While a game with its own profile is running and no launcher menu is open, the profile decides what a button does here.
+        // With a menu open the normal mapping applies, so the menu can always be navigated.
+        if (!IsAnyMenuVisible() && !_floatingControllerActive && ActiveGameProfile(settings) is { } game)
+        {
+            if (game.Overrides.TryGetValue(buttonKey, out var overridden))
+                return overridden;
+            if (game.IgnoreAllButtons)
+                return ControllerAction.None;
+        }
+
+        var profileKey = string.IsNullOrWhiteSpace(settings.ActiveControllerProfileKey) ? "Xbox" : settings.ActiveControllerProfileKey;
+        var map = settings.ControllerProfiles.TryGetValue(profileKey, out var custom) && custom is not null
+            ? custom
+            : ControllerProfileDefaults.CreateDefaultMappings();
+        return map.TryGetValue(buttonKey, out var action) ? action : ControllerAction.None;
+    }
+
+    /// <summary>While the floating control owns the controller: D-pad moves, confirm presses, bumpers change tab.</summary>
+    private void RouteButtonToFloatingControl(string buttonKey, AppSettings settings)
+    {
+        if (_floatingWindow is null)
+            return;
+
+        switch (ResolveControllerAction(settings, buttonKey))
+        {
+            case ControllerAction.NavigateUp: _floatingWindow.Navigate(MenuNavAction.Up); break;
+            case ControllerAction.NavigateDown: _floatingWindow.Navigate(MenuNavAction.Down); break;
+            case ControllerAction.NavigateLeft: _floatingWindow.Navigate(MenuNavAction.Left); break;
+            case ControllerAction.NavigateRight: _floatingWindow.Navigate(MenuNavAction.Right); break;
+            case ControllerAction.Confirm: _floatingWindow.ActivateSelected(); break;
+            case ControllerAction.NextPage: _floatingWindow.NextTab(); break;
+            case ControllerAction.PreviousPage: _floatingWindow.PreviousTab(); break;
+            case ControllerAction.Back:
+            case ControllerAction.CloseMenu:
+                SetFloatingControllerActive(false);
+                break;
+        }
+    }
+
     private void HandleGamepadButton(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        if (settings.EnableFloatingControl && _floatingWindow?.IsVisible == true && !IsAnyMenuVisible() && !_isGamepadMouseMode)
+        {
+            if (IsChordTriggered(settings.FloatingControlChord, buttonKey))
+            {
+                SetFloatingControllerActive(!_floatingControllerActive);
+                return;
+            }
+
+            if (_floatingControllerActive)
+            {
+                RouteButtonToFloatingControl(buttonKey, settings);
+                return;
+            }
+        }
 
         if (settings.OpenMenuWithController && !IsAnyMenuVisible() && !_isGamepadMouseMode && IsOpenChordTriggered(buttonKey))
         {
@@ -259,15 +455,8 @@ public sealed class AppCoordinator
             return;
         }
 
-        var profileKey = string.IsNullOrWhiteSpace(settings.ActiveControllerProfileKey)
-            ? "Xbox"
-            : settings.ActiveControllerProfileKey;
-
-        var map = settings.ControllerProfiles.TryGetValue(profileKey, out var custom) && custom is not null
-            ? custom
-            : ControllerProfileDefaults.CreateDefaultMappings();
-
-        if (!map.TryGetValue(buttonKey, out var action) || action == ControllerAction.None)
+        var action = ResolveControllerAction(settings, buttonKey);
+        if (action == ControllerAction.None)
             return;
 
         switch (action)
@@ -544,6 +733,8 @@ public sealed class AppCoordinator
         _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder);
         await SyncGamepadStateAsync(_currentConfig.Settings.EnableGamepad);
         SyncCornerDocks();
+        SyncFloatingControl(_currentConfig.Settings);
+        await InitUserProfilesAsync();
         StartProfileMonitorTimer();
         _ = PopulateMissingAppIconsAsync(_currentConfig);
         CheckStartupDiagnosticsAndUpdates();
@@ -607,12 +798,16 @@ public sealed class AppCoordinator
 
         var activeProfile = _profileSelector.ResolveActiveProfile(_currentConfig, screenCount);
         _radialMenuViewModel.SetActiveProfileName(activeProfile?.Name);
-        var theme = activeProfile?.ThemeOverride ?? _currentConfig.Settings.Theme;
-        var accent = !string.IsNullOrWhiteSpace(activeProfile?.AccentColorHexOverride)
-            ? activeProfile.AccentColorHexOverride
+        // Settings → Profiles → Context-aware: a context profile may be allowed to change the theme and/or the menu, or neither.
+        var allowTheme = _currentConfig.Settings.ContextProfilesChangeTheme;
+        var allowMenu = _currentConfig.Settings.ContextProfilesChangeMenu;
+        var themeProfile = allowTheme ? activeProfile : null;
+        var theme = themeProfile?.ThemeOverride ?? _currentConfig.Settings.Theme;
+        var accent = !string.IsNullOrWhiteSpace(themeProfile?.AccentColorHexOverride)
+            ? themeProfile.AccentColorHexOverride
             : _currentConfig.Settings.AccentColorHex;
         ThemeService.ApplyTheme(theme, accent);
-        ApplyAccessibilityAndFonts(_currentConfig.Settings, activeProfile?.AccentColorHexOverride);
+        ApplyAccessibilityAndFonts(_currentConfig.Settings, themeProfile?.AccentColorHexOverride);
 
         var activeId = activeProfile?.Id;
         if (activeId != _lastActiveProfileId)
@@ -630,7 +825,7 @@ public sealed class AppCoordinator
             }
         }
 
-        return activeProfile?.Root ?? _currentConfig.Root;
+        return (allowMenu ? activeProfile?.Root : null) ?? _currentConfig.Root;
     }
 
     private static void SyncBackgroundShutdownMode(bool runInBackground)
@@ -658,7 +853,7 @@ public sealed class AppCoordinator
                     return;
                 if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
                     _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _manageWindow is not null ||
-                    _helpWindow is not null)
+                    _helpWindow is not null || _floatingWindow is not null)
                     return;
                 if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
                 {
@@ -850,6 +1045,8 @@ public sealed class AppCoordinator
         }
 
         InputDeviceTracker.LatestSettings = _currentConfig.Settings;
+        _gameProfileCheckedUtc = DateTime.MinValue;
+        _ = ActiveGameProfile(_currentConfig.Settings);
         if (_currentConfig.Settings.EnableGamepad)
         {
             if (_currentConfig.Settings.EnableGamepadRumble)
@@ -1052,21 +1249,7 @@ public sealed class AppCoordinator
         var vm = _services.GetRequiredService<ManageViewModel>();
         await vm.LoadAsync();
 
-        vm.ConfigSaved += async updatedConfig =>
-        {
-            _currentConfig = updatedConfig;
-            AppStrings.SetLanguage(updatedConfig.Settings.LanguageCode);
-            ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
-            ApplyAccessibilityAndFonts(updatedConfig.Settings);
-            ApplyShellVisibility(updatedConfig.Settings);
-            SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
-            _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
-            ResetCachedMenuWindows();
-            _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
-            _globalHotkey?.Register(updatedConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
-            await SyncGamepadStateAsync(updatedConfig.Settings.EnableGamepad);
-            SyncCornerDocks();
-        };
+        vm.ConfigSaved += async updatedConfig => await ApplyConfigAsync(updatedConfig);
         vm.RequestOpenHelp += ShowHelpWindow;
         vm.OpenMenuRequested += ShowRadialMenu;
         vm.LaunchFailed += (appName, msg) => ShowToast($"Failed to launch {appName}", msg);
@@ -1077,6 +1260,83 @@ public sealed class AppCoordinator
         _manageWindow.Closed += (_, _) => { _manageWindow = null; OnTrackedWindowClosed(); };
         _manageWindow.Show();
         WindowFocusHelper.BringToFront(_manageWindow);
+    }
+
+    /// <summary>Makes a saved (or newly switched-to) configuration live: theme, shell, menus, hotkey, controller, docks.</summary>
+    private async Task ApplyConfigAsync(MenuConfig updatedConfig)
+    {
+        _currentConfig = updatedConfig;
+        AppStrings.SetLanguage(updatedConfig.Settings.LanguageCode);
+        ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
+        ApplyAccessibilityAndFonts(updatedConfig.Settings);
+        ApplyShellVisibility(updatedConfig.Settings);
+        SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
+        _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
+        SyncFloatingControl(updatedConfig.Settings);
+        ResetCachedMenuWindows();
+        _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
+        _globalHotkey?.Register(updatedConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
+        await SyncGamepadStateAsync(updatedConfig.Settings.EnableGamepad);
+        SyncCornerDocks();
+        _gameProfileCheckedUtc = DateTime.MinValue;
+        RefreshUserProfileUi();
+    }
+
+    // ── User profiles (whole setups: menus, theme, game + controller profiles ...) ──
+    private RadialLauncher.Infrastructure.Storage.UserProfileService? _userProfiles;
+
+    private async Task InitUserProfilesAsync()
+    {
+        _userProfiles ??= _services.GetService<RadialLauncher.Infrastructure.Storage.UserProfileService>();
+        if (_userProfiles is null)
+            return;
+
+        await _userProfiles.LoadAsync();
+        _userProfiles.Changed -= RefreshUserProfileUi;
+        _userProfiles.Changed += RefreshUserProfileUi;
+        RefreshUserProfileUi();
+    }
+
+    /// <summary>Updates the user name shown in the menus and the tray's "Switch user" list.</summary>
+    private void RefreshUserProfileUi()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_userProfiles is null)
+                return;
+
+            InputDeviceTracker.ActiveUserName = _userProfiles.Users.Count > 1 ? _userProfiles.ActiveName : string.Empty;
+            TrayIconService.Current?.SetUsers(
+                _userProfiles.Users.Select(u => (u.Id, u.Name, u.Id == _userProfiles.ActiveId)).ToList(),
+                id => _ = SwitchUserFromTrayAsync(id));
+        });
+    }
+
+    private async Task SwitchUserFromTrayAsync(Guid userId)
+    {
+        if (_userProfiles is null)
+            return;
+
+        if (_manageWindow is not null)
+        {
+            ShowToast("Switch user", "Close the Settings window first (or switch users from its Profiles tab).");
+            return;
+        }
+
+        try
+        {
+            var config = await _userProfiles.SwitchAsync(userId, _currentConfig);
+            if (config is null)
+                return;
+
+            await ApplyConfigAsync(config);
+            ShowToast("User profile", $"Now using “{_userProfiles.ActiveName}”.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Switching user failed.");
+            ShowToast("Switch user failed", ex.Message);
+        }
     }
 
     /// <summary>Closes a menu window shortly after it loses focus (Settings → Features → Close menu when it loses focus).</summary>
@@ -1174,6 +1434,7 @@ public sealed class AppCoordinator
 
     public void Quit(IClassicDesktopStyleApplicationLifetime lifetime)
     {
+        _floatingWindow?.Close();
         _carouselWindow?.Close();
         foreach (var win in _cornerWindows.Values)
             win.Close();

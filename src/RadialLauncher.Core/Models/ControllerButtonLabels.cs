@@ -13,6 +13,13 @@ public static class ControllerButtonLabels
         "DpadUp", "DpadDown", "DpadLeft", "DpadRight"
     ];
 
+    /// <summary>Everything a game profile can override: the chord buttons plus touchpad and the eight stick directions.</summary>
+    public static readonly IReadOnlyList<string> OverridableKeys =
+        ChordButtonKeys.Concat(new[]
+        {
+            "Touchpad", "LStickUp", "LStickDown", "LStickLeft", "LStickRight", "RStickUp", "RStickDown", "RStickLeft", "RStickRight"
+        }).ToList();
+
     public enum Family { Xbox, PlayStation, Nintendo, SteamDeck }
 
     public static Family FamilyOf(string? profileKey)
@@ -26,6 +33,15 @@ public static class ControllerButtonLabels
 
     public static string LabelFor(string key, Family family) => (family, key) switch
     {
+        (_, "Touchpad") => "Touchpad",
+        (_, "LStickUp") => "Left stick up",
+        (_, "LStickDown") => "Left stick down",
+        (_, "LStickLeft") => "Left stick left",
+        (_, "LStickRight") => "Left stick right",
+        (_, "RStickUp") => "Right stick up",
+        (_, "RStickDown") => "Right stick down",
+        (_, "RStickLeft") => "Right stick left",
+        (_, "RStickRight") => "Right stick right",
         (_, "DpadUp") => "D-pad Up",
         (_, "DpadDown") => "D-pad Down",
         (_, "DpadLeft") => "D-pad Left",
