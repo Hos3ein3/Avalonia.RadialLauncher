@@ -139,6 +139,9 @@ public partial class RadialMenuViewModel : ObservableObject
         if (Settings.ShowDeviceSwitcherMenu && DevicesCategory is { Children.Count: > 0 })
             AddLive("devices", DevicesCategory.Clone());
 
+        if (Settings.ShowGameLibrary)
+            AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher));
+
         if (Settings.ShowPowerMenu && _powerMenuProvider is not null)
             AddLive("power", _powerMenuProvider.CreatePowerCategory());
 
@@ -175,6 +178,55 @@ public partial class RadialMenuViewModel : ObservableObject
             CurrentPageIndex = Math.Clamp(CurrentPageIndex, 0, Math.Max(0, PageCount - 1));
             NotifyLayerChanged();
         }
+    }
+
+    /// <summary>The Games category: one entry per visible game, optionally grouped into a folder per launcher.</summary>
+    private static MenuNode? BuildGamesCategory(IReadOnlyList<GameLibraryEntry>? library, bool folderPerLauncher)
+    {
+        var games = (library ?? []).Where(g => !g.Hidden && !string.IsNullOrWhiteSpace(g.Name) && !string.IsNullOrWhiteSpace(g.Command)).ToList();
+        if (games.Count == 0)
+            return null;
+
+        static Guid IdFor(string key) => new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("game:" + key)));
+
+        static MenuNode ToNode(GameLibraryEntry g) => new()
+        {
+            Id = IdFor(g.Id),
+            Name = g.Name,
+            IconPath = !string.IsNullOrWhiteSpace(g.ArtworkPath) && File.Exists(g.ArtworkPath) ? g.ArtworkPath : "builtin:games",
+            Type = MenuNodeType.App,
+            IsEnabled = true,
+            AppDetails = new AppItemDetails
+            {
+                LaunchType = g.LaunchType,
+                Command = g.Command,
+                Arguments = g.Arguments,
+                WorkingDirectory = g.WorkingDirectory
+            }
+        };
+
+        var category = new MenuNode { Name = "Games", IconPath = "builtin:games", Type = MenuNodeType.Category, IsEnabled = true };
+        var sources = games.Select(g => g.Source).Distinct().ToList();
+        if (!folderPerLauncher || sources.Count == 0)
+        {
+            category.Children = games.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(ToNode).ToList();
+            return category;
+        }
+
+        foreach (var source in sources.OrderBy(s => GameSources.DisplayName(s), StringComparer.OrdinalIgnoreCase))
+        {
+            category.Children.Add(new MenuNode
+            {
+                Id = IdFor("source:" + source),
+                Name = GameSources.DisplayName(source),
+                IconPath = "builtin:games",
+                Type = MenuNodeType.Category,
+                IsEnabled = true,
+                Children = games.Where(g => g.Source == source).OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).Select(ToNode).ToList()
+            });
+        }
+
+        return category;
     }
 
     private static void ReplaceSystemPlaceholders(MenuNode parent, Dictionary<Guid, MenuNode> live, HashSet<Guid> placed)

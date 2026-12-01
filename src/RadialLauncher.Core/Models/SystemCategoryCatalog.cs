@@ -13,6 +13,7 @@ public static class SystemCategoryCatalog
         new("timer",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0005"), "Timer",          "builtin:timer",    s => s.ShowTimerMenu),
         new("focus",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0006"), "Present / Focus","builtin:tv",s => s.ShowFocusMenu),
         new("devices", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0007"), "Devices",        "builtin:speaker", s => s.ShowDeviceSwitcherMenu),
+        new("games",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0008"), "Games",          "builtin:games",    s => s.ShowGameLibrary),
         new("power",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0001"), "Power",          "builtin:shutdown", s => s.ShowPowerMenu),
     ];
 

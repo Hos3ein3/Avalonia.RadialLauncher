@@ -108,69 +108,101 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
         }
     }
 
+    // Key table: name -> (Windows virtual key, macOS key code, Linux evdev code).
+    private static readonly Dictionary<string, (ushort Win, ushort Mac, ushort Linux)> KeyTable = BuildKeyTable();
+
+    private static Dictionary<string, (ushort Win, ushort Mac, ushort Linux)> BuildKeyTable()
+    {
+        var t = new Dictionary<string, (ushort, ushort, ushort)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Backspace"] = (0x08, 51, 14), ["Tab"] = (0x09, 48, 15), ["Enter"] = (0x0D, 36, 28), ["Escape"] = (0x1B, 53, 1),
+            ["Space"] = (0x20, 49, 57), ["Left"] = (0x25, 123, 105), ["Up"] = (0x26, 126, 103), ["Right"] = (0x27, 124, 106),
+            ["Down"] = (0x28, 125, 108), ["Home"] = (0x24, 115, 102), ["End"] = (0x23, 119, 107), ["PageUp"] = (0x21, 116, 104),
+            ["PageDown"] = (0x22, 121, 109), ["Delete"] = (0x2E, 117, 111),
+            ["."] = (0xBE, 47, 52), [","] = (0xBC, 43, 51), ["-"] = (0xBD, 27, 12), ["="] = (0xBB, 24, 13), ["/"] = (0xBF, 44, 53),
+            [";"] = (0xBA, 41, 39), ["'"] = (0xDE, 39, 40), ["["] = (0xDB, 33, 26), ["]"] = (0xDD, 30, 27), ["\\"] = (0xDC, 42, 43),
+            ["`"] = (0xC0, 50, 41)
+        };
+
+        // Letters: Windows VK = ASCII code; macOS and Linux have their own physical layouts.
+        ushort[] macLetters = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6];
+        ushort[] linuxLetters = [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44];
+        macLetters[0] = 0;
+        for (var i = 0; i < 26; i++)
+            t[((char)('A' + i)).ToString()] = ((ushort)('A' + i), macLetters[i], linuxLetters[i]);
+
+        ushort[] macDigits = [29, 18, 19, 20, 21, 23, 22, 26, 28, 25];
+        ushort[] linuxDigits = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        for (var i = 0; i < 10; i++)
+            t[i.ToString()] = ((ushort)('0' + i), macDigits[i], linuxDigits[i]);
+
+        ushort[] macF = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111];
+        ushort[] linuxF = [59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88];
+        for (var i = 0; i < 12; i++)
+            t[$"F{i + 1}"] = ((ushort)(0x70 + i), macF[i], linuxF[i]);
+
+        return t;
+    }
+
+    /// <summary>Taps a key by name (letters, digits, arrows, F-keys, punctuation...). Prefix with "Shift+" for a shifted key.</summary>
     public void SendKeyTap(string keyName)
     {
+        if (string.IsNullOrWhiteSpace(keyName))
+            return;
+
+        var shift = false;
+        if (keyName.StartsWith("Shift+", StringComparison.OrdinalIgnoreCase) && keyName.Length > 6)
+        {
+            shift = true;
+            keyName = keyName[6..];
+        }
+
+        if (!KeyTable.TryGetValue(keyName, out var codes))
+            return;
+
         if (OperatingSystem.IsWindows())
         {
-            ushort vk = keyName switch
-            {
-                "Backspace" => 0x08,
-                "Tab" => 0x09,
-                "Enter" => 0x0D,
-                "Escape" => 0x1B,
-                "Space" => 0x20,
-                "Left" => 0x25,
-                "Up" => 0x26,
-                "Right" => 0x27,
-                "Down" => 0x28,
-                _ => 0
-            };
-            if (vk == 0) return;
-            var down = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = vk } } };
-            var up = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = KEYEVENTF_KEYUP } } };
-            SendInput(2, new[] { down, up }, Marshal.SizeOf<INPUT>());
+            var inputs = new List<INPUT>();
+            INPUT Key(ushort vk, bool up) => new() { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYEVENTF_KEYUP : 0 } } };
+            if (shift) inputs.Add(Key(0x10, false));
+            inputs.Add(Key(codes.Win, false));
+            inputs.Add(Key(codes.Win, true));
+            if (shift) inputs.Add(Key(0x10, true));
+            SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
         }
         else if (OperatingSystem.IsMacOS())
         {
-            ushort code = keyName switch
-            {
-                "Backspace" => 51,
-                "Tab" => 48,
-                "Enter" => 36,
-                "Escape" => 53,
-                "Space" => 49,
-                "Left" => 123,
-                "Right" => 124,
-                "Down" => 125,
-                "Up" => 126,
-                _ => ushort.MaxValue
-            };
-            if (code == ushort.MaxValue) return;
-            PostMacKey(code, true);
-            PostMacKey(code, false);
+            if (shift) PostMacKey(56, true);
+            PostMacKey(codes.Mac, true);
+            PostMacKey(codes.Mac, false);
+            if (shift) PostMacKey(56, false);
         }
         else if (OperatingSystem.IsLinux() && EnsureLinuxUinput())
         {
-            ushort code = keyName switch
+            if (shift)
             {
-                "Backspace" => 14,
-                "Tab" => 15,
-                "Enter" => 28,
-                "Escape" => 1,
-                "Space" => 57,
-                "Left" => 105,
-                "Right" => 106,
-                "Up" => 103,
-                "Down" => 108,
-                _ => 0
-            };
-            if (code == 0) return;
-            WriteUinputEvent(EV_KEY, code, 1);
+                WriteUinputEvent(EV_KEY, 42, 1);
+                WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
+            }
+            WriteUinputEvent(EV_KEY, codes.Linux, 1);
             WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
-            WriteUinputEvent(EV_KEY, code, 0);
+            WriteUinputEvent(EV_KEY, codes.Linux, 0);
             WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
+            if (shift)
+            {
+                WriteUinputEvent(EV_KEY, 42, 0);
+                WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
+            }
         }
     }
+
+    private static readonly Dictionary<char, string> LinuxShifted = new()
+    {
+        ['!'] = "Shift+1", ['@'] = "Shift+2", ['#'] = "Shift+3", ['$'] = "Shift+4", ['%'] = "Shift+5", ['^'] = "Shift+6",
+        ['&'] = "Shift+7", ['*'] = "Shift+8", ['('] = "Shift+9", [')'] = "Shift+0", ['_'] = "Shift+-", ['+'] = "Shift+=",
+        [':'] = "Shift+;", ['"'] = "Shift+'", ['<'] = "Shift+,", ['>'] = "Shift+.", ['?'] = "Shift+/", ['{'] = "Shift+[",
+        ['}'] = "Shift+]", ['|'] = "Shift+\\", ['~'] = "Shift+`"
+    };
 
     public void SendText(string text)
     {
@@ -215,9 +247,22 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
         }
         else if (OperatingSystem.IsLinux())
         {
-            // For ASCII/basic keys via uinput or xdotool/ydotool fallback if available
-            if (text == " ")
-                SendKeyTap("Space");
+            // uinput has no "type this character": press the matching keys on a US layout.
+            foreach (var ch in text)
+            {
+                if (ch == ' ')
+                    SendKeyTap("Space");
+                else if (ch == '\n')
+                    SendKeyTap("Enter");
+                else if (char.IsAsciiLetterUpper(ch))
+                    SendKeyTap("Shift+" + ch);
+                else if (char.IsAsciiLetterLower(ch) || char.IsAsciiDigit(ch))
+                    SendKeyTap(ch.ToString());
+                else if (LinuxShifted.TryGetValue(ch, out var shifted))
+                    SendKeyTap(shifted);
+                else
+                    SendKeyTap(ch.ToString());
+            }
         }
     }
 

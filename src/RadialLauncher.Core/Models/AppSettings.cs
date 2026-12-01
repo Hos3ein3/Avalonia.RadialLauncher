@@ -68,6 +68,10 @@ public sealed class AppSettings
     public bool RunInBackground { get; set; } = true;
     public string? OpenMenuShortcut { get; set; } = "Ctrl+Alt+R";
     public string LanguageCode { get; set; } = "auto";
+    /// <summary>When off, a context-aware profile (night time, game running ...) never swaps the menu layout.</summary>
+    public bool ContextProfilesChangeMenu { get; set; } = true;
+    /// <summary>When off, a context-aware profile never changes the theme or accent color.</summary>
+    public bool ContextProfilesChangeTheme { get; set; } = true;
     public bool EnableSmartProfiles { get; set; }
     public Guid? ActiveProfileOverrideId { get; set; }
     public bool EnableCustomRingGeometry { get; set; }
@@ -215,6 +219,25 @@ public sealed class AppSettings
     public int ClockScalePercent { get; set; } = 100;
     /// <summary>Size of the controller / keyboard hints bar and battery pill shown in every menu style.</summary>
     public int InputHintsScalePercent { get; set; } = 100;
+
+    // Floating control: an always-on-top panel with media, remote keys and a keyboard (for YouTube, Spotify ...).
+    public bool EnableFloatingControl { get; set; }
+    public ScreenCorner FloatingControlCorner { get; set; } = ScreenCorner.BottomRight;
+    public int FloatingControlScalePercent { get; set; } = 100;
+    /// <summary>0 = no background at all, only the buttons.</summary>
+    public int FloatingControlBackgroundOpacityPercent { get; set; }
+    /// <summary>Controller buttons held together to send controller input to the floating control and back.</summary>
+    public string FloatingControlChord { get; set; } = "LB+RB";
+
+    /// <summary>Per-game controller behaviour (see <see cref="GameControllerProfile"/>).</summary>
+    public List<GameControllerProfile> GameControllerProfiles { get; set; } = new();
+
+    // Game Library
+    public bool ShowGameLibrary { get; set; }
+    /// <summary>true = the Games category holds one folder per launcher (Steam, Heroic ...); false = one flat list.</summary>
+    public bool GameLibraryFolderPerLauncher { get; set; }
+    /// <summary>Optional SteamGridDB API key (steamgriddb.com/profile/preferences/api) used to download cover art.</summary>
+    public string SteamGridDbApiKey { get; set; } = string.Empty;
     /// <summary>Size of the battery card (controllers + laptop). 0 hides it. It is always drawn at least 1.3x the hints.</summary>
     public int BatteryScalePercent { get; set; } = 150;
     /// <summary>Hide the OS taskbar / panel while a full-screen menu is open (Windows and Linux).</summary>
@@ -375,6 +398,11 @@ public sealed class AppSettings
         NavTabKey = string.IsNullOrWhiteSpace(NavTabKey) ? "Tab" : NavTabKey.Trim();
         ClockScalePercent = Math.Clamp(ClockScalePercent, 50, 250);
         InputHintsScalePercent = Math.Clamp(InputHintsScalePercent, 0, 300);
+        FloatingControlScalePercent = Math.Clamp(FloatingControlScalePercent, 60, 250);
+        FloatingControlBackgroundOpacityPercent = Math.Clamp(FloatingControlBackgroundOpacityPercent, 0, 100);
+        FloatingControlChord = FloatingControlChord?.Trim() ?? string.Empty;
+        GameControllerProfiles ??= new List<GameControllerProfile>();
+        SteamGridDbApiKey = SteamGridDbApiKey?.Trim() ?? string.Empty;
         BatteryScalePercent = Math.Clamp(BatteryScalePercent, 0, 300);
         ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty;
         ActiveControllerProfileKey = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey.Trim();
@@ -433,6 +461,8 @@ public sealed class AppSettings
         OpenMenuShortcut = OpenMenuShortcut,
         LanguageCode = LanguageCode,
         EnableSmartProfiles = EnableSmartProfiles,
+        ContextProfilesChangeMenu = ContextProfilesChangeMenu,
+        ContextProfilesChangeTheme = ContextProfilesChangeTheme,
         ActiveProfileOverrideId = ActiveProfileOverrideId,
         EnableCustomRingGeometry = EnableCustomRingGeometry,
         RingThicknessScalePercent = RingThicknessScalePercent,
@@ -575,6 +605,15 @@ public sealed class AppSettings
         ShowDateAndTime = ShowDateAndTime,
         ClockScalePercent = ClockScalePercent,
         InputHintsScalePercent = InputHintsScalePercent,
+        EnableFloatingControl = EnableFloatingControl,
+        FloatingControlCorner = FloatingControlCorner,
+        FloatingControlScalePercent = FloatingControlScalePercent,
+        FloatingControlBackgroundOpacityPercent = FloatingControlBackgroundOpacityPercent,
+        FloatingControlChord = FloatingControlChord,
+        GameControllerProfiles = (GameControllerProfiles ?? new()).Select(g => g.Clone()).ToList(),
+        ShowGameLibrary = ShowGameLibrary,
+        GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher,
+        SteamGridDbApiKey = SteamGridDbApiKey,
         BatteryScalePercent = BatteryScalePercent,
         HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
         ActiveControllerProfileKey = ActiveControllerProfileKey,

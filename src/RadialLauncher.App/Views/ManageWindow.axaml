@@ -506,31 +506,6 @@
 
                     <StackPanel Spacing="8" IsVisible="{Binding IsSelectedCategory}">
 
-                      <TextBlock Text="Category Tint Color (optional)" FontWeight="Medium" Margin="0,4,0,0" />
-                      <ItemsControl ItemsSource="{Binding AccentColorPresets}">
-                        <ItemsControl.ItemsPanel>
-                          <ItemsPanelTemplate>
-                            <WrapPanel Orientation="Horizontal" />
-                          </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate DataType="vm:ManageViewModel+AccentColorPreset">
-                            <Button ToolTip.Tip="{Binding Name}"
-                                    Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectCategoryColorCommand}"
-                                    CommandParameter="{Binding Hex}"
-                                    Background="{Binding Hex}"
-                                    Width="32"
-                                    Height="32"
-                                    CornerRadius="16"
-                                    Margin="0,0,6,4"
-                                    Padding="0" />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBox Grid.Column="0" Text="{Binding SelectedNode.CustomColorHex, Mode=TwoWay}" Watermark="Custom hex (e.g. #10B981)" MinHeight="38" />
-                        <Button Grid.Column="1" Content="Clear" Command="{Binding ClearCategoryColorCommand}" MinHeight="38" />
-                      </Grid>
                       <TextBlock Text="Category selected. Add apps or sub-categories inside it using the toolbar above."
                                  Opacity="0.75"
                                  FontSize="12"
@@ -542,6 +517,37 @@
                                 PlaceholderText="Default (12)"
                                 MinHeight="38"
                                 HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="Tile color (Windows 8 Tiles and Carousel)" FontWeight="Medium" />
+                      <ItemsControl ItemsSource="{Binding TileColorPresets}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:ManageViewModel+AccentColorPreset">
+                            <Button ToolTip.Tip="{Binding Name}"
+                                    Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SelectCategoryColorCommand}"
+                                    CommandParameter="{Binding Hex}"
+                                    Background="{Binding Hex}"
+                                    BorderBrush="{DynamicResource ThemeBorderBrush}"
+                                    BorderThickness="1"
+                                    Width="36"
+                                    Height="36"
+                                    CornerRadius="6"
+                                    Margin="0,0,6,6"
+                                    Padding="0" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Border Grid.Column="0" Width="38" Height="38" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding SelectedNode.CustomColorHex, FallbackValue=Transparent, TargetNullValue=Transparent}" />
+                        <TextBox Grid.Column="1" Text="{Binding SelectedNode.CustomColorHex, Mode=TwoWay}" Watermark="Custom hex (e.g. #10B981), empty = automatic" MinHeight="38" />
+                        <Button Grid.Column="2" Content="Automatic" Command="{Binding ClearCategoryColorCommand}" MinHeight="38" />
+                      </Grid>
                     </StackPanel>
 
                     <StackPanel Spacing="4">
@@ -1311,9 +1317,62 @@
               </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="{Binding SmartProfilesTitle}">
+            <TabItem Header="Profiles">
+              <TabControl TabStripPlacement="Top" Margin="0,8,0,0">
+              <TabItem Header="User profiles">
+                <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                  <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+                    <Border Classes="card">
+                      <StackPanel Spacing="12">
+                        <TextBlock Text="User profiles" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                                   Text="A user profile is a whole setup of its own: menus, theme, all settings, game library, game controller profiles, controller mappings and context-aware profiles. Switching user swaps everything at once, and context-aware profiles never switch the user. Your current setup is stored under the user in use, so nothing is lost when you switch." />
+                        <WrapPanel Orientation="Horizontal">
+                          <Button Content="New user (copy of current setup)" Command="{Binding AddUserFromCurrentCommand}" IsEnabled="{Binding !IsBusyWithUsers}" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="New empty user" Command="{Binding AddEmptyUserCommand}" IsEnabled="{Binding !IsBusyWithUsers}" MinHeight="40" Margin="0,0,8,4" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding UserProfilesStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding UserProfilesStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      </StackPanel>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding UserProfiles}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:UserProfileItemViewModel">
+                          <Border Classes="card" Margin="0,0,0,10">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                              <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBox Text="{Binding Name, Mode=TwoWay}" MinHeight="38" LostFocus="OnUserNameLostFocus" />
+                                <TextBlock Text="In use now" IsVisible="{Binding IsActive}" Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" FontWeight="SemiBold" />
+                              </StackPanel>
+                              <Button Grid.Column="1" Content="Switch to this user" IsEnabled="{Binding CanSwitch}" MinHeight="38" Classes="accent"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SwitchUserCommand}" CommandParameter="{Binding}" />
+                              <Button Grid.Column="3" Content="Copy" MinHeight="38"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DuplicateUserCommand}" CommandParameter="{Binding}" />
+                              <Button Grid.Column="4" Content="Delete" IsEnabled="{Binding CanSwitch}" MinHeight="38"
+                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DeleteUserCommand}" CommandParameter="{Binding}" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+
+              <TabItem Header="Context-aware profiles">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+              <!-- What context-aware profiles may change -->
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="What a context-aware profile may change" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="For example a Night time profile can darken the theme without swapping your menu. These profiles belong to the user profile in use and never switch the user." />
+                  <CheckBox Content="Let context-aware profiles change the menu layout" IsChecked="{Binding ContextProfilesChangeMenu, Mode=TwoWay}" MinHeight="40" />
+                  <CheckBox Content="Let context-aware profiles change the theme and accent color" IsChecked="{Binding ContextProfilesChangeTheme, Mode=TwoWay}" MinHeight="40" />
+                </StackPanel>
+              </Border>
+
               <!-- Card 5: Smart Profiles -->
               <Border Classes="card">
                 <StackPanel Spacing="12">
@@ -1474,6 +1533,8 @@
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
+              </TabControl>
+            </TabItem>
 
             <TabItem Header="Features &amp; System">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
@@ -1586,6 +1647,115 @@
                 </StackPanel>
               </Border>
 
+              <!-- Card: Floating control -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Floating control" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="A small always-on-top panel with media buttons (play, previous, next, back/forward 10 s, volume), remote keys and a keyboard. It never takes focus, so YouTube, Spotify or any other app keeps running in the foreground and you steer it from here. Use the arrow button on the panel to collapse it to a small handle." />
+                  <CheckBox Content="Show the floating control" IsChecked="{Binding EnableFloatingControl, Mode=TwoWay}" MinHeight="44" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14" IsEnabled="{Binding EnableFloatingControl}">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Screen corner" VerticalAlignment="Center" />
+                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding FloatingControlCornerOptions}" SelectedItem="{Binding FloatingControlCorner, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding FloatingControlScalePercent, StringFormat='Size ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Row="1" Grid.Column="1" Minimum="60" Maximum="250" TickFrequency="10" Value="{Binding FloatingControlScalePercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding FloatingControlBackgroundOpacityPercent, StringFormat='Background ({0}%, 0 = none)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Slider Grid.Row="2" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="10" Value="{Binding FloatingControlBackgroundOpacityPercent, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Controller chord" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding FloatingChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                        <TextBlock Text="+" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding FloatingChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                      </StackPanel>
+                      <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                                 Text="Hold these buttons together to send the controller to the floating control (D-pad moves, confirm presses, bumpers switch tabs) and again to give it back. None = mouse and touch only." />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card: Game library -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Game Library" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="Adds a Games category to the menu with the games installed through your launchers. Scan each launcher you use, then edit anything you like: name, command, cover picture, or hide a game. Edited games are left alone by later scans." />
+                  <CheckBox Content="Show the Games category in the menu (move it in the Menu editor)" IsChecked="{Binding ShowGameLibrary, Mode=TwoWay}" MinHeight="44" />
+                  <CheckBox Content="Games per launcher: put each launcher's games in its own folder (Steam, Heroic, Lutris ...)" IsChecked="{Binding GameLibraryFolderPerLauncher, Mode=TwoWay}" IsEnabled="{Binding ShowGameLibrary}" Margin="24,0,0,0" MinHeight="40" />
+
+                  <StackPanel Spacing="10" IsEnabled="{Binding ShowGameLibrary}">
+                    <ItemsControl ItemsSource="{Binding GameSourceButtons}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameSourceButton">
+                          <Button Content="{Binding Label, StringFormat='Scan {0}'}"
+                                  Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ScanGameSourceCommand}"
+                                  CommandParameter="{Binding Key}"
+                                  IsEnabled="{Binding !$parent[Window].((vm:ManageViewModel)DataContext).IsScanningGames}"
+                                  MinHeight="40" Margin="0,0,8,8" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Content="Scan all libraries" Command="{Binding ScanAllGamesCommand}" IsEnabled="{Binding !IsScanningGames}" Classes="accent" MinHeight="40" Margin="0,0,8,8" />
+                      <Button Content="Add a game by hand" Command="{Binding AddGameCommand}" MinHeight="40" Margin="0,0,8,8" />
+                      <Button Content="Download covers (SteamGridDB)" Command="{Binding FetchGameArtworkCommand}" IsEnabled="{Binding !IsScanningGames}" MinHeight="40" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding GameLibraryStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding GameLibraryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                    <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                      <TextBlock Grid.Column="0" Text="SteamGridDB API key" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding SteamGridDbApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="optional, from steamgriddb.com/profile/preferences/api" />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11.5"
+                               Text="Steam games automatically use the covers Steam already has, including the ones the SteamGridDB plugin for Decky Loader saves. With an API key, 'Download covers' fetches covers for every game that has none (only the game name or Steam id is sent to steamgriddb.com)." />
+
+                    <TextBlock Text="Your games" FontWeight="SemiBold" Margin="0,6,0,0" IsVisible="{Binding HasGameEntries}" />
+                    <ItemsControl ItemsSource="{Binding GameLibraryEntries}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameEntryViewModel">
+                          <Border Padding="10" Margin="0,0,0,8" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                              <Border Grid.Column="0" Width="54" Height="72" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource ThemeSurfaceBrush}" VerticalAlignment="Top">
+                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                              </Border>
+                              <StackPanel Grid.Column="1" Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                  <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" Watermark="Name" MinHeight="36" />
+                                  <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:GameEntryViewModel.LaunchTypeOptions}" SelectedItem="{Binding LaunchType, Mode=TwoWay}" MinHeight="36" MinWidth="150" />
+                                  <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" Opacity="0.7" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBox Text="{Binding Command, Mode=TwoWay}" Watermark="Command, path or address (steam://rungameid/…)" MinHeight="36" />
+                                <TextBox Text="{Binding Arguments, Mode=TwoWay}" Watermark="Arguments (optional)" MinHeight="36" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                  <TextBox Grid.Column="0" Text="{Binding ArtworkPath, Mode=TwoWay}" Watermark="Cover picture (PNG / JPG)" MinHeight="36" />
+                                  <Button Grid.Column="1" Content="Pick…" Click="OnPickGameArtworkClicked" MinHeight="36" />
+                                </Grid>
+                              </StackPanel>
+                              <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Top">
+                                <CheckBox Content="Hide" IsChecked="{Binding Hidden, Mode=TwoWay}" />
+                                <Button Content="Delete"
+                                        Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).RemoveGameCommand}"
+                                        CommandParameter="{Binding}"
+                                        MinHeight="36" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
               <!-- Card 3a2: Startup Splash Screen -->
               <Border Classes="card">
                 <StackPanel Spacing="12">
@@ -1680,23 +1850,16 @@
                                 Click="OnPickGameSafeInstalledAppClicked"
                                 MinHeight="38"
                                 Margin="0,4,8,0" />
+                        <Button Content="Select a running program..."
+                                Click="OnPickGameSafeProgramClicked"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
                         <Button Content="Reset Defaults"
                                 Command="{Binding ResetGameSafeDefaultsCommand}"
                                 MinHeight="38"
                                 Margin="0,4,0,0" />
                       </WrapPanel>
 
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                        <TextBox Grid.Column="0"
-                                 Text="{Binding NewGameSafeExeName, Mode=TwoWay}"
-                                 Watermark="Or type an executable name (e.g. Game.exe)"
-                                 MinHeight="38" />
-                        <Button Grid.Column="1"
-                                Content="Add"
-                                Command="{Binding AddManualGameSafeExeCommand}"
-                                MinWidth="80"
-                                MinHeight="38" />
-                      </Grid>
 
                       <ItemsControl ItemsSource="{Binding GameSafeExecutables}">
                         <ItemsControl.ItemTemplate>
@@ -2342,6 +2505,81 @@
                         </Grid>
                       </StackPanel>
                     </Border>
+                  </StackPanel>
+                </TabItem>
+
+                <TabItem Header="Game profiles">
+                  <StackPanel Spacing="12" Margin="0,10,0,0">
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Controller profile per game" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                                   Text="While a game from the list is running, the launcher treats your controller differently, for example it ignores the touchpad or Start so a press meant for the game can never open the menu. This only applies while no launcher menu is open; with a menu open your normal mapping is used. The open-menu chord always keeps working." />
+                        <WrapPanel Orientation="Horizontal">
+                          <Button Content="Add a game profile" Command="{Binding AddGameProfileCommand}" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding GameProfiles}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameProfileViewModel">
+                          <Border Classes="card" Margin="0,0,0,12">
+                            <StackPanel Spacing="10">
+                              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" Watermark="Game name" MinHeight="38" />
+                                <CheckBox Grid.Column="1" Content="Active" IsChecked="{Binding Enabled, Mode=TwoWay}" />
+                                <Button Grid.Column="2" Content="Delete"
+                                        Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).RemoveGameProfileCommand}"
+                                        CommandParameter="{Binding}" MinHeight="38" />
+                              </Grid>
+                              <TextBlock Text="Programs of this game" FontWeight="SemiBold" FontSize="12" />
+                              <ItemsControl ItemsSource="{Binding Programs}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                  </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Border Padding="10,4" Margin="0,0,6,6" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeSurfaceBrush}">
+                                      <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                        <Button Content="Remove" Padding="6,0" MinHeight="26"
+                                                Command="{Binding $parent[ItemsControl].((vm:GameProfileViewModel)DataContext).RemoveProgramCommand}"
+                                                CommandParameter="{Binding}" />
+                                      </StackPanel>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <Button Content="Select a program..." Click="OnSelectProgramForProfileClicked" HorizontalAlignment="Left" MinHeight="38" />
+                              <CheckBox Content="Ignore every button while this game runs (except the open-menu chord)" IsChecked="{Binding IgnoreAllButtons, Mode=TwoWay}" />
+
+                              <TextBlock Text="Changes for single buttons (these win over the ignore-all option)" FontWeight="SemiBold" FontSize="12" />
+                              <ItemsControl ItemsSource="{Binding Overrides}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate DataType="vm:ButtonOverrideViewModel">
+                                    <Grid ColumnDefinitions="200,*,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+                                      <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" />
+                                      <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:GameProfileViewModel.ActionOptions}" SelectedItem="{Binding Action, Mode=TwoWay}" MinHeight="36" HorizontalAlignment="Stretch" />
+                                      <Button Grid.Column="2" Content="Remove"
+                                              Command="{Binding $parent[ItemsControl].((vm:GameProfileViewModel)DataContext).RemoveOverrideCommand}"
+                                              CommandParameter="{Binding}" MinHeight="36" />
+                                    </Grid>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <ComboBox Grid.Column="0" ItemsSource="{Binding ButtonLabels}" SelectedItem="{Binding NewButtonLabel, Mode=TwoWay}" PlaceholderText="Pick a button or stick direction to change" MinHeight="36" HorizontalAlignment="Stretch" />
+                                <Button Grid.Column="1" Content="Add change" Command="{Binding AddOverrideCommand}" MinHeight="36" />
+                              </Grid>
+                              <TextBlock Text="New changes start as None, which means the launcher ignores that button while the game runs. Pick another action to remap it instead." FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                   </StackPanel>
                 </TabItem>
 

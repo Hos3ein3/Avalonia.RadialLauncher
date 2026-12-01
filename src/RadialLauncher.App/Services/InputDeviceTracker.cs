@@ -16,6 +16,10 @@ public static class InputDeviceTracker
     public static IBatteryStatusService? BatteryService { get; set; }
     public static AppSettings? LatestSettings { get; set; }
 
+    /// <summary>Shown in every menu: who is using the launcher and which game profile is active (empty when none).</summary>
+    public static string ActiveUserName { get; set; } = string.Empty;
+    public static string ActiveGameProfileName { get; set; } = string.Empty;
+
     /// <summary>Controller family and PlayStation generation of the pad in use (drives the button pictures in the menus).</summary>
     public static ControllerButtonLabels.Family CurrentFamily { get; private set; } = ControllerButtonLabels.Family.Xbox;
     public static string CurrentPsModel { get; private set; } = "PS4";

@@ -650,6 +650,51 @@ public partial class ManageWindow : Window
             _vm.SelectedNode.IconPath = files[0].Path.LocalPath;
     }
 
+    private async void OnUserNameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not null && (sender as Control)?.DataContext is ViewModels.UserProfileItemViewModel user)
+            await _vm.CommitUserNameAsync(user);
+    }
+
+    private async void OnPickGameSafeProgramClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+
+        var name = await ProgramPickerWindow.PickAsync(this);
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        // The list holds executable names; running programs are reported without the extension on Windows.
+        _vm.AddGameSafeExecutable(OperatingSystem.IsWindows() && !name.Contains('.') ? name + ".exe" : name);
+    }
+
+    private async void OnSelectProgramForProfileClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not ViewModels.GameProfileViewModel profile)
+            return;
+
+        var name = await ProgramPickerWindow.PickAsync(this);
+        if (!string.IsNullOrWhiteSpace(name))
+            profile.AddProcess(name);
+    }
+
+    private async void OnPickGameArtworkClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not ViewModels.GameEntryViewModel game)
+            return;
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Select cover picture",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("Images") { Patterns = new[] { "*.png", "*.jpg", "*.jpeg" } } }
+        });
+
+        if (files.Count > 0)
+            game.ArtworkPath = files[0].Path.LocalPath;
+    }
+
     private void OnClearIconClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm?.SelectedNode is not null)

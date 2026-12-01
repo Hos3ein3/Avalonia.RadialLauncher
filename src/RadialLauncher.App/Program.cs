@@ -164,8 +164,10 @@ internal static class Program
         collection.AddSingleton<ISoundFeedbackService, SoundFeedbackService>();
         collection.AddSingleton<ILaunchHistoryService, LaunchHistoryService>();
         collection.AddSingleton<IMediaControlService, MediaControlService>();
+        collection.AddSingleton<RadialLauncher.Infrastructure.GameLibrary.GameLibraryService>();
         collection.AddSingleton<IRunningAppsService, RunningAppsService>();
         collection.AddSingleton<IConfigStore, JsonConfigStore>();
+        collection.AddSingleton<RadialLauncher.Infrastructure.Storage.UserProfileService>();
         collection.AddSingleton<ICommandAvailabilityChecker, CommandAvailabilityChecker>();
         collection.AddSingleton<IProcessLauncher>(sp =>
             ProcessLauncherFactory.Create(

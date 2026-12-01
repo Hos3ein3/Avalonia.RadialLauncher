@@ -25,6 +25,28 @@
       </StackPanel>
     </Border>
 
+    <!-- Analog stick directions: they are not buttons on the diagram, so pick them here -->
+    <Border Padding="14"
+            CornerRadius="10"
+            Background="{DynamicResource ThemeCardBrush}"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource ThemeBorderBrush}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="Or pick an analog stick direction" FontSize="11" Opacity="0.7" />
+        </StackPanel>
+        <ComboBox x:Name="StickInputComboBox"
+                  Grid.Column="1"
+                  MinHeight="40"
+                  PlaceholderText="Left / right stick: up, down, left, right"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Center"
+                  SelectionChanged="OnStickInputSelectionChanged" />
+      </Grid>
+    </Border>
+    <TextBlock Text="Mapping a stick direction replaces that stick's built-in menu navigation with your choice (for example Left stick up = Navigate Up). Leave all four unmapped to keep the default behaviour."
+               FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" />
+
     <!-- Selected Button Mapping Bar -->
     <Border Padding="14"
             CornerRadius="10"

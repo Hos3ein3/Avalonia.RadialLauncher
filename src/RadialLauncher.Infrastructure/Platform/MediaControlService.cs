@@ -89,6 +89,15 @@ public sealed class MediaControlService : IMediaControlService
 
     private static void ExecuteWindowsMediaKey(MediaAction action)
     {
+        // No media key exists for seeking: J / L jump 10 seconds in YouTube and most web players.
+        if (action is MediaAction.SeekBack10 or MediaAction.SeekForward10)
+        {
+            var seekVk = (byte)(action == MediaAction.SeekBack10 ? 0x4A : 0x4C);
+            keybd_event(seekVk, 0, 0, UIntPtr.Zero);
+            keybd_event(seekVk, 0, 2, UIntPtr.Zero);
+            return;
+        }
+
         byte vk = action switch
         {
             MediaAction.PlayPause => 0xB3,     // VK_MEDIA_PLAY_PAUSE
@@ -108,6 +117,9 @@ public sealed class MediaControlService : IMediaControlService
     {
         var script = action switch
         {
+            // J / L (key codes 38 / 37) jump 10 seconds in YouTube and most web players.
+            MediaAction.SeekBack10 => "tell application \"System Events\" to key code 38",
+            MediaAction.SeekForward10 => "tell application \"System Events\" to key code 37",
             MediaAction.VolumeUp => "set volume output volume ((output volume of (get volume settings)) + 6)",
             MediaAction.VolumeDown => "set volume output volume ((output volume of (get volume settings)) - 6)",
             MediaAction.Mute => "set volume output muted (not (output muted of (get volume settings)))",
@@ -131,6 +143,15 @@ public sealed class MediaControlService : IMediaControlService
 
     private LaunchResult ExecuteLinuxMedia(MediaAction action)
     {
+        if (action is MediaAction.SeekBack10 or MediaAction.SeekForward10)
+        {
+            if (!_commandChecker.IsCommandAvailable("playerctl"))
+                return LaunchResult.Fail("playerctl is not installed. Install playerctl to seek in the playing media.");
+
+            RunSimple("playerctl", "position", action == MediaAction.SeekBack10 ? "10-" : "10+");
+            return LaunchResult.Ok();
+        }
+
         if (action is MediaAction.PlayPause or MediaAction.NextTrack or MediaAction.PreviousTrack)
         {
             var verb = action switch

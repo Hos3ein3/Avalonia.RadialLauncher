@@ -187,7 +187,10 @@ public partial class InputHintsBar : UserControl
         {
             var f = hints / 100.0;
             HintsHost.LayoutTransform = new ScaleTransform(f, f);
+            ProfileChipHost.LayoutTransform = new ScaleTransform(f, f);
         }
+
+        RefreshProfileChip(s, hints > 0);
 
         BatteryHost.IsVisible = battery > 0;
         if (battery > 0)
@@ -196,6 +199,27 @@ public partial class InputHintsBar : UserControl
             var f = Math.Max(battery / 100.0, hints > 0 ? (hints / 100.0) * 1.3 : 0);
             BatteryHost.LayoutTransform = new ScaleTransform(f, f);
         }
+    }
+
+    /// <summary>"User: Anna • Controller: DualSense • Game profile: The Last of Us" (only the parts that apply).</summary>
+    private void RefreshProfileChip(AppSettings s, bool visible)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveUserName))
+            parts.Add($"User: {InputDeviceTracker.ActiveUserName}");
+
+        if (s.EnableGamepad)
+        {
+            var key = string.IsNullOrWhiteSpace(s.ActiveControllerProfileKey) ? "Xbox" : s.ActiveControllerProfileKey;
+            var label = ControllerProfileDefaults.CustomControllerOptions.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase)).DisplayName ?? key;
+            parts.Add($"Controller: {label}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveGameProfileName))
+            parts.Add($"Game profile: {InputDeviceTracker.ActiveGameProfileName}");
+
+        ProfileChipText.Text = string.Join("  •  ", parts);
+        ProfileChip.IsVisible = visible && parts.Count > 0;
     }
 
     private void RefreshBattery()

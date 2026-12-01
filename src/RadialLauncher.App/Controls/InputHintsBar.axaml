@@ -1,6 +1,20 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RadialLauncher.App.Controls.InputHintsBar">
+  <StackPanel Spacing="6">
+  <!-- Who / which controller profile / which game profile is in effect -->
+  <LayoutTransformControl x:Name="ProfileChipHost" HorizontalAlignment="Left">
+    <Border x:Name="ProfileChip"
+            IsVisible="False"
+            Padding="12,4"
+            CornerRadius="12"
+            Background="{DynamicResource ThemeSurfaceBrush}"
+            BorderBrush="{DynamicResource ThemeAccentBrush}"
+            BorderThickness="1"
+            Opacity="0.95">
+      <TextBlock x:Name="ProfileChipText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextBrush}" />
+    </Border>
+  </LayoutTransformControl>
   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
     <!-- Controller / keyboard hints: scaled by "Hints size" (0 = hidden) -->
     <LayoutTransformControl x:Name="HintsHost" Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -30,4 +44,5 @@
       </Border>
     </LayoutTransformControl>
   </Grid>
+  </StackPanel>
 </UserControl>
