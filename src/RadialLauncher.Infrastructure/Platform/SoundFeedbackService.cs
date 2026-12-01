@@ -49,7 +49,9 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
             {
                 if (_platform.IsWindows)
                 {
-                    PlaySound(wavBytes, IntPtr.Zero, 0x0004 | 0x0001); // SND_MEMORY | SND_ASYNC
+                    // SND_ASYNC returns at once and keeps reading the buffer while it plays, so the sound must live in memory that
+                    // never moves or is freed. (A managed byte[] is only pinned for the call, which made this silent before.)
+                    PlaySoundMemory(NativeWav(wavBytes), IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
                     return;
                 }
 
@@ -77,6 +79,24 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
                 // Sound feedback is strictly best-effort.
             }
         });
+    }
+
+    private const uint SND_ASYNC = 0x0001, SND_NODEFAULT = 0x0002, SND_MEMORY = 0x0004;
+    private readonly Dictionary<byte[], IntPtr> _nativeWavs = new();
+
+    private IntPtr NativeWav(byte[] wav)
+    {
+        lock (_nativeWavs)
+        {
+            if (!_nativeWavs.TryGetValue(wav, out var ptr))
+            {
+                ptr = Marshal.AllocHGlobal(wav.Length);
+                Marshal.Copy(wav, 0, ptr, wav.Length);
+                _nativeWavs[wav] = ptr; // kept for the life of the app (three tiny sounds)
+            }
+
+            return ptr;
+        }
     }
 
     private string? EnsureWavFile(byte[] wavBytes, string fileName, string? cached)
@@ -180,6 +200,6 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
         return ms.ToArray();
     }
 
-    [DllImport("winmm.dll")]
-    private static extern bool PlaySound(byte[] pszSound, IntPtr hmod, uint fdwSound);
+    [DllImport("winmm.dll", EntryPoint = "PlaySoundW", CharSet = CharSet.Unicode)]
+    private static extern bool PlaySoundMemory(IntPtr pszSound, IntPtr hmod, uint fdwSound);
 }

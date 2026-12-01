@@ -71,6 +71,7 @@
       </Border>
 
       <Border x:Name="ProfileBadge"
+            IsVisible="False"
               Padding="10,5"
               CornerRadius="10"
               VerticalAlignment="Center"

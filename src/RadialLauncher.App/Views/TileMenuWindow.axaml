@@ -81,6 +81,7 @@
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock x:Name="TileTitleText" Text="Start" FontSize="26" FontWeight="Light" VerticalAlignment="Center" />
           <Border x:Name="ProfileBadge"
+            IsVisible="False"
                   Padding="10,4"
                   CornerRadius="12"
                   VerticalAlignment="Center"

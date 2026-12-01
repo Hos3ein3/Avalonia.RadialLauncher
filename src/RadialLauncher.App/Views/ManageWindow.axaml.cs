@@ -2114,6 +2114,18 @@ public partial class ManageWindow : Window
         catch { }
     }
 
+    private void OnOpenDataFolderClicked(object? sender, RoutedEventArgs e)
+    {
+        var dir = _vm?.DataDirectory;
+        if (string.IsNullOrWhiteSpace(dir)) return;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch { }
+    }
+
     private void OnOpenLogFolderClicked(object? sender, RoutedEventArgs e)
     {
         var dir = _vm?.LogDirectory;

@@ -201,12 +201,15 @@ public partial class InputHintsBar : UserControl
         }
     }
 
-    /// <summary>"User: Anna • Controller: DualSense • Game profile: The Last of Us" (only the parts that apply).</summary>
+    /// <summary>"User: Anna • Context: Night • Controller: DualSense • Game profile: The Last of Us" (only the parts that apply). The one profile line used by every menu style.</summary>
     private void RefreshProfileChip(AppSettings s, bool visible)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveUserName))
             parts.Add($"User: {InputDeviceTracker.ActiveUserName}");
+
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveContextProfileName))
+            parts.Add($"Context: {InputDeviceTracker.ActiveContextProfileName}");
 
         if (s.EnableGamepad)
         {

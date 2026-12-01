@@ -25,6 +25,7 @@
                                 Focusable="True" />
 
     <Border x:Name="ProfileBadge"
+            IsVisible="False"
             IsHitTestVisible="False"
             VerticalAlignment="Top"
             HorizontalAlignment="Left"
@@ -97,8 +98,9 @@
       </StackPanel>
     </Border>
 
+    <!-- Hints on the bottom-left, battery on the bottom-right: the bar spans the whole (screen-sized) window -->
     <controls:InputHintsBar VerticalAlignment="Bottom"
-                            HorizontalAlignment="Center"
-                            Margin="12,0,12,12" />
+                            HorizontalAlignment="Stretch"
+                            Margin="24,0,24,20" />
   </Grid>
 </Window>

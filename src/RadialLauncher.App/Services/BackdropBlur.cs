@@ -191,6 +191,13 @@ internal static class BackdropBlur
         void Refresh(object? s, EventArgs e) => UpdateLayout(window, state);
         window.PositionChanged += (_, _) => UpdateLayout(window, state);
         window.Opened += Refresh;
+        // The screenshot is ~20 MB for a 4K screen: free it as soon as the window is gone instead of waiting for the GC.
+        window.Closed += (_, _) =>
+        {
+            var old = state.Image.Source as IDisposable;
+            state.Image.Source = null;
+            old?.Dispose();
+        };
         state.Canvas.LayoutUpdated += Refresh;
     }
 
