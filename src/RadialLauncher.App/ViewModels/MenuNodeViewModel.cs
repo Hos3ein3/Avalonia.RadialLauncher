@@ -7,6 +7,8 @@ namespace RadialLauncher.App.ViewModels;
 public partial class MenuNodeViewModel : ObservableObject
 {
     public Guid Id { get; }
+    /// <summary>A stand-in for a built-in category (Media, Timer ...): it can be moved, but its content is generated.</summary>
+    public bool IsSystemPlaceholder { get; }
     public MenuNodeType Type { get; }
 
     [ObservableProperty]
@@ -61,13 +63,15 @@ public partial class MenuNodeViewModel : ObservableObject
     public bool IsCategory => Type == MenuNodeType.Category;
     public bool IsShortcut => IsApp && LaunchType == LaunchType.KeyboardShortcut;
     public bool IsRegularApp => IsApp && !IsShortcut;
-    public string TypeBadge => IsCategory ? "CAT" : (IsShortcut ? "KEY" : "APP");
+    public string TypeBadge => IsSystemPlaceholder ? "SYS" : (IsCategory ? "CAT" : (IsShortcut ? "KEY" : "APP"));
+    public bool IsEditableNode => !IsSystemPlaceholder;
 
     public ObservableCollection<MenuNodeViewModel> Children { get; } = new();
 
     public MenuNodeViewModel(MenuNode model)
     {
         Id = model.Id;
+        IsSystemPlaceholder = model.IsSystemPlaceholder;
         Type = model.Type;
         _name = model.Name;
         _iconPath = model.IconPath;
@@ -106,6 +110,7 @@ public partial class MenuNodeViewModel : ObservableObject
             TileSize = TileSize,
             MaxSlicesPerRing = MaxSlicesPerRing,
             IsEnabled = IsEnabled,
+            IsSystemPlaceholder = IsSystemPlaceholder,
             AppDetails = Type == MenuNodeType.App
                 ? new AppItemDetails
                 {

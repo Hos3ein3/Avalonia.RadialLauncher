@@ -1,31 +1,33 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RadialLauncher.App.Controls.InputHintsBar">
-  <Border Padding="12,6"
-          CornerRadius="12"
-          Background="{DynamicResource ThemeSurfaceBrush}"
-          BorderBrush="{DynamicResource ThemeBorderBrush}"
-          BorderThickness="1"
-          Opacity="0.92">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-      <WrapPanel x:Name="HintsPanel"
-                 Grid.Column="0"
-                 Orientation="Horizontal"
-                 VerticalAlignment="Center" />
-      <Border x:Name="BatteryPill"
-              Grid.Column="1"
-              IsVisible="False"
-              Padding="10,3"
-              CornerRadius="10"
-              Background="{DynamicResource ThemeCardBrush}"
+  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+    <!-- Controller / keyboard hints: scaled by "Hints size" (0 = hidden) -->
+    <LayoutTransformControl x:Name="HintsHost" Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+      <Border Padding="12,6"
+              CornerRadius="12"
+              Background="{DynamicResource ThemeSurfaceBrush}"
               BorderBrush="{DynamicResource ThemeBorderBrush}"
               BorderThickness="1"
-              VerticalAlignment="Center">
-        <TextBlock x:Name="BatteryText"
-                   FontSize="11.5"
-                   FontWeight="Medium"
-                   Foreground="{DynamicResource ThemeTextBrush}" />
+              Opacity="0.92">
+        <WrapPanel x:Name="HintsPanel"
+                   Orientation="Horizontal"
+                   VerticalAlignment="Center" />
       </Border>
-    </Grid>
-  </Border>
+    </LayoutTransformControl>
+
+    <!-- Battery: its own card and its own scale ("Battery size", 0 = hidden); always drawn larger than the hints -->
+    <LayoutTransformControl x:Name="BatteryHost" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <Border x:Name="BatteryPill"
+              IsVisible="False"
+              Padding="14,8"
+              CornerRadius="14"
+              Background="{DynamicResource ThemeSurfaceBrush}"
+              BorderBrush="{DynamicResource ThemeBorderBrush}"
+              BorderThickness="1.2"
+              Opacity="0.96">
+        <StackPanel x:Name="BatteryPanel" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center" />
+      </Border>
+    </LayoutTransformControl>
+  </Grid>
 </UserControl>

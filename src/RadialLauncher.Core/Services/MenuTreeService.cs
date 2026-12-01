@@ -221,6 +221,8 @@ public sealed class MenuTreeService
                     {
                         LaunchType.Flatpak => "Flatpak App ID is required.",
                         LaunchType.DesktopOrUrl => "URL or .desktop entry is required.",
+                        LaunchType.OpenUrl => "Web address is required.",
+                        LaunchType.ShellCommand => "Shell command is required.",
                         LaunchType.KeyboardShortcut => "Keyboard shortcut is required.",
                         _ => "Executable path or command is required."
                     };

@@ -63,6 +63,9 @@ public partial class InputHintsBar : UserControl
     {
         HintsPanel.Children.Clear();
         var s = InputDeviceTracker.LatestSettings ?? new AppSettings();
+        ApplyScales(s);
+        if (s.InputHintsScalePercent <= 0)
+            return; // 0 = hints hidden
         var device = InputDeviceTracker.CurrentDevice;
 
         if (device == InputDeviceKind.KeyboardMouse)
@@ -80,16 +83,59 @@ public partial class InputHintsBar : UserControl
             ? custom
             : ControllerProfileDefaults.CreateDefaultMappings();
 
-        string KeyFor(ControllerAction action, string fallback)
+        string KeyFor(ControllerAction action, string fallback) =>
+            map.FirstOrDefault(kv => kv.Value == action).Key ?? fallback;
+
+        void AddPad(string action, params string[] buttonKeys) => AddGamepadHint(buttonKeys, action, isPs);
+
+        AddPad("Select", KeyFor(ControllerAction.Confirm, "FaceBottom"));
+        AddPad("Back", KeyFor(ControllerAction.Back, "FaceRight"));
+        AddPad("Close", KeyFor(ControllerAction.CloseMenu, "Start"));
+        AddPad("Page", KeyFor(ControllerAction.PreviousPage, "LB"), KeyFor(ControllerAction.NextPage, "RB"));
+    }
+
+    /// <summary>Shows the real button picture of the controller in use (from the prompt asset pack); falls back to a text badge.</summary>
+    private void AddGamepadHint(IReadOnlyList<string> buttonKeys, string actionLabel, bool isPs)
+    {
+        var visuals = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var key in buttonKeys)
         {
-            var match = map.FirstOrDefault(kv => kv.Value == action).Key;
-            return FormatControllerButton(match ?? fallback, isPs);
+            var picture = ControllerPromptIcons.Get(InputDeviceTracker.CurrentFamily, InputDeviceTracker.CurrentPsModel, key);
+            if (picture is not null)
+            {
+                visuals.Children.Add(new Image { Source = picture, Width = 28, Height = 28, Stretch = Stretch.Uniform });
+                continue;
+            }
+
+            var text = FormatControllerButton(key, isPs);
+            visuals.Children.Add(new Border
+            {
+                Padding = new Thickness(7, 2),
+                CornerRadius = new CornerRadius(6),
+                BorderBrush = Brushes.Gray,
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = text.StartsWith("icon:", StringComparison.Ordinal)
+                    ? new PathIcon { Data = BuiltInIcons.GetGeometry(text["icon:".Length..]), Width = 12, Height = 12 }
+                    : new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeight.SemiBold }
+            });
         }
 
-        AddHint(KeyFor(ControllerAction.Confirm, "FaceBottom"), "Select");
-        AddHint(KeyFor(ControllerAction.Back, "FaceRight"), "Back");
-        AddHint(KeyFor(ControllerAction.CloseMenu, "Start"), "Close");
-        AddHint($"{KeyFor(ControllerAction.PreviousPage, "LB")}/{KeyFor(ControllerAction.NextPage, "RB")}", "Page");
+        var label = new TextBlock
+        {
+            Text = actionLabel,
+            FontSize = 11.5,
+            Opacity = 0.85,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        HintsPanel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 5,
+            Margin = new Thickness(0, 0, 12, 0),
+            Children = { visuals, label }
+        });
     }
 
     private void AddHint(string keyLabel, string actionLabel)
@@ -101,12 +147,14 @@ public partial class InputHintsBar : UserControl
             Background = Brushes.Transparent,
             BorderBrush = Brushes.Gray,
             BorderThickness = new Thickness(1),
-            Child = new TextBlock
-            {
-                Text = keyLabel,
-                FontSize = 11,
-                FontWeight = FontWeight.SemiBold
-            }
+            Child = keyLabel.StartsWith("icon:", StringComparison.Ordinal)
+                ? new PathIcon { Data = BuiltInIcons.GetGeometry(keyLabel["icon:".Length..]), Width = 12, Height = 12 }
+                : new TextBlock
+                {
+                    Text = keyLabel,
+                    FontSize = 11,
+                    FontWeight = FontWeight.SemiBold
+                }
         };
 
         var label = new TextBlock
@@ -128,44 +176,146 @@ public partial class InputHintsBar : UserControl
         HintsPanel.Children.Add(item);
     }
 
+    /// <summary>Hints and battery scale independently; 0 hides one. The battery is always drawn larger than the hints.</summary>
+    private void ApplyScales(AppSettings s)
+    {
+        var hints = Math.Clamp(s.InputHintsScalePercent, 0, 300);
+        var battery = Math.Clamp(s.BatteryScalePercent, 0, 300);
+
+        HintsHost.IsVisible = hints > 0;
+        if (hints > 0)
+        {
+            var f = hints / 100.0;
+            HintsHost.LayoutTransform = new ScaleTransform(f, f);
+        }
+
+        BatteryHost.IsVisible = battery > 0;
+        if (battery > 0)
+        {
+            // Never smaller than 1.3x the hints, even when the sliders say otherwise.
+            var f = Math.Max(battery / 100.0, hints > 0 ? (hints / 100.0) * 1.3 : 0);
+            BatteryHost.LayoutTransform = new ScaleTransform(f, f);
+        }
+    }
+
     private void RefreshBattery()
     {
+        var s = InputDeviceTracker.LatestSettings ?? new AppSettings();
+        ApplyScales(s);
+
         var svc = InputDeviceTracker.BatteryService;
-        if (svc is null)
+        if (svc is null || s.BatteryScalePercent <= 0)
         {
             BatteryPill.IsVisible = false;
             return;
         }
 
         var snap = svc.GetStatus();
-        var parts = new List<string>();
+        BatteryPanel.Children.Clear();
 
         if (snap.LaptopBatteryPercent is { } lapPct)
-            parts.Add($"💻 {lapPct}%{(snap.LaptopIsCharging ? " ⚡" : "")}");
+            BatteryPanel.Children.Add(BuildBatteryChip("ui:laptop", "Laptop", lapPct, snap.LaptopIsCharging));
 
         foreach (var ctrl in snap.Controllers)
-        {
-            var pctStr = ctrl.BatteryPercent is { } p ? $" {p}%" : "";
-            var chgStr = ctrl.IsCharging ? " ⚡" : "";
-            parts.Add($"🎮 {ctrl.Name}{pctStr}{chgStr}");
-        }
+            BatteryPanel.Children.Add(BuildBatteryChip("ui:gamepad", ctrl.Name, ctrl.BatteryPercent, ctrl.IsCharging));
 
-        if (parts.Count == 0)
-        {
-            BatteryPill.IsVisible = false;
-            return;
-        }
+        BatteryPill.IsVisible = BatteryPanel.Children.Count > 0;
+    }
 
-        BatteryText.Text = string.Join("  •  ", parts);
-        BatteryPill.IsVisible = true;
+    private static readonly IBrush BatteryGood = new SolidColorBrush(Color.Parse("#2FBF71"));
+    private static readonly IBrush BatteryMid = new SolidColorBrush(Color.Parse("#F5A524"));
+    private static readonly IBrush BatteryLow = new SolidColorBrush(Color.Parse("#E5484D"));
+
+    /// <summary>Icon, a drawn battery gauge coloured by charge level, the percentage and the device name.</summary>
+    private Control BuildBatteryChip(string kindIconKey, string name, int? percent, bool charging)
+    {
+        var level = percent is { } p ? Math.Clamp(p, 0, 100) : 0;
+        IBrush fill = percent is null ? Brushes.Gray : level <= 15 ? BatteryLow : level <= 40 ? BatteryMid : BatteryGood;
+
+        const double bodyWidth = 38, bodyHeight = 18, border = 2, pad = 2;
+        var inner = bodyWidth - (2 * border) - (2 * pad);
+
+        var gaugeFill = new Border
+        {
+            Width = percent is null ? inner : Math.Max(3, inner * level / 100.0),
+            CornerRadius = new CornerRadius(2),
+            Background = fill,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Opacity = percent is null ? 0.35 : 1
+        };
+
+        var body = new Border
+        {
+            Width = bodyWidth,
+            Height = bodyHeight,
+            CornerRadius = new CornerRadius(5),
+            BorderThickness = new Thickness(border),
+            Padding = new Thickness(pad),
+            Child = gaugeFill
+        };
+        body.Bind(Border.BorderBrushProperty, this.GetResourceObservable("ThemeTextBrush"));
+
+        var nub = new Border
+        {
+            Width = 3.5,
+            Height = 8,
+            CornerRadius = new CornerRadius(1.5),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        nub.Bind(Border.BackgroundProperty, this.GetResourceObservable("ThemeTextBrush"));
+
+        var gauge = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 1.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { body, nub }
+        };
+
+        var percentText = new TextBlock
+        {
+            Text = percent is { } pct ? $"{pct}%" : "–",
+            FontSize = 17,
+            FontWeight = FontWeight.Bold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        percentText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("ThemeTextBrush"));
+
+        var nameText = new TextBlock { Text = name, FontSize = 11, Opacity = 0.7, MaxWidth = 150, TextTrimming = TextTrimming.CharacterEllipsis };
+        nameText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("ThemeMutedTextBrush"));
+
+        var textColumn = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        var topLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { percentText } };
+        if (charging)
+            topLine.Children.Add(new PathIcon { Data = BuiltInIcons.GetGeometry("ui:bolt"), Width = 14, Height = 14, Foreground = BatteryMid, VerticalAlignment = VerticalAlignment.Center });
+        textColumn.Children.Add(topLine);
+        textColumn.Children.Add(nameText);
+
+        var kindIcon = new PathIcon { Data = BuiltInIcons.GetGeometry(kindIconKey), Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
+        kindIcon.Bind(PathIcon.ForegroundProperty, this.GetResourceObservable("ThemeTextBrush"));
+
+        var chip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                kindIcon,
+                gauge,
+                textColumn
+            }
+        };
+        ToolTip.SetTip(chip, percent is { } v ? $"{name}: {v}%{(charging ? " (charging)" : string.Empty)}" : $"{name}: battery level unknown");
+        return chip;
     }
 
     private static string FormatControllerButton(string key, bool isPs) => key switch
     {
-        "FaceBottom" => isPs ? "✕" : "A",
-        "FaceRight" => isPs ? "○" : "B",
-        "FaceLeft" => isPs ? "□" : "X",
-        "FaceTop" => isPs ? "△" : "Y",
+        "FaceBottom" => isPs ? "icon:ui:ps_cross" : "A",
+        "FaceRight" => isPs ? "icon:ui:ps_circle" : "B",
+        "FaceLeft" => isPs ? "icon:ui:ps_square" : "X",
+        "FaceTop" => isPs ? "icon:ui:ps_triangle" : "Y",
         "LB" => isPs ? "L1" : "LB",
         "RB" => isPs ? "R1" : "RB",
         "LT" => isPs ? "L2" : "LT",

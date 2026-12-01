@@ -39,10 +39,21 @@
           <TextBlock x:Name="TimerBadgeText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
         </Border>
 
-        <Border x:Name="ClockBadge" Grid.Column="3" IsVisible="False" Padding="14,7" CornerRadius="14" VerticalAlignment="Center"
-                BorderThickness="1.2" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
-          <TextBlock x:Name="ClockBadgeText" FontSize="18" FontWeight="SemiBold" />
-        </Border>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border x:Name="ProfileBadge"
+                  Padding="10,6"
+                  CornerRadius="12"
+                  VerticalAlignment="Center"
+                  BorderThickness="1"
+                  BorderBrush="{DynamicResource ThemeAccentBrush}"
+                  Background="{DynamicResource ThemeCardBrush}">
+            <TextBlock x:Name="ProfileBadgeText" Text="Profile: Default" FontSize="12" FontWeight="SemiBold" />
+          </Border>
+          <Border x:Name="ClockBadge" IsVisible="False" Padding="14,7" CornerRadius="14" VerticalAlignment="Center"
+                  BorderThickness="1.2" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
+            <TextBlock x:Name="ClockBadgeText" FontSize="18" FontWeight="SemiBold" />
+          </Border>
+        </StackPanel>
 
         <Button x:Name="ManageBtn" Grid.Column="4" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />

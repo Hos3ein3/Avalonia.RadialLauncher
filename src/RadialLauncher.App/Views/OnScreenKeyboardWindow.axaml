@@ -28,7 +28,7 @@
           <ComboBox x:Name="LayoutCombo" MinWidth="90" MinHeight="32" SelectionChanged="OnLayoutSelectionChanged" />
         </StackPanel>
         <TextBlock Grid.Column="1"
-                   Text="D-Pad: Move  •  A/✕: Type  •  B/○: Backspace  •  LB/RB: Shift/Symbols"
+                   Text="D-Pad: Move  •  A/Cross: Type  •  B/Circle: Backspace  •  LB/RB: Shift/Symbols"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    FontSize="11.5"

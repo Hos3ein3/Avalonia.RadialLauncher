@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.VisualTree;
 using Avalonia.Platform;
 using RadialLauncher.App.Controls;
 using RadialLauncher.App.Resources;
@@ -67,6 +68,7 @@ public partial class TileMenuWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        TilesScrollViewer.SizeChanged += (_, e) => UpdateWrapWidths(e.NewSize.Width);
     }
 
     public TileMenuWindow(
@@ -91,13 +93,17 @@ public partial class TileMenuWindow : Window
         if (_vm is not null)
         {
             PositionFullScreen(_vm.Settings);
-            UiScale.Apply(this, _vm.Settings);
+            ScreenScale.ResolveInto(this, _vm.Settings);
+            SurfaceBorder.RenderTransform = new ScaleTransform(1, 1);
             ConfigureTransparencyAndBlur(_vm.Settings);
             _clockTimer?.Stop();
+            ProfileBadgeText.Text = $"Profile: {_vm.ActiveProfileName}";
             _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0);
         }
         RebuildTiles();
         UpdateTimerBadge();
+        if (_vm is not null)
+            WindowFocusHelper.ApplyHideShell(this, _vm.Settings);
         Show();
         WindowFocusHelper.BringToFront(this, this);
         _ = AnimateOpenAsync();
@@ -105,23 +111,20 @@ public partial class TileMenuWindow : Window
 
     private void PositionFullScreen(AppSettings settings)
     {
-        Screen? targetScreen = null;
-        if (settings.ScreenMode == ScreenPreference.SpecificScreen &&
-            !string.IsNullOrWhiteSpace(settings.PreferredScreenName))
-        {
-            targetScreen = Screens.All.FirstOrDefault(s =>
-                string.Equals(s.DisplayName, settings.PreferredScreenName, StringComparison.OrdinalIgnoreCase));
-        }
-        targetScreen ??= Screens.Primary;
+        var targetScreen = ScreenScale.ResolveTargetScreen(Screens, settings);
         if (targetScreen is null)
             return;
 
         var scale = WindowFocusHelper.UnitsPerDip(targetScreen.Scaling);
         var bounds = targetScreen.Bounds;
+        var w = Math.Max(480, bounds.Width / scale);
+        var h = Math.Max(400, (bounds.Height / scale) - 1);
         WindowStartupLocation = WindowStartupLocation.Manual;
         Position = new PixelPoint(bounds.X, bounds.Y);
-        Width = bounds.Width / scale;
-        Height = Math.Max(400, (bounds.Height / scale) - 1);
+        MaxWidth = w;
+        MaxHeight = h;
+        Width = w;
+        Height = h;
     }
 
     private async Task AnimateOpenAsync()
@@ -238,6 +241,8 @@ public partial class TileMenuWindow : Window
         TileTitleText.IsVisible = _vm.Settings.TileShowTitle;
         var tm = Math.Clamp(_vm.Settings.TileContentMarginPx, 0, 120);
         ContentRoot.Margin = new Thickness(tm, Math.Round(tm * 0.82));
+        var viewportW = TilesScrollViewer.Bounds.Width > 0 ? TilesScrollViewer.Bounds.Width : (Width - (tm * 2));
+        UpdateWrapWidths(viewportW);
         TileTitleText.FontSize = Math.Clamp(_vm.Settings.TileHeaderFontSize, 16, 48);
         HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.TileShowHeaderButtons;
         BreadcrumbPanel.Children.Clear();
@@ -371,15 +376,17 @@ public partial class TileMenuWindow : Window
 
         anchor.Classes.Set("expanded", true);
 
-        var inner = new WrapPanel { Orientation = Orientation.Horizontal };
+        var viewportWidth = TilesScrollViewer.Bounds.Width > 0 ? TilesScrollViewer.Bounds.Width : (Width - 88);
+        var inner = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = Math.Max(220, viewportWidth - 40) };
         var accent = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? Brushes.Orange;
         var block = new Border
         {
-            Width = Math.Max(240, panel.Bounds.Width - 10),
+            Width = Math.Max(240, viewportWidth - 16),
             Margin = new Thickness(5, 0, 5, 8),
             Padding = new Thickness(10, 8),
             BorderThickness = new Thickness(0, 2, 0, 0),
             BorderBrush = accent,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.0, RelativeUnit.Relative),
             Child = new StackPanel
             {
                 Spacing = 4,
@@ -409,13 +416,122 @@ public partial class TileMenuWindow : Window
 
         panel.Children.Insert(Math.Min(insertAt, panel.Children.Count), block);
         _stack.Add(scope);
-        block.AttachedToVisualTree += (_, _) => block.BringIntoView();
+        _ = AnimateInlineFolderOpenAsync(block);
+        ScrollFolderIntoView(block);
 
         if (scope.Buttons.Count > 0)
         {
             _activeDepth = _stack.Count;
             SelectIn(scope, 0, playSound: false);
         }
+    }
+
+    /// <summary>
+    /// After a folder opens (possibly several levels deep), scroll the tile area so the folder and its first tiles are
+    /// on screen instead of leaving them below the fold. Runs once layout is done and again when the open animation ends.
+    /// </summary>
+    private void ScrollFolderIntoView(Border block)
+    {
+        void Scroll()
+        {
+            if (_isClosing || block.GetVisualParent() is null || !block.IsVisible)
+                return;
+
+            TilesScrollViewer.UpdateLayout();
+            if (TilesScrollViewer.Content is not Visual content)
+                return;
+
+            var origin = block.TranslatePoint(new Point(0, 0), content);
+            if (origin is null)
+                return;
+
+            var viewportH = TilesScrollViewer.Viewport.Height;
+            if (viewportH <= 0)
+                return;
+
+            var top = origin.Value.Y;
+            var bottom = top + block.Bounds.Height;
+            var offset = TilesScrollViewer.Offset.Y;
+            double target;
+
+            if (block.Bounds.Height >= viewportH - 24)
+                target = top - 12;                         // taller than the view: start at the folder's title
+            else if (bottom + 16 > offset + viewportH)
+                target = bottom + 16 - viewportH;          // fits: scroll just enough to show all of it
+            else if (top - 12 < offset)
+                target = top - 12;
+            else
+                return;
+
+            var max = Math.Max(0, TilesScrollViewer.Extent.Height - viewportH);
+            TilesScrollViewer.Offset = new Vector(TilesScrollViewer.Offset.X, Math.Clamp(target, 0, max));
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(Scroll, Avalonia.Threading.DispatcherPriority.Loaded);
+        Avalonia.Threading.DispatcherTimer.RunOnce(Scroll, TimeSpan.FromMilliseconds(260));
+    }
+
+    private void UpdateWrapWidths(double viewportW)
+    {
+        if (viewportW <= 0)
+            return;
+
+        TilesPanel.MaxWidth = Math.Max(240, viewportW - 32);
+        foreach (var scope in _stack)
+        {
+            if (scope.Block is not null)
+                scope.Block.Width = Math.Max(240, viewportW - 16);
+            scope.Panel.MaxWidth = Math.Max(220, viewportW - 40);
+        }
+    }
+
+    private Task AnimateInlineFolderOpenAsync(Border block)
+    {
+        if (_vm?.Settings.ReduceAnimation == true)
+        {
+            block.Opacity = 1.0;
+            block.RenderTransform = new TranslateTransform(0, 0);
+            return Task.CompletedTask;
+        }
+
+        var translate = new TranslateTransform(0, -20);
+        var scale = new ScaleTransform(0.96, 0.96);
+        var group = new TransformGroup();
+        group.Children.Add(scale);
+        group.Children.Add(translate);
+
+        block.Opacity = 0.0;
+        block.RenderTransform = group;
+
+        var tcs = new TaskCompletionSource();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        const double durationMs = 220.0;
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
+        timer.Tick += (_, _) =>
+        {
+            if (_isClosing)
+            {
+                timer.Stop();
+                tcs.TrySetResult();
+                return;
+            }
+
+            var t = Math.Clamp(sw.Elapsed.TotalMilliseconds / durationMs, 0.0, 1.0);
+            var eased = 1.0 - Math.Pow(1.0 - t, 3);
+            block.Opacity = eased;
+            translate.Y = -20.0 * (1.0 - eased);
+            var s = 0.96 + (0.04 * eased);
+            scale.ScaleX = s;
+            scale.ScaleY = s;
+
+            if (t >= 1.0)
+            {
+                timer.Stop();
+                tcs.TrySetResult();
+            }
+        };
+        timer.Start();
+        return tcs.Task;
     }
 
     private void ActivateScopeItem(TileScope scope, int index)

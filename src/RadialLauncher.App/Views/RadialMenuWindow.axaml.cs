@@ -132,6 +132,7 @@ public partial class RadialMenuWindow : Window
             PositionOnTargetScreen(vm.Settings);
             ConfigureTransparencyAndBlur(vm.Settings);
             _clockTimer?.Stop();
+            ProfileBadgeText.Text = $"Profile: {vm.ActiveProfileName}";
             _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, vm.Settings.ShowDateAndTime, vm.Settings.ClockScalePercent, 18.0);
         }
         else
@@ -147,6 +148,8 @@ public partial class RadialMenuWindow : Window
             _autoCloseTimer.Start();
         }
 
+        if (DataContext is RadialMenuViewModel hideShellVm)
+            WindowFocusHelper.ApplyHideShell(this, hideShellVm.Settings);
         Show();
         WindowFocusHelper.BringToFront(this, RadialControl);
         RadialControl.TriggerAnimation();
@@ -200,7 +203,7 @@ public partial class RadialMenuWindow : Window
         var uiScale = settings.EffectiveUiScalePercent / 100.0;
         var baseSize = 540.0 * uiScale;
 
-        if (_platform is null || _platform.IsLinux)
+        if (_platform is null)
         {
             Width = baseSize;
             Height = baseSize;

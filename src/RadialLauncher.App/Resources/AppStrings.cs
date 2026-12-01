@@ -94,4 +94,14 @@ public static class AppStrings
     public static string MenuDisplayTab => Get(nameof(MenuDisplayTab));
     public static string UpdatesDiagnosticsTab => Get(nameof(UpdatesDiagnosticsTab));
     public static string DeveloperPublishTab => Get(nameof(DeveloperPublishTab));
+    public static string OverlaySectionTitle => Get(nameof(OverlaySectionTitle));
+    public static string OverlayAddButton => Get(nameof(OverlayAddButton));
+    public static string OverlayRemoveButton => Get(nameof(OverlayRemoveButton));
+    public static string OverlayViewScriptButton => Get(nameof(OverlayViewScriptButton));
+    public static string OverlayViewLogButton => Get(nameof(OverlayViewLogButton));
+    public static string OverlaySelfTestButton => Get(nameof(OverlaySelfTestButton));
+    public static string OverlayCheckGameExeButton => Get(nameof(OverlayCheckGameExeButton));
+    public static string OverlayApplyButton => Get(nameof(OverlayApplyButton));
+    public static string OverlayConsentTitle => Get(nameof(OverlayConsentTitle));
+    public static string OverlayWorking => Get(nameof(OverlayWorking));
 }

@@ -30,9 +30,26 @@ public sealed class CapabilityService : ICapabilityService
 
     public bool IsBlurSupported()
     {
-        // Windows 10/11 and macOS support Acrylic/Vibrancy blur in Avalonia.
-        // Linux Wayland/X11 compositors do not expose a universal blur protocol in Avalonia 11.
+        // The blur is drawn by the app from a screenshot of what is under the menu, so it needs no compositor support.
+        // Linux needs a command-line screenshot tool (spectacle on KDE, gnome-screenshot, grim, or ImageMagick).
+        if (_platform.IsLinux)
+            return LinuxScreenshotToolAvailable();
+
         return _platform.IsWindows || _platform.IsMacOS;
+    }
+
+    private static bool LinuxScreenshotToolAvailable()
+    {
+        string[] tools = ["spectacle", "gnome-screenshot", "grim", "import"];
+        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (var dir in path.Split(':', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var tool in tools)
+        {
+            if (File.Exists(Path.Combine(dir, tool)))
+                return true;
+        }
+
+        return false;
     }
 
     public MenuStyleMode ResolveEffectiveStyle(MenuStyleMode requested, bool? runtimeTransparencyOk = null)

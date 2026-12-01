@@ -1249,8 +1249,8 @@ public sealed class RadialMenuControl : Control
     private void DrawPagination(DrawingContext context, int pageIndex, int pageCount, ThemePalette palette)
     {
         var (prevRect, nextRect) = GetPaginationRects();
-        DrawPageButton(context, prevRect, "‹", pageIndex > 0, _hoveredPageButton == -1, palette);
-        DrawPageButton(context, nextRect, "›", pageIndex + 1 < pageCount, _hoveredPageButton == 1, palette);
+        DrawPageButton(context, prevRect, "ui:chevron_left", pageIndex > 0, _hoveredPageButton == -1, palette);
+        DrawPageButton(context, nextRect, "ui:chevron_right", pageIndex + 1 < pageCount, _hoveredPageButton == 1, palette);
 
         var pageText = CreateFormattedText($"{pageIndex + 1} / {pageCount}", 12, palette.Text, FontWeight.SemiBold);
         var cx = Bounds.Width / 2.0;
@@ -1265,8 +1265,9 @@ public sealed class RadialMenuControl : Control
         context.DrawRectangle(new SolidColorBrush(bg), new Pen(new SolidColorBrush(border), 1.5), rect, 10, 10);
 
         var textColor = enabled ? palette.Text : palette.MutedText;
-        var ft = CreateFormattedText(symbol, 20, textColor, FontWeight.Bold);
-        context.DrawText(ft, new Point(rect.Center.X - ft.Width / 2, rect.Center.Y - ft.Height / 2 - 1));
+        var iconSize = Math.Min(rect.Width, rect.Height) * 0.7;
+        var iconRect = new Rect(rect.Center.X - iconSize / 2, rect.Center.Y - iconSize / 2, iconSize, iconSize);
+        BuiltInIcons.DrawIcon(context, symbol, iconRect, new SolidColorBrush(textColor));
     }
 
     private static void DrawBuiltInIcon(DrawingContext context, Rect rect, string iconKey, Color tint)

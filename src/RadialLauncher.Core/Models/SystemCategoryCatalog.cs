@@ -1,0 +1,30 @@
+namespace RadialLauncher.Core.Models;
+
+/// <summary>The built-in categories the app adds to the menu (Settings → Features), with their fixed ids.</summary>
+public static class SystemCategoryCatalog
+{
+    public sealed record Entry(string Key, Guid Id, string Name, string Icon, Func<AppSettings, bool> IsEnabled);
+
+    public static readonly IReadOnlyList<Entry> All =
+    [
+        new("recent",  Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0003"), "Recent",         "builtin:star",     s => s.ShowRecentMenu),
+        new("media",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0002"), "Media",          "builtin:music",    s => s.ShowMediaControls),
+        new("running", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0004"), "Running Apps",   "builtin:terminal",     s => s.ShowRunningApps),
+        new("timer",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0005"), "Timer",          "builtin:timer",    s => s.ShowTimerMenu),
+        new("focus",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0006"), "Present / Focus","builtin:tv",s => s.ShowFocusMenu),
+        new("devices", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0007"), "Devices",        "builtin:speaker", s => s.ShowDeviceSwitcherMenu),
+        new("power",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0001"), "Power",          "builtin:shutdown", s => s.ShowPowerMenu),
+    ];
+
+    public static Entry? Find(Guid id) => All.FirstOrDefault(e => e.Id == id);
+
+    public static MenuNode CreatePlaceholder(Entry e) => new()
+    {
+        Id = e.Id,
+        Name = e.Name,
+        IconPath = e.Icon,
+        Type = MenuNodeType.Category,
+        IsEnabled = true,
+        IsSystemPlaceholder = true
+    };
+}

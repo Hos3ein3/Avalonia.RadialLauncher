@@ -20,6 +20,8 @@ public sealed class CommandAvailabilityChecker : ICommandAvailabilityChecker
         {
             Core.Models.LaunchType.Flatpak => _platform.IsLinux ? IsCommandAvailable("flatpak") : true,
             Core.Models.LaunchType.DesktopOrUrl => true,
+            Core.Models.LaunchType.ShellCommand => true,
+            Core.Models.LaunchType.OpenUrl => true,
             Core.Models.LaunchType.MediaAction => true,
             Core.Models.LaunchType.RunningApp => true,
             Core.Models.LaunchType.KeyboardShortcut => true,

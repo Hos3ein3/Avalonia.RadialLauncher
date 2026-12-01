@@ -14,6 +14,12 @@ public sealed class MenuNode
     public AppItemDetails? AppDetails { get; set; }
     public List<MenuNode> Children { get; set; } = new();
 
+    /// <summary>
+    /// True for a stand-in for one of the built-in system categories (Recent, Media, Running, Timer, Present, Devices, Power).
+    /// It only marks the position of that category in the menu; the real content is filled in when the menu opens.
+    /// </summary>
+    public bool IsSystemPlaceholder { get; set; }
+
     public MenuNode Clone() => new()
     {
         Id = Id,
@@ -25,6 +31,7 @@ public sealed class MenuNode
         TileSize = TileSize,
         MaxSlicesPerRing = MaxSlicesPerRing,
         IsEnabled = IsEnabled,
+        IsSystemPlaceholder = IsSystemPlaceholder,
         AppDetails = AppDetails?.Clone(),
         Children = Children.Select(c => c.Clone()).ToList()
     };

@@ -80,6 +80,11 @@
       <Setter Property="Height" Value="32" />
       <Setter Property="Padding" Value="10,4" />
     </Style>
+    <!-- Clear controller / keyboard focus indicator on all interactive controls -->
+    <Style Selector="Button:focus-visible, CheckBox:focus-visible, ComboBox:focus-visible, Slider:focus-visible, TextBox:focus-visible, NumericUpDown:focus-visible, TabItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
   </Window.Styles>
 
   <DockPanel Margin="20">
@@ -101,37 +106,49 @@
             Margin="0,14,0,0"
             Padding="14,10"
             Classes="card">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
-        <Button Grid.Column="0" Command="{Binding OpenHelpCommand}" MinWidth="92" MinHeight="48">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10">
+        <Button Grid.Column="0" Command="{Binding OpenHelpCommand}" MinWidth="88" MinHeight="48">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{x:Static controls:BuiltInIcons.HelpIcon}" Width="16" Height="16" />
             <TextBlock Text="{Binding HelpLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="1" Click="OnImportClicked" MinHeight="48">
+        <Button Grid.Column="1" Click="OnOpenMenuClicked" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="16" Height="16" />
+            <TextBlock Text="Open Menu" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Click="OnImportClicked" MinHeight="48">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{x:Static controls:BuiltInIcons.ImportIcon}" Width="16" Height="16" />
             <TextBlock Text="Import JSON..." VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="2" Click="OnExportClicked" MinHeight="48">
+        <Button Grid.Column="3" Click="OnExportClicked" MinHeight="48">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{x:Static controls:BuiltInIcons.ExportIcon}" Width="16" Height="16" />
             <TextBlock Text="Export JSON..." VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <TextBlock Grid.Column="3"
+        <TextBlock Grid.Column="4"
                    Text="{Binding StatusMessage}"
                    VerticalAlignment="Center"
                    Margin="10,0"
                    TextWrapping="Wrap" />
-        <Button Grid.Column="4" Command="{Binding CancelCommand}" MinWidth="100" MinHeight="48">
+        <Button Grid.Column="5" Command="{Binding CancelCommand}" MinWidth="92" MinHeight="48">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="14" Height="14" />
             <TextBlock Text="{Binding CancelLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Grid.Column="5" Command="{Binding SaveCommand}" Classes="accent" MinWidth="126" MinHeight="48">
+        <Button Grid.Column="6" Click="OnApplyAndRestartClicked" MinHeight="48">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{x:Static controls:BuiltInIcons.RefreshIcon}" Width="14" Height="14" />
+            <TextBlock Text="Apply &amp; Restart" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="7" Command="{Binding SaveCommand}" Classes="accent" MinWidth="120" MinHeight="48">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{x:Static controls:BuiltInIcons.SaveIcon}" Width="16" Height="16" />
             <TextBlock Text="{Binding SaveChangesLabel}" VerticalAlignment="Center" />
@@ -277,7 +294,13 @@
               <!-- Form -->
               <Border Grid.Column="1" Classes="card" Padding="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-                  <StackPanel Spacing="14" IsVisible="{Binding HasSelection}">
+                  <StackPanel Spacing="14">
+                  <StackPanel Spacing="8" IsVisible="{Binding IsSelectedSystemPlaceholder}">
+                    <TextBlock Text="Built-in category" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                               Text="This category (Recent, Media, Running Apps, Timer, Present, Devices or Power) is filled in automatically when the menu opens. Use Move Up / Move Down or drag it in the tree to choose where it appears among your own items, or inside a folder. Delete turns it off; turn it back on under Settings → Features." />
+                  </StackPanel>
+                  <StackPanel Spacing="14" IsVisible="{Binding HasEditableSelection}">
                     <TextBlock Text="Item Details" FontSize="18" FontWeight="SemiBold" />
 
                     <StackPanel Spacing="4">
@@ -399,7 +422,7 @@
                       </StackPanel>
 
                       <StackPanel Spacing="4">
-                        <TextBlock Text="Command / Flatpak App ID / URL *" FontWeight="Medium" />
+                        <TextBlock Text="Command / Flatpak App ID / URL / Shell command *" FontWeight="Medium" />
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                           <TextBox Grid.Column="0"
                                    Text="{Binding SelectedNode.Command, Mode=TwoWay}"
@@ -529,6 +552,7 @@
                                 HorizontalAlignment="Stretch" />
                     </StackPanel>
                   </StackPanel>
+                  </StackPanel>
                 </ScrollViewer>
               </Border>
             </Grid>
@@ -631,7 +655,7 @@
                       <TextBlock Text="(Not supported on this platform)" IsVisible="{Binding !IsBlurSupported}" Opacity="0.7" FontSize="12" />
                     </StackPanel>
 
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Background color" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Menu background color" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="9" Grid.Column="1" Spacing="6">
                       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <TextBox Grid.Column="0" Text="{Binding BackgroundColorHex, Mode=TwoWay}" Watermark="Empty = theme default (e.g. #1E2A3A)" MinHeight="40" />
@@ -684,7 +708,11 @@
                           </StackPanel>
                         </Button>
                       </Grid>
-                      <TextBlock Text="Recolors every menu, window and dialog; text and borders adapt automatically." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                      <StackPanel Spacing="2" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding MenuBackgroundOpacityPercent, StringFormat='Menu background opacity ({0}%)'}" FontSize="12" Opacity="0.85" />
+                        <Slider Minimum="0" Maximum="100" TickFrequency="5" Value="{Binding MenuBackgroundOpacityPercent, Mode=TwoWay}" />
+                        <TextBlock Text="Applies to launcher menus only (not Settings). At 100%, background blur is automatically disabled." Opacity="0.7" FontSize="11" TextWrapping="Wrap" />
+                      </StackPanel>
                     </StackPanel>
 
                     <TextBlock Grid.Row="10" Grid.Column="0" Text="Target screen" VerticalAlignment="Center" />
@@ -1147,7 +1175,7 @@
                   <Border Classes="card">
                     <StackPanel Spacing="14">
                       <TextBlock Text="{x:Static res:AppStrings.AccessibilityTab}" FontSize="17" FontWeight="SemiBold" />
-                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="High contrast theme" VerticalAlignment="Center" />
                         <CheckBox Grid.Row="0" Grid.Column="1" Content="Strong contrast colors &amp; thick focus borders" IsChecked="{Binding HighContrastTheme, Mode=TwoWay}" MinHeight="40" />
 
@@ -1165,6 +1193,9 @@
                           <CheckBox Content="Speak focused item names and confirmations" IsChecked="{Binding EnableNarration, Mode=TwoWay}" IsEnabled="{Binding IsNarrationAvailable}" MinHeight="40" />
                           <TextBlock Text="{Binding NarrationAvailabilityReason}" IsVisible="{Binding !IsNarrationAvailable}" Opacity="0.72" FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="Reduce animations" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="5" Grid.Column="1" Content="Disable fade, slide, and scale transitions" IsChecked="{Binding ReduceAnimation, Mode=TwoWay}" MinHeight="40" />
                       </Grid>
                     </StackPanel>
                   </Border>
@@ -1178,18 +1209,21 @@
                   <Border Classes="card">
                     <StackPanel Spacing="14">
                       <TextBlock Text="Menu Display &amp; Focus" FontSize="17" FontWeight="SemiBold" />
-                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Always on top" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="0" Grid.Column="1" Content="Keep menu window above other windows" IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" MinHeight="40" />
+                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Menu focus behaviour" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding MenuFocusBehaviorOptions}" SelectedItem="{Binding MenuFocusBehavior, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Activation fallback" VerticalAlignment="Center" />
-                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ActivationFallbackOptions}" SelectedItem="{Binding ActivationFallback, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Always on top" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep menu window above other windows" IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}" MinHeight="40" />
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Fullscreen game warning" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="2" Grid.Column="1" Content="Warn when an exclusive fullscreen game hides the menu" IsChecked="{Binding WarnOnFullscreenGame, Mode=TwoWay}" MinHeight="40" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Activation fallback" VerticalAlignment="Center" />
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ActivationFallbackOptions}" SelectedItem="{Binding ActivationFallback, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Focus test" VerticalAlignment="Center" />
-                        <Button Grid.Row="3" Grid.Column="1" Content="Test show menu in 5 seconds" Click="OnTestShowMenuIn5SecondsClicked" MinHeight="42" HorizontalAlignment="Left" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Fullscreen game warning" VerticalAlignment="Center" />
+                        <CheckBox Grid.Row="3" Grid.Column="1" Content="Warn when an exclusive fullscreen game hides the menu" IsChecked="{Binding WarnOnFullscreenGame, Mode=TwoWay}" MinHeight="40" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Focus test" VerticalAlignment="Center" />
+                        <Button Grid.Row="4" Grid.Column="1" Content="Test show menu in 5 seconds" Click="OnTestShowMenuIn5SecondsClicked" MinHeight="42" HorizontalAlignment="Left" />
                       </Grid>
                       <TextBlock Text="Note: On Linux/Wayland, focus stealing may be blocked by the compositor; fallback notification/tray is used automatically." FontSize="12" Opacity="0.72" TextWrapping="Wrap" />
                     </StackPanel>
@@ -1212,7 +1246,7 @@
               <Border Classes="card">
                 <StackPanel Spacing="14">
                   <TextBlock Text="Interaction &amp; Behaviour" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HitTargetSizePx, StringFormat='Hit-target size ({0} px)'}" VerticalAlignment="Center" />
                     <Slider Grid.Row="0" Grid.Column="1" Minimum="48" Maximum="96" Value="{Binding HitTargetSizePx, Mode=TwoWay}" />
 
@@ -1224,9 +1258,6 @@
                       <NumericUpDown Minimum="0" Maximum="300" Increment="1" FormatString="0" Value="{Binding AutoCloseSeconds, Mode=TwoWay}" MinWidth="120" MinHeight="40" />
                       <TextBlock Text="(0 = never auto-close)" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
                     </StackPanel>
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Reduce animations" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Disable fade and scale transitions" IsChecked="{Binding ReduceAnimation, Mode=TwoWay}" MinHeight="48" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -1509,7 +1540,7 @@
               <Border Classes="card">
                 <StackPanel Spacing="14">
                   <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
 
@@ -1548,6 +1579,9 @@
 
                     <TextBlock Grid.Row="12" Grid.Column="0" Text="Show in status bar" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="12" Grid.Column="1" Content="Show RadialLauncher icon in the system tray / status bar (Windows/Linux/macOS)" IsChecked="{Binding ShowInStatusBar, Mode=TwoWay}" MinHeight="48" />
+
+                    <TextBlock Grid.Row="13" Grid.Column="0" Text="Hide taskbar" VerticalAlignment="Center" />
+                    <CheckBox Grid.Row="13" Grid.Column="1" Content="Hide the OS taskbar / panel while a full-screen menu is open (Windows and Linux)" IsChecked="{Binding HideTaskbarWhileMenuOpen, Mode=TwoWay}" MinHeight="48" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -1625,6 +1659,63 @@
               </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="Game-Safe Mode">
+              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+                  <Border Classes="card">
+                    <StackPanel Spacing="14">
+                      <TextBlock Text="Game-Safe Mode (Anti-Cheat Compatibility)" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Games on this list (such as EA FC / FIFA with EA Javelin anticheat) are handled using documented OS window APIs only — zero DLL injection, zero global hooks, and zero synthetic input."
+                                 Opacity="0.82"
+                                 TextWrapping="Wrap"
+                                 FontSize="12" />
+
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Content="Choose Game File..."
+                                Click="OnPickGameSafeFileClicked"
+                                Classes="accent"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="Choose Installed App..."
+                                Click="OnPickGameSafeInstalledAppClicked"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="Reset Defaults"
+                                Command="{Binding ResetGameSafeDefaultsCommand}"
+                                MinHeight="38"
+                                Margin="0,4,0,0" />
+                      </WrapPanel>
+
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding NewGameSafeExeName, Mode=TwoWay}"
+                                 Watermark="Or type an executable name (e.g. Game.exe)"
+                                 MinHeight="38" />
+                        <Button Grid.Column="1"
+                                Content="Add"
+                                Command="{Binding AddManualGameSafeExeCommand}"
+                                MinWidth="80"
+                                MinHeight="38" />
+                      </Grid>
+
+                      <ItemsControl ItemsSource="{Binding GameSafeExecutables}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Padding="10,8" Margin="0,3" CornerRadius="8" Background="{DynamicResource ThemeSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0" Text="{Binding}" VerticalAlignment="Center" FontWeight="Medium" />
+                                <Button Grid.Column="1" Content="Remove" Tag="{Binding}" Click="OnRemoveGameSafeExeClicked" MinHeight="32" />
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
             <TabItem Header="I/O Devices">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
                 <StackPanel Spacing="12" MaxWidth="780" Margin="4,8,18,48">
@@ -1681,20 +1772,7 @@
                     </StackPanel>
                   </Border>
 
-                  <Border Classes="card">
-                    <StackPanel Spacing="8">
-                      <TextBlock Text="Controller support (SDL2)" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="SDL2 gives full game-controller support (buttons, sticks, rumble, battery). It is optional on Windows and Linux and required on macOS."
-                                 Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding Sdl2Status}" IsVisible="{Binding Sdl2Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                 Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" TextWrapping="Wrap" />
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="{Binding Sdl2InstallLabel}" Command="{Binding InstallSdl2Command}" Classes="accent" MinHeight="40"
-                                IsEnabled="{Binding !IsInstallingSdl2}" IsVisible="{Binding CanInstallSdl2}" />
-                        <Button Content="Check again" Command="{Binding CheckSdl2Command}" MinHeight="40" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
+
 
                   <ItemsControl ItemsSource="{Binding DeviceSections}">
                     <ItemsControl.ItemTemplate>
@@ -1742,49 +1820,6 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </StackPanel>
-              </ScrollViewer>
-            </TabItem>
-
-            <TabItem Header="{x:Static res:AppStrings.GamepadMouseTab}">
-              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
-                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
-                  <Border Classes="card">
-                    <StackPanel Spacing="14">
-                      <TextBlock Text="{x:Static res:AppStrings.GamepadMouseTab}" FontSize="17" FontWeight="SemiBold" />
-                      <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
-                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Enable Gamepad Mouse" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="0" Grid.Column="1" Content="Allow toggling cursor control with gamepad" IsChecked="{Binding EnableGamepadMouse, Mode=TwoWay}" MinHeight="40" />
-
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Toggle chord" VerticalAlignment="Center" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding GamepadMouseToggleChord, Mode=TwoWay}" MinHeight="40" />
-
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Cursor stick" VerticalAlignment="Center" />
-                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GamepadMouseStickOptions}" SelectedItem="{Binding GamepadMouseStick, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding GamepadMouseSensitivity, StringFormat='Sensitivity ({0:F1})'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="3" Grid.Column="1" Minimum="2" Maximum="30" Value="{Binding GamepadMouseSensitivity, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding GamepadMouseDeadZone, StringFormat='Dead zone ({0:F2})'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="4" Grid.Column="1" Minimum="0.05" Maximum="0.5" Value="{Binding GamepadMouseDeadZone, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding GamepadMouseAcceleration, StringFormat='Acceleration ({0:F2})'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="5" Grid.Column="1" Minimum="1.0" Maximum="3.0" Value="{Binding GamepadMouseAcceleration, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding GamepadMouseScrollSpeed, StringFormat='Scroll speed ({0})'}" VerticalAlignment="Center" />
-                        <Slider Grid.Row="6" Grid.Column="1" Minimum="1" Maximum="10" Value="{Binding GamepadMouseScrollSpeed, Mode=TwoWay}" />
-
-                        <TextBlock Grid.Row="7" Grid.Column="0" Text="Invert Y" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="7" Grid.Column="1" Content="Invert vertical cursor movement" IsChecked="{Binding GamepadMouseInvertY, Mode=TwoWay}" MinHeight="40" />
-
-                        <TextBlock Grid.Row="8" Grid.Column="0" Text="D-pad arrow keys" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="8" Grid.Column="1" Content="Map D-pad to arrow keys in mouse mode" IsChecked="{Binding GamepadMouseDpadArrows, Mode=TwoWay}" MinHeight="40" />
-
-                        <TextBlock Grid.Row="9" Grid.Column="0" Text="On-screen keyboard" VerticalAlignment="Center" />
-                        <ComboBox Grid.Row="9" Grid.Column="1" ItemsSource="{Binding OskLayoutOptions}" SelectedItem="{Binding OskLayout, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-                      </Grid>
-                    </StackPanel>
-                  </Border>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -1881,6 +1916,115 @@
                       </ItemsControl>
                     </StackPanel>
                   </Border>
+
+                  <!-- Overlay Setup & Automatic Verification -->
+                  <Border Classes="card">
+                    <StackPanel Spacing="12">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{x:Static res:AppStrings.OverlaySectionTitle}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Padding="10,4" CornerRadius="8" Background="{DynamicResource ThemeSurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}">
+                          <TextBlock Text="{Binding OverlayStateLabel}" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Border>
+                      </Grid>
+
+                      <TextBlock Text="{Binding OverlaySummary}" TextWrapping="Wrap" Opacity="0.9" />
+                      <TextBlock Text="{Binding OverlayPlatformDetail}" TextWrapping="Wrap" Opacity="0.68" FontSize="12" />
+
+                      <TextBlock Text="{Binding OverlayErrorCause}"
+                                 IsVisible="{Binding OverlayErrorCause, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Foreground="#EF4444"
+                                 TextWrapping="Wrap"
+                                 FontSize="12" />
+
+                      <TextBlock Text="{Binding OverlayNextStep}"
+                                 IsVisible="{Binding OverlayNextStep, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 Opacity="0.82"
+                                 TextWrapping="Wrap"
+                                 FontSize="12" />
+
+                      <StackPanel Spacing="6" IsVisible="{Binding IsOverlayBusy}">
+                        <ProgressBar IsIndeterminate="True" Height="4" />
+                        <TextBlock Text="{Binding OverlayProgressText}" FontSize="12" Opacity="0.8" />
+                      </StackPanel>
+
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Content="{x:Static res:AppStrings.OverlayAddButton}"
+                                Click="OnAddToOverlayClicked"
+                                IsEnabled="{Binding !IsOverlayBusy}"
+                                Classes="accent"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="{x:Static res:AppStrings.OverlayRemoveButton}"
+                                Command="{Binding RemoveOverlayCommand}"
+                                IsEnabled="{Binding !IsOverlayBusy}"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="{x:Static res:AppStrings.OverlayViewScriptButton}"
+                                Click="OnViewOverlayScriptClicked"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="{x:Static res:AppStrings.OverlayViewLogButton}"
+                                Click="OnViewOverlayLogClicked"
+                                MinHeight="38"
+                                Margin="0,4,8,0" />
+                        <Button Content="{x:Static res:AppStrings.OverlaySelfTestButton}"
+                                Command="{Binding RunOverlaySelfTestCommand}"
+                                IsEnabled="{Binding !IsOverlayBusy}"
+                                MinHeight="38"
+                                Margin="0,4,0,0" />
+                      </WrapPanel>
+
+                      <!-- Windows optional per-game .exe compatibility check -->
+                      <StackPanel Spacing="8" IsVisible="{Binding OverlayIsWindows}">
+                        <Separator Opacity="0.2" />
+                        <WrapPanel Orientation="Horizontal">
+                          <Button Content="{x:Static res:AppStrings.OverlayCheckGameExeButton}"
+                                  Click="OnCheckGameExeClicked"
+                                  MinHeight="36"
+                                  Margin="0,4,8,0" />
+                          <Button Content="Remove flag (with backup)"
+                                  Click="OnRemoveGameCompatFlagsClicked"
+                                  IsVisible="{Binding OverlayCanRemoveGameCompatFlags}"
+                                  MinHeight="36"
+                                  Margin="0,4,0,0" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding OverlayGameCheckSummary}"
+                                   IsVisible="{Binding OverlayGameCheckSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   FontSize="12"
+                                   Opacity="0.85"
+                                   TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Focus Strategy & Self-Test -->
+                  <Border Classes="card">
+                    <StackPanel Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="Focus" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="Run self-test" Command="{Binding RunFocusSelfTestCommand}" MinHeight="38" Classes="accent" />
+                      </Grid>
+                      <TextBlock Text="{Binding FocusStrategyName, StringFormat='Strategy: {0}'}" FontSize="12" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding FocusLastTestSummary, StringFormat='Last self-test: {0}'}" FontSize="12" Opacity="0.85" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding FocusLimitationNote}"
+                                 IsVisible="{Binding FocusLimitationNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 FontSize="12"
+                                 Opacity="0.72"
+                                 TextWrapping="Wrap" />
+                      <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsLinuxKdeSession}">
+                        <Button Content="Install KWin Focus Helper"
+                                Click="OnInstallKwinFocusHelperClicked"
+                                IsVisible="{Binding !IsKwinFocusHelperInstalled}"
+                                MinHeight="36"
+                                Margin="0,4,8,0" />
+                        <Button Content="Uninstall KWin Focus Helper"
+                                Command="{Binding UninstallKwinFocusHelperCommand}"
+                                IsVisible="{Binding IsKwinFocusHelperInstalled}"
+                                MinHeight="36"
+                                Margin="0,4,0,0" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -1909,6 +2053,51 @@
                       </Grid>
                     </StackPanel>
                   </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem x:Name="DiagnosticsTab" Header="Diagnostics">
+              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                <StackPanel Spacing="16" MaxWidth="820" Margin="4,8,18,48">
+                  <Border Classes="card">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="Diagnostics" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Checks that blur, controllers, permissions, startup and icons work on this computer, and says how to fix what does not."
+                                 Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                      <WrapPanel Orientation="Horizontal">
+                        <Button Content="Run checks" Command="{Binding RunDiagnosticsCommand}" IsEnabled="{Binding !IsRunningDiagnostics}" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
+                        <Button Content="Copy report" Click="OnCopyDiagnosticsReportClicked" MinHeight="40" Margin="0,0,8,4" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding DiagnosticsSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+
+                  <ItemsControl ItemsSource="{Binding DiagnosticGroups}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:DiagnosticGroup">
+                        <Border Classes="card" Margin="0,0,0,12">
+                          <StackPanel Spacing="10">
+                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                            <ItemsControl ItemsSource="{Binding Items}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="vm:DiagnosticItem">
+                                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,4">
+                                    <PathIcon Grid.Column="0" Data="{Binding IconGeometry}" Foreground="{Binding IconBrush}" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                      <TextBlock Text="{Binding Detail}" Opacity="0.85" TextWrapping="Wrap" />
+                                      <TextBlock Text="{Binding Fix, StringFormat='How to fix: {0}'}" IsVisible="{Binding HasFix}" Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -1973,8 +2162,8 @@
           </TabControl>
         </TabItem>
 
-        <!-- TAB 3: KEY BINDING -->
-        <TabItem Header="Key Binding">
+        <!-- TAB 3: INPUT & CONTROLS -->
+        <TabItem Header="Input &amp; Controls">
           <ScrollViewer Margin="0,12,0,0" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="14" Margin="0,0,12,12">
               <Border Classes="card">
@@ -1982,11 +2171,31 @@
                   <CheckBox Content="Enable controller listener (SDL2 / XInput on Windows / /dev/input/js0 on Linux)"
                             IsChecked="{Binding EnableGamepad, Mode=TwoWay}"
                             MinHeight="40" />
-                  <CheckBox Content="Allow controller button (e.g. Guide / Start) to open &amp; navigate menu"
+                  <CheckBox Content="Allow controller button chord to open &amp; navigate menu (avoids Steam Guide button by default)"
                             IsChecked="{Binding OpenMenuWithController, Mode=TwoWay}"
                             IsEnabled="{Binding EnableGamepad}"
                             Margin="24,0,0,0"
                             MinHeight="38" />
+                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10" IsEnabled="{Binding EnableGamepad}">
+                    <TextBlock Grid.Column="0" Text="Controller menu chord" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding ChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                      <TextBlock Text="+" VerticalAlignment="Center" />
+                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding ChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                             Text="Button names follow the selected controller profile. Pick two buttons to hold together, one button, or None to disable the chord (a button mapped to Open Menu in the controller mapper still works)." />
+                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Text="{Binding InputHintsScalePercent, StringFormat='Button hints size ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding InputHintsScalePercent, Mode=TwoWay}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
+                    <TextBlock Grid.Column="0" Text="{Binding BatteryScalePercent, StringFormat='Battery size ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding BatteryScalePercent, Mode=TwoWay}" />
+                  </Grid>
+                  <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                             Text="The battery card is always drawn at least 30% larger than the button hints, so it stays readable from a couch." />
                   <CheckBox Content="Vibrate / rumble controller (on menu open, slice navigation, and timer finish)"
                             IsChecked="{Binding EnableGamepadRumble, Mode=TwoWay}"
                             IsEnabled="{Binding EnableGamepad}"
@@ -2003,6 +2212,21 @@
                             IsVisible="{Binding EnableTriggerWizard}"
                             MinHeight="40" />
                   </Grid>
+                </StackPanel>
+              </Border>
+
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Controller support (SDL2)" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="SDL2 gives full game-controller support (buttons, sticks, rumble, battery). It is optional on Windows and Linux and required on macOS."
+                             Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Sdl2Status}" IsVisible="{Binding Sdl2Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding Sdl2InstallLabel}" Command="{Binding InstallSdl2Command}" Classes="accent" MinHeight="40"
+                            IsEnabled="{Binding !IsInstallingSdl2}" IsVisible="{Binding CanInstallSdl2}" />
+                    <Button Content="Check again" Command="{Binding CheckSdl2Command}" MinHeight="40" />
+                  </StackPanel>
                 </StackPanel>
               </Border>
 
@@ -2069,6 +2293,55 @@
                       </Grid>
                     </StackPanel>
                   </Border>
+                  </StackPanel>
+                </TabItem>
+
+                <TabItem Header="Gamepad Mouse">
+                  <StackPanel Spacing="12" Margin="0,10,0,0">
+                    <Border Classes="card">
+                      <StackPanel Spacing="14">
+                        <TextBlock Text="{x:Static res:AppStrings.GamepadMouseTab}" FontSize="17" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="Enable Gamepad Mouse" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="0" Grid.Column="1" Content="Allow toggling cursor control with gamepad" IsChecked="{Binding EnableGamepadMouse, Mode=TwoWay}" MinHeight="40" />
+
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="Toggle chord" VerticalAlignment="Center" />
+                          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <ComboBox ItemsSource="{Binding MouseChordFirstOptions}" SelectedItem="{Binding MouseChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="40" />
+                              <TextBlock Text="+" VerticalAlignment="Center" />
+                              <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding MouseChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="40" />
+                            </StackPanel>
+                            <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                                       Text="Hold these buttons together to switch the controller between menu navigation and moving the mouse cursor. Press the same buttons again to switch back. The second button is optional; the first one cannot be empty so you can always get out of mouse mode." />
+                          </StackPanel>
+
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="Cursor stick" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GamepadMouseStickOptions}" SelectedItem="{Binding GamepadMouseStick, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding GamepadMouseSensitivity, StringFormat='Sensitivity ({0:F1})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="3" Grid.Column="1" Minimum="2" Maximum="30" Value="{Binding GamepadMouseSensitivity, Mode=TwoWay}" />
+
+                          <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding GamepadMouseDeadZone, StringFormat='Dead zone ({0:F2})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="4" Grid.Column="1" Minimum="0.05" Maximum="0.5" Value="{Binding GamepadMouseDeadZone, Mode=TwoWay}" />
+
+                          <TextBlock Grid.Row="5" Grid.Column="0" Text="{Binding GamepadMouseAcceleration, StringFormat='Acceleration ({0:F2})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="5" Grid.Column="1" Minimum="1.0" Maximum="3.0" Value="{Binding GamepadMouseAcceleration, Mode=TwoWay}" />
+
+                          <TextBlock Grid.Row="6" Grid.Column="0" Text="{Binding GamepadMouseScrollSpeed, StringFormat='Scroll speed ({0})'}" VerticalAlignment="Center" />
+                          <Slider Grid.Row="6" Grid.Column="1" Minimum="1" Maximum="10" Value="{Binding GamepadMouseScrollSpeed, Mode=TwoWay}" />
+
+                          <TextBlock Grid.Row="7" Grid.Column="0" Text="Invert Y" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="7" Grid.Column="1" Content="Invert vertical cursor movement" IsChecked="{Binding GamepadMouseInvertY, Mode=TwoWay}" MinHeight="40" />
+
+                          <TextBlock Grid.Row="8" Grid.Column="0" Text="D-pad arrow keys" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="8" Grid.Column="1" Content="Map D-pad to arrow keys in mouse mode" IsChecked="{Binding GamepadMouseDpadArrows, Mode=TwoWay}" MinHeight="40" />
+
+                          <TextBlock Grid.Row="9" Grid.Column="0" Text="On-screen keyboard" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="9" Grid.Column="1" ItemsSource="{Binding OskLayoutOptions}" SelectedItem="{Binding OskLayout, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                        </Grid>
+                      </StackPanel>
+                    </Border>
                   </StackPanel>
                 </TabItem>
 

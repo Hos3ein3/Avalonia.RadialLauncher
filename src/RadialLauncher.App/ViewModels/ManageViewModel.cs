@@ -7,6 +7,7 @@ using RadialLauncher.App.Resources;
 using RadialLauncher.App.Services;
 using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
+using RadialLauncher.Infrastructure.Platform;
 using RadialLauncher.Core.Services;
 
 namespace RadialLauncher.App.ViewModels;
@@ -274,6 +275,8 @@ public partial class ManageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsSelectedShortcut))]
     [NotifyPropertyChangedFor(nameof(IsSelectedCategory))]
     [NotifyPropertyChangedFor(nameof(IsSelectedIconPickerVisible))]
+    [NotifyPropertyChangedFor(nameof(IsSelectedSystemPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(HasEditableSelection))]
     private MenuNodeViewModel? _selectedNode;
 
     // Settings properties
@@ -1097,6 +1100,8 @@ public partial class ManageViewModel : ObservableObject
     private bool _isStatusError;
 
     public bool HasSelection => SelectedNode is not null;
+    public bool IsSelectedSystemPlaceholder => SelectedNode?.IsSystemPlaceholder == true;
+    public bool HasEditableSelection => SelectedNode is { IsSystemPlaceholder: false };
     public bool IsSelectedApp => SelectedNode?.IsApp == true;
     public bool IsSelectedRegularApp => SelectedNode?.IsRegularApp == true;
     public bool IsSelectedShortcut => SelectedNode?.IsShortcut == true;
@@ -1134,6 +1139,19 @@ public partial class ManageViewModel : ObservableObject
     public event Action? RequestOpenHelp;
     public event Action<string, string>? LaunchFailed;
     public event Action<string, string>? TestPopupRequested;
+    public event Action? OpenMenuRequested;
+    public void RequestOpenMenu() => OpenMenuRequested?.Invoke();
+    internal IGamepadInputService? GamepadService => _gamepadService;
+
+    internal ControllerAction ResolveControllerAction(string buttonKey)
+    {
+        var key = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey;
+        var map = _loadedConfig.Settings.ControllerProfiles.TryGetValue(key, out var custom) && custom is not null
+            ? custom
+            : ControllerProfileDefaults.CreateDefaultMappings();
+
+        return map.TryGetValue(buttonKey, out var action) ? action : ControllerAction.None;
+    }
 
     private readonly IPermissionService? _permissions;
     private readonly INarrationService? _narration;
@@ -1142,6 +1160,138 @@ public partial class ManageViewModel : ObservableObject
     private readonly IDeviceInventoryService? _devices;
     private readonly ISystemInfoService? _systemInfo;
     private readonly ISdl2InstallService? _sdl2;
+    private readonly IOverlaySetupService? _overlaySetup;
+    private readonly IOverlaySelfTestHost? _overlayTestHost;
+    private readonly IFocusManager? _focusManager;
+    private readonly KWinFocusHelperService? _kwinHelper;
+
+    // ── Focus Management, Game-Safe Mode & Bazzite Chord ──
+    [ObservableProperty] private MenuFocusBehavior _menuFocusBehavior = MenuFocusBehavior.Auto;
+    [ObservableProperty] private int _menuBackgroundOpacityPercent = 92;
+    partial void OnMenuBackgroundOpacityPercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
+    [ObservableProperty] private string _controllerMenuChord = "Back+Start";
+    [ObservableProperty] private string _newGameSafeExeName = string.Empty;
+    public ObservableCollection<string> GameSafeExecutables { get; } = new();
+    [ObservableProperty] private string _focusStrategyName = "Default";
+    [ObservableProperty] private string? _focusLimitationNote;
+    [ObservableProperty] private string _focusLastTestSummary = "Not run yet";
+    [ObservableProperty] private bool _isKwinFocusHelperInstalled;
+    public bool IsLinuxKdeSession => OperatingSystem.IsLinux();
+    public IReadOnlyList<MenuFocusBehavior> MenuFocusBehaviorOptions { get; } = Enum.GetValues<MenuFocusBehavior>();
+    partial void OnMenuFocusBehaviorChanged(MenuFocusBehavior value) => MarkDirty();
+    partial void OnControllerMenuChordChanged(string value)
+    {
+        MarkDirty();
+        if (!_syncingChordPickers)
+            RefreshChordPickers();
+    }
+
+    // Chord picker: two optional buttons, labelled for the active controller (PlayStation, Xbox, Nintendo, Steam Deck).
+    private bool _syncingChordPickers;
+    public IReadOnlyList<string> ChordButtonOptions => ControllerButtonLabels.OptionsFor(ActiveControllerProfileKey);
+    [ObservableProperty] private string _chordButton1 = ControllerButtonLabels.NoneLabel;
+    [ObservableProperty] private string _chordButton2 = ControllerButtonLabels.NoneLabel;
+
+    partial void OnChordButton1Changed(string value) => ApplyChordPickers();
+    partial void OnChordButton2Changed(string value) => ApplyChordPickers();
+    partial void OnActiveControllerProfileKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(ChordButtonOptions));
+        OnPropertyChanged(nameof(MouseChordFirstOptions));
+        RefreshChordPickers();
+        RefreshMouseChordPickers();
+    }
+
+    private void ApplyChordPickers()
+    {
+        if (_syncingChordPickers)
+            return;
+        _syncingChordPickers = true;
+        try
+        {
+            var first = ControllerButtonLabels.KeyFor(ChordButton1, ActiveControllerProfileKey);
+            var second = ControllerButtonLabels.KeyFor(ChordButton2, ActiveControllerProfileKey);
+            ControllerMenuChord = ControllerButtonLabels.JoinChord(first, second);
+        }
+        finally
+        {
+            _syncingChordPickers = false;
+        }
+    }
+
+    private void RefreshChordPickers()
+    {
+        _syncingChordPickers = true;
+        try
+        {
+            var (first, second) = ControllerButtonLabels.SplitChord(ControllerMenuChord);
+            ChordButton1 = ControllerButtonLabels.LabelOfKey(first, ActiveControllerProfileKey);
+            ChordButton2 = ControllerButtonLabels.LabelOfKey(second, ActiveControllerProfileKey);
+        }
+        finally
+        {
+            _syncingChordPickers = false;
+        }
+    }
+
+    [ObservableProperty] private bool _hideTaskbarWhileMenuOpen = true;
+    [ObservableProperty] private int _inputHintsScalePercent = 100;
+    [ObservableProperty] private int _batteryScalePercent = 150;
+    partial void OnBatteryScalePercentChanged(int value) => MarkDirty();
+    partial void OnHideTaskbarWhileMenuOpenChanged(bool value) => MarkDirty();
+    partial void OnInputHintsScalePercentChanged(int value) => MarkDirty();
+
+    public void AddGameSafeExecutable(string? exeOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(exeOrPath)) return;
+        var name = Path.GetFileName(exeOrPath.Trim());
+        if (string.IsNullOrWhiteSpace(name)) name = exeOrPath.Trim();
+        if (GameSafeExecutables.Any(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)))
+            return;
+        GameSafeExecutables.Add(name);
+        MarkDirty();
+    }
+
+    [RelayCommand]
+    private void AddManualGameSafeExe()
+    {
+        AddGameSafeExecutable(NewGameSafeExeName);
+        NewGameSafeExeName = string.Empty;
+    }
+
+    public void RemoveGameSafeExecutable(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var existing = GameSafeExecutables.FirstOrDefault(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            GameSafeExecutables.Remove(existing);
+            MarkDirty();
+        }
+    }
+
+    [RelayCommand]
+    private void ResetGameSafeDefaults()
+    {
+        GameSafeExecutables.Clear();
+        foreach (var d in new AppSettings().GameSafeExecutables)
+            GameSafeExecutables.Add(d);
+        MarkDirty();
+    }
+
+    // ── Overlay Setup & Verification ──
+    [ObservableProperty] private string _overlayStateLabel = "Not set up";
+    [ObservableProperty] private string _overlaySummary = "Checking overlay status...";
+    [ObservableProperty] private string _overlayPlatformDetail = string.Empty;
+    [ObservableProperty] private string? _overlayNextStep;
+    [ObservableProperty] private string? _overlayErrorCause;
+    [ObservableProperty] private bool _isOverlayBusy;
+    [ObservableProperty] private string _overlayProgressText = string.Empty;
+    [ObservableProperty] private string? _overlayFlatpakOverrideCommand;
+    [ObservableProperty] private string? _overlayGameCheckSummary;
+    [ObservableProperty] private string? _overlayCheckedGameExePath;
+    [ObservableProperty] private bool _overlayCanRemoveGameCompatFlags;
+    public bool OverlayIsWindows => OperatingSystem.IsWindows();
 
     // ── SDL2 (game-controller library) ──
     [ObservableProperty]
@@ -1231,8 +1381,18 @@ public partial class ManageViewModel : ObservableObject
         IDeviceInventoryService? devices = null,
         IGamepadInputService? gamepad = null,
         ISystemInfoService? systemInfo = null,
-        ISdl2InstallService? sdl2 = null)
+        ISdl2InstallService? sdl2 = null,
+        IOverlaySetupService? overlaySetup = null,
+        IOverlaySelfTestHost? overlayTestHost = null,
+        IFocusManager? focusManager = null,
+        KWinFocusHelperService? kwinHelper = null,
+        ISessionTimerService? timerService = null,
+        IPresentationModeService? presentationService = null)
     {
+        _focusManager = focusManager;
+        _kwinHelper = kwinHelper;
+        _overlaySetup = overlaySetup;
+        _overlayTestHost = overlayTestHost;
         _sdl2 = sdl2;
         _systemInfo = systemInfo;
         _devices = devices;
@@ -1251,7 +1411,7 @@ public partial class ManageViewModel : ObservableObject
         _installedAppsProvider = installedAppsProvider;
         _keyboardShortcutService = keyboardShortcutService;
         _platform = platform;
-        PreviewViewModel = new RadialMenuViewModel(commandChecker, powerMenuProvider, mediaControlService);
+        PreviewViewModel = new RadialMenuViewModel(commandChecker, powerMenuProvider, mediaControlService, timerService, presentationService);
     }
 
     public void SetAvailableScreens(IEnumerable<string> screenNames)
@@ -1532,6 +1692,25 @@ public partial class ManageViewModel : ObservableObject
         _confirmationSoundAsset = string.IsNullOrWhiteSpace(s.ConfirmationSoundAsset) ? "(None)" : s.ConfirmationSoundAsset;
         _showInTaskbar = s.ShowInTaskbar;
         _showInStatusBar = s.ShowInStatusBar;
+        _menuFocusBehavior = s.MenuFocusBehavior;
+        _menuBackgroundOpacityPercent = s.MenuBackgroundOpacityPercent;
+        _controllerMenuChord = s.ControllerMenuChord;
+        _hideTaskbarWhileMenuOpen = s.HideTaskbarWhileMenuOpen;
+        _inputHintsScalePercent = s.InputHintsScalePercent;
+        _batteryScalePercent = s.BatteryScalePercent;
+        GameSafeExecutables.Clear();
+        foreach (var exe in s.GameSafeExecutables)
+        {
+            if (!string.IsNullOrWhiteSpace(exe))
+                GameSafeExecutables.Add(exe);
+        }
+        if (_focusManager is not null)
+        {
+            FocusStrategyName = _focusManager.Capabilities.StrategyName;
+            FocusLimitationNote = _focusManager.Capabilities.LimitationNote;
+        }
+        if (_kwinHelper is not null)
+            IsKwinFocusHelperInstalled = _kwinHelper.IsInstalled();
         RefreshDevLogs();
 
         RefreshPermissions();
@@ -1610,6 +1789,7 @@ public partial class ManageViewModel : ObservableObject
         }
         UnsubscribeAll(TopLevelNodes);
         TopLevelNodes.Clear();
+        EnsureSystemPlaceholders(root);
         foreach (var child in root.Children)
         {
             var vm = new MenuNodeViewModel(child);
@@ -1621,6 +1801,132 @@ public partial class ManageViewModel : ObservableObject
             RestoreExpanded(TopLevelNodes, expanded);
         SelectedNode = TopLevelNodes.FirstOrDefault();
         RefreshValidationAndPreview();
+    }
+
+    // ── System categories in the Menu editor ──
+    // Recent / Media / Running / Timer / Present / Devices / Power show up as movable entries so the user decides where
+    // they sit; their content is filled in when the menu opens.
+    private bool IsSystemCategoryEnabled(string key) => key switch
+    {
+        "recent" => ShowRecentMenu,
+        "media" => ShowMediaControls,
+        "running" => ShowRunningApps,
+        "timer" => ShowTimerMenu,
+        "focus" => ShowFocusMenu,
+        "devices" => ShowDeviceSwitcherMenu,
+        "power" => ShowPowerMenu,
+        _ => false
+    };
+
+    private void SetSystemCategoryEnabled(string key, bool value)
+    {
+        switch (key)
+        {
+            case "recent": ShowRecentMenu = value; break;
+            case "media": ShowMediaControls = value; break;
+            case "running": ShowRunningApps = value; break;
+            case "timer": ShowTimerMenu = value; break;
+            case "focus": ShowFocusMenu = value; break;
+            case "devices": ShowDeviceSwitcherMenu = value; break;
+            case "power": ShowPowerMenu = value; break;
+        }
+    }
+
+    /// <summary>Adds a stand-in for every enabled system category that has none, and removes the ones that are switched off.</summary>
+    private void EnsureSystemPlaceholders(MenuNode root)
+    {
+        foreach (var entry in SystemCategoryCatalog.All)
+        {
+            var enabled = IsSystemCategoryEnabled(entry.Key);
+            var found = RemoveOrKeepPlaceholder(root, entry.Id, keep: enabled);
+            if (enabled && !found)
+                root.Children.Add(SystemCategoryCatalog.CreatePlaceholder(entry));
+        }
+    }
+
+    private static bool RemoveOrKeepPlaceholder(MenuNode parent, Guid id, bool keep)
+    {
+        var found = false;
+        for (var i = parent.Children.Count - 1; i >= 0; i--)
+        {
+            var child = parent.Children[i];
+            if (child.IsSystemPlaceholder && child.Id == id)
+            {
+                if (keep)
+                    found = true;
+                else
+                    parent.Children.RemoveAt(i);
+                continue;
+            }
+
+            if (child.Type == MenuNodeType.Category && RemoveOrKeepPlaceholder(child, id, keep))
+                found = true;
+        }
+
+        return found;
+    }
+
+    private void SyncSystemPlaceholder(string key, bool enabled)
+    {
+        if (_rebuildingOptions)
+            return;
+
+        var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
+        if (enabled)
+        {
+            if (FindViewModelById(TopLevelNodes, entry.Id) is null)
+            {
+                var vm = new MenuNodeViewModel(SystemCategoryCatalog.CreatePlaceholder(entry));
+                SubscribeTree(vm);
+                TopLevelNodes.Add(vm);
+            }
+        }
+        else
+        {
+            RemoveViewModelById(TopLevelNodes, entry.Id);
+        }
+    }
+
+    private bool RemoveViewModelById(ObservableCollection<MenuNodeViewModel> nodes, Guid id)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Id == id)
+            {
+                UnsubscribeAll(new[] { nodes[i] });
+                nodes.RemoveAt(i);
+                return true;
+            }
+
+            if (RemoveViewModelById(nodes[i].Children, id))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Example content so the live preview shows the categories that are only filled in at run time.</summary>
+    private void ApplyPreviewSamples()
+    {
+        MenuNode Sample(string name, string icon) => new()
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            IconPath = icon,
+            Type = MenuNodeType.App,
+            IsEnabled = true,
+            AppDetails = new AppItemDetails { LaunchType = LaunchType.Executable, Command = "sample" }
+        };
+
+        MenuNode Category(string key, string name, string icon, params MenuNode[] items)
+        {
+            var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
+            return new MenuNode { Id = entry.Id, Name = name, IconPath = icon, Type = MenuNodeType.Category, IsEnabled = true, Children = items.ToList() };
+        }
+
+        PreviewViewModel.RecentItems = new List<MenuNode> { Sample("Recent app 1", "builtin:star"), Sample("Recent app 2", "builtin:star") };
+        PreviewViewModel.RunningAppsCategory = Category("running", "Running Apps", "builtin:terminal", Sample("Running app 1", "builtin:terminal"), Sample("Running app 2", "builtin:terminal"));
+        PreviewViewModel.DevicesCategory = Category("devices", "Devices", "builtin:speaker", Sample("Speakers", "builtin:speaker"), Sample("Headphones", "builtin:headphones"));
     }
 
     private void NotifySettingsProperties()
@@ -1804,6 +2110,14 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(NavTabKey));
         OnPropertyChanged(nameof(ShowDateAndTime));
         OnPropertyChanged(nameof(ClockScalePercent));
+        OnPropertyChanged(nameof(HideTaskbarWhileMenuOpen));
+        OnPropertyChanged(nameof(InputHintsScalePercent));
+        OnPropertyChanged(nameof(BatteryScalePercent));
+        OnPropertyChanged(nameof(ChordButtonOptions));
+        OnPropertyChanged(nameof(MouseChordFirstOptions));
+        OnPropertyChanged(nameof(ControllerMenuChord));
+        RefreshChordPickers();
+        RefreshMouseChordPickers();
         NotifyLocalizedLabels();
         OnPropertyChanged(nameof(EffectivePreviewStyle));
         OnPropertyChanged(nameof(IsClassicPreview));
@@ -2109,17 +2423,17 @@ public partial class ManageViewModel : ObservableObject
     partial void OnOpenMenuWithControllerChanged(bool value) => MarkDirty();
     partial void OnEnableTriggerWizardChanged(bool value) => MarkDirty();
     partial void OnReduceAnimationChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowPowerMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnShowPowerMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("power", value); RefreshValidationAndPreview(); }
     partial void OnAutoCloseSecondsChanged(int value) => MarkDirty();
     partial void OnEnableSoundFeedbackChanged(bool value) => MarkDirty();
     partial void OnSnapCursorToCenterChanged(bool value) => MarkDirty();
     partial void OnUiScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowRecentMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowMediaControlsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowRunningAppsChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowTimerMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowFocusMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
-    partial void OnShowDeviceSwitcherMenuChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnShowRecentMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("recent", value); RefreshValidationAndPreview(); }
+    partial void OnShowMediaControlsChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("media", value); RefreshValidationAndPreview(); }
+    partial void OnShowRunningAppsChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("running", value); RefreshValidationAndPreview(); }
+    partial void OnShowTimerMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("timer", value); RefreshValidationAndPreview(); }
+    partial void OnShowFocusMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("focus", value); RefreshValidationAndPreview(); }
+    partial void OnShowDeviceSwitcherMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("devices", value); RefreshValidationAndPreview(); }
     partial void OnEnableCustomRingGeometryChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnEnglishFontFamilyChanged(string value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
     partial void OnPersianFontFamilyChanged(string value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
@@ -2127,7 +2441,57 @@ public partial class ManageViewModel : ObservableObject
     partial void OnActivationFallbackChanged(ActivationFallbackMode value) => MarkDirty();
     partial void OnWarnOnFullscreenGameChanged(bool value) => MarkDirty();
     partial void OnEnableGamepadMouseChanged(bool value) => MarkDirty();
-    partial void OnGamepadMouseToggleChordChanged(string value) => MarkDirty();
+    partial void OnGamepadMouseToggleChordChanged(string value)
+    {
+        MarkDirty();
+        if (!_syncingMouseChordPickers)
+            RefreshMouseChordPickers();
+    }
+
+    // Gamepad-mouse toggle chord: same picker idea as the menu chord (button names follow the controller profile).
+    private bool _syncingMouseChordPickers;
+    public IReadOnlyList<string> MouseChordFirstOptions => ControllerButtonLabels.OptionsFor(ActiveControllerProfileKey).Skip(1).ToList();
+    [ObservableProperty] private string _mouseChordButton1 = ControllerButtonLabels.LabelOfKey("Back", "Xbox");
+    [ObservableProperty] private string _mouseChordButton2 = ControllerButtonLabels.LabelOfKey("Start", "Xbox");
+
+    partial void OnMouseChordButton1Changed(string value) => ApplyMouseChordPickers();
+    partial void OnMouseChordButton2Changed(string value) => ApplyMouseChordPickers();
+
+    private void ApplyMouseChordPickers()
+    {
+        if (_syncingMouseChordPickers)
+            return;
+        _syncingMouseChordPickers = true;
+        try
+        {
+            var first = ControllerButtonLabels.KeyFor(MouseChordButton1, ActiveControllerProfileKey);
+            var second = ControllerButtonLabels.KeyFor(MouseChordButton2, ActiveControllerProfileKey);
+            var joined = ControllerButtonLabels.JoinChord(first, second);
+            // The toggle chord can never be empty, otherwise gamepad mouse mode could not be entered or left.
+            GamepadMouseToggleChord = string.IsNullOrWhiteSpace(joined) ? "Back+Start" : joined;
+        }
+        finally
+        {
+            _syncingMouseChordPickers = false;
+        }
+    }
+
+    private void RefreshMouseChordPickers()
+    {
+        _syncingMouseChordPickers = true;
+        try
+        {
+            var (first, second) = ControllerButtonLabels.SplitChord(GamepadMouseToggleChord);
+            if (string.IsNullOrWhiteSpace(first))
+                first = "Back";
+            MouseChordButton1 = ControllerButtonLabels.LabelOfKey(first, ActiveControllerProfileKey);
+            MouseChordButton2 = ControllerButtonLabels.LabelOfKey(second, ActiveControllerProfileKey);
+        }
+        finally
+        {
+            _syncingMouseChordPickers = false;
+        }
+    }
     partial void OnGamepadMouseStickChanged(GamepadStickChoice value) => MarkDirty();
     partial void OnGamepadMouseSensitivityChanged(double value) => MarkDirty();
     partial void OnGamepadMouseDeadZoneChanged(double value) => MarkDirty();
@@ -2187,13 +2551,204 @@ public partial class ManageViewModel : ObservableObject
     public void RefreshPermissions()
     {
         PermissionItems.Clear();
-        if (_permissions is null)
-            return;
-        foreach (var item in _permissions.CheckAll())
-            PermissionItems.Add(item);
+        if (_permissions is not null)
+        {
+            foreach (var item in _permissions.CheckAll())
+                PermissionItems.Add(item);
+        }
+        _ = RefreshOverlayStatusAsync();
     }
 
     public void OpenPermissionSettings(string? target) => _permissions?.OpenSystemSettings(target);
+
+    [RelayCommand]
+    public async Task RefreshOverlayStatusAsync()
+    {
+        if (_overlaySetup is null)
+        {
+            OverlayStateLabel = "Unavailable";
+            OverlaySummary = "Overlay service is not registered.";
+            return;
+        }
+
+        var status = await Task.Run(() => _overlaySetup.GetStatusAsync());
+        OverlayStateLabel = status.StateLabel;
+        OverlaySummary = status.Summary;
+        OverlayPlatformDetail = status.PlatformDetail;
+        OverlayNextStep = status.NextStep;
+        OverlayFlatpakOverrideCommand = status.FlatpakOverrideCommand;
+        OverlayErrorCause = null;
+    }
+
+    public Task<OverlayConsentPreview?> GetOverlayApplyConsentAsync() =>
+        _overlaySetup is null
+            ? Task.FromResult<OverlayConsentPreview?>(null)
+            : Task.Run<OverlayConsentPreview?>(() => _overlaySetup.GetApplyConsentPreviewAsync());
+
+    public async Task ApplyOverlayWithSelfTestAsync()
+    {
+        if (_overlaySetup is null || IsOverlayBusy)
+            return;
+
+        IsOverlayBusy = true;
+        OverlayErrorCause = null;
+        OverlayProgressText = "Backing up and applying overlay setup...";
+        try
+        {
+            var res = await Task.Run(() => _overlaySetup.ApplyAsync());
+            if (!res.Success)
+            {
+                OverlayStateLabel = res.NewState.ToString();
+                OverlaySummary = res.Message;
+                OverlayErrorCause = res.ErrorCause;
+                OverlayNextStep = res.NextStep;
+                return;
+            }
+
+            OverlayProgressText = "Running automatic fullscreen overlay self-test...";
+            var report = await _overlaySetup.SelfTestAsync(_overlayTestHost);
+            await RefreshOverlayStatusAsync();
+
+            if (!report.OverallPassed)
+            {
+                OverlayErrorCause = "Self-test did not pass all checks. Open 'View log' or the self-test report for details.";
+            }
+        }
+        catch (Exception ex)
+        {
+            OverlayErrorCause = ex.Message;
+            OverlayNextStep = "Open 'View log' for details and try again.";
+        }
+        finally
+        {
+            IsOverlayBusy = false;
+            OverlayProgressText = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public async Task RemoveOverlayAsync()
+    {
+        if (_overlaySetup is null || IsOverlayBusy)
+            return;
+
+        IsOverlayBusy = true;
+        OverlayErrorCause = null;
+        OverlayProgressText = "Restoring backups and removing overlay setup...";
+        try
+        {
+            var res = await Task.Run(() => _overlaySetup.RemoveAsync());
+            if (!res.Success)
+            {
+                OverlayErrorCause = res.ErrorCause;
+                OverlayNextStep = res.NextStep;
+            }
+            await RefreshOverlayStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            OverlayErrorCause = ex.Message;
+            OverlayNextStep = "Open 'View log' for details.";
+        }
+        finally
+        {
+            IsOverlayBusy = false;
+            OverlayProgressText = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public async Task RunOverlaySelfTestAsync()
+    {
+        if (_overlaySetup is null || IsOverlayBusy)
+            return;
+
+        IsOverlayBusy = true;
+        OverlayErrorCause = null;
+        OverlayProgressText = "Running fullscreen overlay self-test...";
+        try
+        {
+            var report = await _overlaySetup.SelfTestAsync(_overlayTestHost);
+            await RefreshOverlayStatusAsync();
+            OverlaySummary = report.OverallPassed
+                ? $"Self-test passed ({report.Checks.Count} checks, {report.TotalDurationMs} ms)."
+                : $"Self-test found issues ({report.Checks.Count(c => !c.Passed)} failed).";
+        }
+        catch (Exception ex)
+        {
+            OverlayErrorCause = ex.Message;
+        }
+        finally
+        {
+            IsOverlayBusy = false;
+            OverlayProgressText = string.Empty;
+        }
+    }
+
+    public Task<string> ReadOverlayScriptAsync() =>
+        _overlaySetup is null ? Task.FromResult("Overlay service unavailable.") : Task.Run(() => _overlaySetup.ReadScriptAsync());
+
+    public Task<string> ReadOverlayLogAsync() =>
+        _overlaySetup is null ? Task.FromResult("Overlay service unavailable.") : Task.Run(() => _overlaySetup.ReadLogAsync());
+
+    public async Task CheckGameExeAsync(string exePath)
+    {
+        if (_overlaySetup is null) return;
+        var res = await Task.Run(() => _overlaySetup.CheckGameExeAsync(exePath));
+        if (res is null)
+        {
+            OverlayGameCheckSummary = "No game compatibility check available on this OS.";
+            OverlayCanRemoveGameCompatFlags = false;
+            OverlayCheckedGameExePath = null;
+            return;
+        }
+        OverlayCheckedGameExePath = res.ExePath;
+        OverlayGameCheckSummary = res.Summary;
+        OverlayCanRemoveGameCompatFlags = res.CanRemoveWithConsent;
+    }
+
+    public async Task RemoveCheckedGameCompatFlagsAsync()
+    {
+        if (_overlaySetup is null || string.IsNullOrWhiteSpace(OverlayCheckedGameExePath))
+            return;
+        var res = await Task.Run(() => _overlaySetup.RemoveGameCompatFlagsAsync(OverlayCheckedGameExePath));
+        OverlayGameCheckSummary = res.Message;
+        OverlayCanRemoveGameCompatFlags = false;
+    }
+
+    [RelayCommand]
+    public async Task RunFocusSelfTestAsync()
+    {
+        if (_focusManager is null)
+        {
+            FocusLastTestSummary = "Focus manager unavailable.";
+            return;
+        }
+        var report = await Task.Run(() => FocusSelfTestService.RunHeadless(_focusManager, _platform.GetAppDataDirectory()));
+        FocusLastTestSummary = report.OverallPassed
+            ? $"Passed ({report.Scenarios.Count} scenarios, {report.TotalDurationMs} ms)"
+            : $"Failed ({report.Scenarios.Count(s => !s.Passed)} failed, {report.TotalDurationMs} ms)";
+    }
+
+    public OverlayConsentPreview? GetKwinFocusHelperConsent() =>
+        _kwinHelper?.GetInstallConsentPreview();
+
+    public async Task InstallKwinFocusHelperAsync()
+    {
+        if (_kwinHelper is null) return;
+        var res = await Task.Run(() => _kwinHelper.InstallAsync());
+        IsKwinFocusHelperInstalled = _kwinHelper.IsInstalled();
+        FocusLastTestSummary = res.Message;
+    }
+
+    [RelayCommand]
+    public async Task UninstallKwinFocusHelperAsync()
+    {
+        if (_kwinHelper is null) return;
+        var res = await Task.Run(() => _kwinHelper.UninstallAsync());
+        IsKwinFocusHelperInstalled = _kwinHelper.IsInstalled();
+        FocusLastTestSummary = res.Message;
+    }
 
     [RelayCommand]
     private async Task CheckUpdatesNowAsync()
@@ -2727,7 +3282,14 @@ public partial class ManageViewModel : ObservableObject
             ConfirmationImageAsset = ConfirmationImageAsset,
             ConfirmationSoundAsset = ConfirmationSoundAsset,
             ShowInTaskbar = ShowInTaskbar,
-            ShowInStatusBar = ShowInStatusBar
+            ShowInStatusBar = ShowInStatusBar,
+            MenuFocusBehavior = MenuFocusBehavior,
+            MenuBackgroundOpacityPercent = Math.Clamp(MenuBackgroundOpacityPercent, 0, 100),
+            ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty,
+            HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
+            InputHintsScalePercent = InputHintsScalePercent,
+            BatteryScalePercent = BatteryScalePercent,
+            GameSafeExecutables = GameSafeExecutables.ToList()
         };
         settings.Normalize();
 
@@ -2751,6 +3313,7 @@ public partial class ManageViewModel : ObservableObject
 
         ApplyValidationFlags(TopLevelNodes, summary);
         UpdateSelectedNodeErrors(summary);
+        ApplyPreviewSamples();
         PreviewViewModel.LoadConfig(currentConfig, resetNavigation: false);
     }
 
@@ -2880,6 +3443,9 @@ public partial class ManageViewModel : ObservableObject
         if (SelectedNode is null)
             return;
 
+        if (SelectedNode.IsSystemPlaceholder)
+            return; // built-in categories exist once
+
         var model = BuildCurrentConfig();
         var copy = _treeService.DuplicateNode(model.Root, SelectedNode.Id);
         if (copy is not null)
@@ -2891,6 +3457,15 @@ public partial class ManageViewModel : ObservableObject
     {
         if (SelectedNode is null)
             return;
+
+        if (SelectedNode.IsSystemPlaceholder)
+        {
+            // Removing a built-in category from the menu = switching it off in Settings → Features.
+            if (SystemCategoryCatalog.Find(SelectedNode.Id) is { } sys)
+                SetSystemCategoryEnabled(sys.Key, false);
+            SelectedNode = TopLevelNodes.FirstOrDefault();
+            return;
+        }
 
         var model = BuildCurrentConfig();
         if (_treeService.DeleteNode(model.Root, SelectedNode.Id))
@@ -2933,6 +3508,8 @@ public partial class ManageViewModel : ObservableObject
 
         Guid targetParentId;
         int targetIndex;
+        if (targetNode.IsSystemPlaceholder)
+            dropInsideCategory = false; // a built-in category is generated, nothing can be dropped into it
         if (dropInsideCategory && targetNode.Type == MenuNodeType.Category)
         {
             targetParentId = targetNode.Id;
@@ -3274,6 +3851,8 @@ public partial class ManageViewModel : ObservableObject
             LaunchFailed?.Invoke(SelectedNode.Name, StatusMessage);
         }
     }
+
+    public Task<bool> SaveChangesAsync() => SaveAsync();
 
     [RelayCommand]
     private async Task<bool> SaveAsync()

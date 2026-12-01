@@ -5,76 +5,21 @@ namespace RadialLauncher.Core.Services;
 
 public static class MenuConfigMigrator
 {
+    /// <summary>
+    /// Configuration for a fresh install: Classic menu style and an empty menu. Nothing is pre-filled; the user adds their own items.
+    /// </summary>
     public static MenuConfig CreateDefaultConfig(IPlatformService? platform = null)
     {
-        var isWindows = platform?.IsWindows ?? OperatingSystem.IsWindows();
-        var isMac = platform?.IsMacOS ?? OperatingSystem.IsMacOS();
-
-        var chromeCmd = isWindows ? "chrome.exe"
-            : isMac ? "/Applications/Google Chrome.app"
-            : "google-chrome";
-
-        var steamCmd = isWindows ? "steam.exe"
-            : isMac ? "/Applications/Steam.app"
-            : "steam";
-
-        var spotifyCmd = isWindows ? "spotify.exe"
-            : isMac ? "/Applications/Spotify.app"
-            : "spotify";
-
         return new MenuConfig
         {
             SchemaVersion = MenuConfig.CurrentSchemaVersion,
-            Settings = new AppSettings(),
+            Settings = new AppSettings { MenuStyle = MenuStyleMode.Classic },
             Root = new MenuNode
             {
                 Id = Guid.Empty,
                 Name = "Home",
                 Type = MenuNodeType.Category,
-                Children = new List<MenuNode>
-                {
-                    new()
-                    {
-                        Id = Guid.NewGuid(),
-                        Name = "Browsers",
-                        Type = MenuNodeType.Category,
-                        Children = new List<MenuNode>
-                        {
-                            new()
-                            {
-                                Id = Guid.NewGuid(),
-                                Name = "YouTube (Chrome)",
-                                Type = MenuNodeType.App,
-                                AppDetails = new AppItemDetails
-                                {
-                                    Command = chromeCmd,
-                                    Arguments = "--profile-directory=\"Default\" https://www.youtube.com"
-                                }
-                            }
-                        }
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(),
-                        Name = "Steam",
-                        Type = MenuNodeType.App,
-                        AppDetails = new AppItemDetails
-                        {
-                            Command = steamCmd,
-                            Arguments = "-bigpicture"
-                        }
-                    },
-                    new()
-                    {
-                        Id = Guid.NewGuid(),
-                        Name = "Spotify",
-                        Type = MenuNodeType.App,
-                        AppDetails = new AppItemDetails
-                        {
-                            Command = spotifyCmd
-                        }
-                    }
-                }
+                Children = new List<MenuNode>()
             }
         };
     }

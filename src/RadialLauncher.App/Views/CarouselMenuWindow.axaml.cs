@@ -85,11 +85,14 @@ public partial class CarouselMenuWindow : Window
             UiScale.Apply(this, _vm.Settings);
             WindowFocusHelper.ConfigureWindowBlur(this, SurfaceBorder, _vm.Settings, _capabilities, fullScreenBlurBackdrop: true);
             _clockTimer?.Stop();
+            ProfileBadgeText.Text = $"Profile: {_vm.ActiveProfileName}";
             _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0);
         }
 
         Rebuild();
         UpdateTimerBadge();
+        if (_vm is not null)
+            WindowFocusHelper.ApplyHideShell(this, _vm.Settings);
         Show();
         WindowFocusHelper.BringToFront(this, this);
         _ = AnimateOpenAsync();
@@ -206,16 +209,11 @@ public partial class CarouselMenuWindow : Window
                 else { _index = cardIndex; LayoutCards(animate: true); PlayHover(); }
             };
 
-            var dur = TimeSpan.FromMilliseconds(animMs);
-            card.Transitions = animMs == 0
-                ? null
-                : new Transitions
-                {
-                    new DoubleTransition { Property = Canvas.LeftProperty, Duration = dur },
-                    new DoubleTransition { Property = Canvas.TopProperty, Duration = dur },
-                    new DoubleTransition { Property = OpacityProperty, Duration = dur },
-                    new TransformOperationsTransition { Property = RenderTransformProperty, Duration = dur }
-                };
+            // Cards stay hidden until LayoutCards has put them in place: before the first layout pass they would
+            // otherwise sit (and animate from) the top-left corner of the stage.
+            card.IsVisible = false;
+            _cardAnimMs = animMs;
+            card.Transitions = MakeCardTransitions(animMs);
 
             Stage.Children.Add(card);
             _cards.Add(card);
@@ -223,6 +221,23 @@ public partial class CarouselMenuWindow : Window
         }
 
         LayoutCards(animate: false);
+    }
+
+    private int _cardAnimMs;
+
+    private static Transitions? MakeCardTransitions(int animMs)
+    {
+        if (animMs <= 0)
+            return null;
+
+        var dur = TimeSpan.FromMilliseconds(animMs);
+        return new Transitions
+        {
+            new DoubleTransition { Property = Canvas.LeftProperty, Duration = dur },
+            new DoubleTransition { Property = Canvas.TopProperty, Duration = dur },
+            new DoubleTransition { Property = OpacityProperty, Duration = dur },
+            new TransformOperationsTransition { Property = RenderTransformProperty, Duration = dur }
+        };
     }
 
     private Border BuildCard(MenuNode node, int index, int w, int h, AppSettings s)
@@ -334,6 +349,14 @@ public partial class CarouselMenuWindow : Window
         var cx = Stage.Bounds.Width / 2.0;
         var cy = Stage.Bounds.Height * Math.Clamp(s.CarouselVerticalPositionPercent, 20, 80) / 100.0;
 
+        // A non-animated layout (first show, resize) must jump straight to the final positions instead of gliding there
+        // from wherever the cards were, so switch the transitions off for this pass.
+        if (!animate)
+        {
+            foreach (var c in _cards)
+                c.Transitions = null;
+        }
+
         for (var i = 0; i < _cards.Count; i++)
         {
             var card = _cards[i];
@@ -355,6 +378,16 @@ public partial class CarouselMenuWindow : Window
         }
 
         PositionText.Text = _cards.Count == 0 || !s.CarouselShowPosition ? string.Empty : $"{_index + 1} / {_cards.Count}";
+
+        if (!animate)
+        {
+            var ms = _cardAnimMs;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                foreach (var c in _cards)
+                    c.Transitions = MakeCardTransitions(ms);
+            }, Avalonia.Threading.DispatcherPriority.Render);
+        }
     }
 
     private void Move(int delta)

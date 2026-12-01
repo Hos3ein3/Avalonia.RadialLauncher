@@ -21,9 +21,14 @@ internal static class WindowFocusHelper
         bool fullScreenBlurBackdrop = false)
     {
         var blurSupported = capabilities?.IsBlurSupported() ?? false;
-        var wantsBlur = !settings.HighContrastTheme && settings.BlurStrengthPercent > 0 && blurSupported;
+        var bgOpacity = settings.HighContrastTheme
+            ? 1.0
+            : Math.Clamp(settings.MenuBackgroundOpacityPercent / 100.0, 0.0, 1.0);
+        // When menu background opacity is 100%, never show background blur.
+        var wantsBlur = !settings.HighContrastTheme && bgOpacity < 0.999 && settings.BlurStrengthPercent > 0 && blurSupported;
         var opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
         var fullBleed = surfaceBorder is null || fullScreenBlurBackdrop;
+        var menuBg = ResolveMenuBackgroundColor(settings);
 
         var snapshotBlur = false;
         if (wantsBlur)
@@ -45,7 +50,7 @@ internal static class WindowFocusHelper
         window.Opened += OnWindowOpenedReassertTransparency;
 
         var fallbackBlur = wantsBlur && !snapshotBlur;
-        var osBlur = fallbackBlur && !OperatingSystem.IsMacOS();
+        var osBlur = fallbackBlur && OperatingSystem.IsWindows();
 
         window.TransparencyLevelHint = osBlur
             ? new[] { WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent }
@@ -53,11 +58,19 @@ internal static class WindowFocusHelper
 
         if (fullBleed)
         {
-            if (fallbackBlur)
+            if (bgOpacity >= 0.999)
+            {
+                window.Background = new SolidColorBrush(menuBg);
+            }
+            else if (fallbackBlur)
             {
                 var blurAlpha = (byte)Math.Clamp(Math.Round(6 + (settings.BlurStrengthPercent / 100.0) * 90), 6, 96);
-                var backdropColor = ResolveThemeSurfaceColor();
-                window.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, backdropColor.R, backdropColor.G, backdropColor.B));
+                window.Background = new SolidColorBrush(Color.FromArgb(blurAlpha, menuBg.R, menuBg.G, menuBg.B));
+            }
+            else if (ThemeService.MenuBackgroundColorOverride is not null && bgOpacity > 0.0)
+            {
+                var bgAlpha = (byte)Math.Clamp(Math.Round(bgOpacity * 255.0), 0, 255);
+                window.Background = new SolidColorBrush(Color.FromArgb(bgAlpha, menuBg.R, menuBg.G, menuBg.B));
             }
             else
             {
@@ -86,8 +99,17 @@ internal static class WindowFocusHelper
             return;
         }
 
-        surfaceBorder!.Background = new SolidColorBrush(ResolveThemeSurfaceColor());
+        var cardAlpha = (byte)Math.Clamp(Math.Round(bgOpacity * 255.0), 0, 255);
+        surfaceBorder!.Background = new SolidColorBrush(Color.FromArgb(cardAlpha, menuBg.R, menuBg.G, menuBg.B));
         surfaceBorder.Opacity = opacity;
+    }
+
+    private static Color ResolveMenuBackgroundColor(AppSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.BackgroundColorHex) &&
+            Color.TryParse(settings.BackgroundColorHex.Trim(), out var parsed))
+            return parsed;
+        return ThemeService.MenuBackgroundColorOverride ?? ResolveThemeSurfaceColor();
     }
 
     // macOS can ignore a transparency hint that was set before the native window existed, leaving a black
@@ -106,9 +128,33 @@ internal static class WindowFocusHelper
 
     public static void ConfigureClassicBlur(Window window, AppSettings settings)
     {
+        var bgOpacity = settings.HighContrastTheme
+            ? 1.0
+            : Math.Clamp(settings.MenuBackgroundOpacityPercent / 100.0, 0.0, 1.0);
         var opacity = Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
-        var applied = BackdropBlur.Apply(window, window, settings, fillOpacity: opacity);
+        if (bgOpacity >= 0.999)
+        {
+            BackdropBlur.Remove(window);
+            window.Background = new SolidColorBrush(ResolveMenuBackgroundColor(settings));
+            window.Opacity = opacity;
+            return;
+        }
+        var applied = BackdropBlur.Apply(window, window, settings, fillOpacity: bgOpacity);
+        if (!applied && ThemeService.MenuBackgroundColorOverride is { } bg)
+            window.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(bgOpacity * 255), bg.R, bg.G, bg.B));
         window.Opacity = applied ? 1.0 : opacity;
+    }
+
+    /// <summary>
+    /// Makes a full-screen menu window cover the OS taskbar / panel (Windows, Linux). macOS keeps its menu bar and Dock
+    /// because real full screen there moves the window to its own Space.
+    /// </summary>
+    public static void ApplyHideShell(Window window, AppSettings settings)
+    {
+        if (OperatingSystem.IsMacOS())
+            return;
+
+        window.WindowState = settings.HideTaskbarWhileMenuOpen ? WindowState.FullScreen : WindowState.Normal;
     }
 
     /// <summary>Sizes and positions a window to cover the preferred (or primary) screen.</summary>
@@ -377,4 +423,372 @@ internal static class WindowFocusHelper
 
     [DllImport("user32.dll")]
     private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    // ── Overlay native window flags & self-test probes ───────────────────────
+
+    private const int GwlExStyle = -20;
+    private const long WsExToolWindow = 0x00000080L;
+    private const long WsExNoActivate = 0x08000000L;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const uint WmMouseActivate = 0x0021;
+    private static readonly IntPtr MaNoActivate = new(3);
+    private static readonly IntPtr HwndTopmost = new(-1);
+
+    /// <summary>
+    /// Applies OS-specific non-activating topmost overlay flags to <paramref name="window"/>
+    /// without injecting into or hooking any other process.
+    /// </summary>
+    public static void ApplyOverlayWindowFlags(Window window, bool noActivate = true)
+    {
+        window.Topmost = true;
+        window.ShowActivated = !noActivate;
+        window.ShowInTaskbar = false;
+
+        if (OperatingSystem.IsWindows())
+        {
+            ApplyWindowsOverlayFlags(window, noActivate);
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            ApplyX11OverlayHints(window);
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            ApplyMacOverlayWindowLevel(window);
+        }
+    }
+
+    private static void ApplyWindowsOverlayFlags(Window window, bool noActivate)
+    {
+        try
+        {
+            if (noActivate)
+            {
+                Win32Properties.AddWndProcHookCallback(window, OverlayWndProcHook);
+            }
+
+            var hwnd = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (hwnd == IntPtr.Zero)
+                return;
+
+            var exStyle = GetWindowLongPtrCompat(hwnd, GwlExStyle).ToInt64();
+            exStyle |= WsExToolWindow;
+            if (noActivate)
+                exStyle |= WsExNoActivate;
+            SetWindowLongPtrCompat(hwnd, GwlExStyle, new IntPtr(exStyle));
+            SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate | SwpFrameChanged);
+        }
+        catch
+        {
+            // Best-effort Win32 flags.
+        }
+    }
+
+    private static IntPtr OverlayWndProcHook(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmMouseActivate)
+        {
+            handled = true;
+            return MaNoActivate;
+        }
+        return IntPtr.Zero;
+    }
+
+    public static bool IsWindowVisibleNative(IntPtr hwnd) =>
+        OperatingSystem.IsWindows() && hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+
+    public static bool IsWindowCloakedDwm(IntPtr hwnd)
+    {
+        if (!OperatingSystem.IsWindows() || hwnd == IntPtr.Zero)
+            return false;
+        try
+        {
+            const int DwmwaCloaked = 14;
+            if (DwmGetWindowAttribute(hwnd, DwmwaCloaked, out int cloaked, sizeof(int)) == 0)
+                return cloaked != 0;
+        }
+        catch
+        {
+            // Ignore if DWM unavailable.
+        }
+        return false;
+    }
+
+    public static bool IsWindowAboveInZOrder(IntPtr upperHwnd, IntPtr lowerHwnd)
+    {
+        if (!OperatingSystem.IsWindows() || upperHwnd == IntPtr.Zero || lowerHwnd == IntPtr.Zero)
+            return false;
+        const uint GwHwndNext = 2;
+        var cur = upperHwnd;
+        var guard = 0;
+        while (cur != IntPtr.Zero && guard++ < 512)
+        {
+            cur = GetWindow(cur, GwHwndNext);
+            if (cur == lowerHwnd)
+                return true;
+        }
+        return false;
+    }
+
+    private static IntPtr GetWindowLongPtrCompat(IntPtr hWnd, int nIndex) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : new IntPtr(GetWindowLong32(hWnd, nIndex));
+
+    private static IntPtr SetWindowLongPtrCompat(IntPtr hWnd, int nIndex, IntPtr dwNewLong) =>
+        IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : new IntPtr(SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()));
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")]
+    private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+    // ── Linux X11 libX11 P/Invoke ────────────────────────────────────────────
+
+    private static void ApplyX11OverlayHints(Window window)
+    {
+        try
+        {
+            var displayEnv = Environment.GetEnvironmentVariable("DISPLAY");
+            if (string.IsNullOrWhiteSpace(displayEnv))
+                return;
+
+            var handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero)
+                return;
+
+            var dpy = XOpenDisplay(IntPtr.Zero);
+            if (dpy == IntPtr.Zero)
+                return;
+            try
+            {
+                var atomType = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", false);
+                var atomUtility = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_UTILITY", false);
+                var atomAtom = XInternAtom(dpy, "ATOM", false);
+                if (atomType != IntPtr.Zero && atomUtility != IntPtr.Zero && atomAtom != IntPtr.Zero)
+                {
+                    var prop = atomUtility;
+                    XChangeProperty(dpy, handle, atomType, atomAtom, 32, 0 /* PropModeReplace */, ref prop, 1);
+                }
+
+                var atomState = XInternAtom(dpy, "_NET_WM_STATE", false);
+                var atomAbove = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", false);
+                if (atomState != IntPtr.Zero && atomAbove != IntPtr.Zero && atomAtom != IntPtr.Zero)
+                {
+                    var prop = atomAbove;
+                    XChangeProperty(dpy, handle, atomState, atomAtom, 32, 0, ref prop, 1);
+                }
+
+                var hints = new XWMHints
+                {
+                    flags = new IntPtr(1), // InputHint
+                    input = 0              // false
+                };
+                XSetWMHints(dpy, handle, ref hints);
+                XFlush(dpy);
+            }
+            finally
+            {
+                XCloseDisplay(dpy);
+            }
+        }
+        catch
+        {
+            // Ignore when running under pure Wayland or if libX11 is unavailable.
+        }
+    }
+
+    public static bool? CheckX11StateAbove(Window window)
+    {
+        if (!OperatingSystem.IsLinux())
+            return null;
+        try
+        {
+            var displayEnv = Environment.GetEnvironmentVariable("DISPLAY");
+            if (string.IsNullOrWhiteSpace(displayEnv))
+                return null;
+            var handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero)
+                return null;
+
+            var dpy = XOpenDisplay(IntPtr.Zero);
+            if (dpy == IntPtr.Zero)
+                return null;
+            try
+            {
+                var atomState = XInternAtom(dpy, "_NET_WM_STATE", false);
+                var atomAbove = XInternAtom(dpy, "_NET_WM_STATE_ABOVE", false);
+                if (atomState == IntPtr.Zero || atomAbove == IntPtr.Zero)
+                    return false;
+
+                var rc = XGetWindowProperty(dpy, handle, atomState, IntPtr.Zero, new IntPtr(64), false, IntPtr.Zero,
+                    out _, out var actualFormat, out var nitems, out _, out var propPtr);
+                if (rc != 0 || propPtr == IntPtr.Zero)
+                    return false;
+                try
+                {
+                    var count = nitems.ToInt32();
+                    if (actualFormat == 32)
+                    {
+                        for (var i = 0; i < count; i++)
+                        {
+                            var val = Marshal.ReadIntPtr(propPtr, i * IntPtr.Size);
+                            if (val == atomAbove)
+                                return true;
+                        }
+                    }
+                    return false;
+                }
+                finally
+                {
+                    XFree(propPtr);
+                }
+            }
+            finally
+            {
+                XCloseDisplay(dpy);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XWMHints
+    {
+        public IntPtr flags;
+        public int input;
+        public int initial_state;
+        public IntPtr icon_pixmap;
+        public IntPtr icon_window;
+        public int icon_x;
+        public int icon_y;
+        public IntPtr icon_mask;
+        public IntPtr window_group;
+    }
+
+    [DllImport("libX11.so.6")]
+    private static extern IntPtr XOpenDisplay(IntPtr display);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XCloseDisplay(IntPtr display);
+
+    [DllImport("libX11.so.6")]
+    private static extern IntPtr XInternAtom(IntPtr display, string atomName, [MarshalAs(UnmanagedType.I1)] bool onlyIfExists);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XChangeProperty(IntPtr display, IntPtr w, IntPtr property, IntPtr type, int format, int mode, ref IntPtr data, int nelements);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XSetWMHints(IntPtr display, IntPtr w, ref XWMHints wmhints);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XFlush(IntPtr display);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XGetWindowProperty(IntPtr display, IntPtr w, IntPtr property, IntPtr longOffset, IntPtr longLength,
+        [MarshalAs(UnmanagedType.I1)] bool delete, IntPtr reqType, out IntPtr actualTypeReturn, out int actualFormatReturn,
+        out IntPtr nitemsReturn, out IntPtr bytesAfterReturn, out IntPtr propReturn);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XFree(IntPtr data);
+
+    // ── macOS NSWindow overlay level & collectionBehavior (needs verification on a real Mac) ──
+
+    private static IntPtr ResolveMacNsWindow(Window window)
+    {
+        var handle = window.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+            return IntPtr.Zero;
+
+        // Avalonia's macOS platform handle may be NSWindow* or NSView*; check respondsToSelector:@selector(window)
+        var respondsSel = ObjCRegisterSelector("respondsToSelector:");
+        var windowSel = ObjCRegisterSelector("window");
+        if (ObjCSendBoolIntPtr(handle, respondsSel, windowSel))
+        {
+            var win = ObjCSendIntPtr(handle, windowSel);
+            if (win != IntPtr.Zero)
+                return win;
+        }
+        return handle;
+    }
+
+    public static void ApplyMacOverlayWindowLevel(Window window)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return;
+        try
+        {
+            var nsWin = ResolveMacNsWindow(window);
+            if (nsWin == IntPtr.Zero)
+                return;
+
+            // needs verification on a real Mac: NSFloatingWindowLevel = 3, NSStatusWindowLevel = 25
+            ObjCSendVoidNInt(nsWin, ObjCRegisterSelector("setLevel:"), 25);
+            // NSWindowCollectionBehaviorCanJoinAllSpaces (1 << 0) | NSWindowCollectionBehaviorFullScreenAuxiliary (1 << 8) = 257
+            ObjCSendVoidNUInt(nsWin, ObjCRegisterSelector("setCollectionBehavior:"), (nuint)257);
+        }
+        catch
+        {
+            // Ignore if native handle unavailable.
+        }
+    }
+
+    public static (long? Level, ulong? CollectionBehavior) ReadMacOverlayWindowState(Window window)
+    {
+        if (!OperatingSystem.IsMacOS())
+            return (null, null);
+        try
+        {
+            var nsWin = ResolveMacNsWindow(window);
+            if (nsWin == IntPtr.Zero)
+                return (null, null);
+
+            var level = (long)ObjCSendNInt(nsWin, ObjCRegisterSelector("level"));
+            var behavior = ObjCSendNUInt(nsWin, ObjCRegisterSelector("collectionBehavior"));
+            return (level, behavior);
+        }
+        catch
+        {
+            return (null, null);
+        }
+    }
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool ObjCSendBoolIntPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern void ObjCSendVoidNInt(IntPtr receiver, IntPtr selector, nint arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern void ObjCSendVoidNUInt(IntPtr receiver, IntPtr selector, nuint arg);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern nint ObjCSendNInt(IntPtr receiver, IntPtr selector);
+
+    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+    private static extern nuint ObjCSendNUInt(IntPtr receiver, IntPtr selector);
 }

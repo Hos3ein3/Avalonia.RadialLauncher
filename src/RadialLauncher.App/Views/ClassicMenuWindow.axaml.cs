@@ -62,6 +62,7 @@ public partial class ClassicMenuWindow : Window
             ? Math.Clamp(_vm.Settings.OpacityPercent / 100.0, 0.30, 1.0)
             : 1.0;
         _clockTimer?.Stop();
+        ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
         _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 16.0);
         RebuildItems();
         if (_vm is not null)
@@ -70,6 +71,8 @@ public partial class ClassicMenuWindow : Window
             UiScale.Apply(this, _vm.Settings);
             WindowFocusHelper.ConfigureClassicBlur(this, _vm.Settings);
         }
+        if (_vm is not null)
+            WindowFocusHelper.ApplyHideShell(this, _vm.Settings);
         Show();
         WindowFocusHelper.BringToFront(this, SearchBox);
     }

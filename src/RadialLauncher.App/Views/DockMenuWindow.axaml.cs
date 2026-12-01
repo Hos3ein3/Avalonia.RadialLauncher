@@ -76,6 +76,7 @@ public partial class DockMenuWindow : Window
         if (_vm is not null)
             ConfigureTransparency(_vm.Settings);
         _clockTimer?.Stop();
+        ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
         _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0, compact: true);
         Show();
         PositionBottomCenter();

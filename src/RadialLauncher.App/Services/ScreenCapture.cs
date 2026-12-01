@@ -23,12 +23,97 @@ internal static class ScreenCapture
                 return CaptureMac(screen);
             if (OperatingSystem.IsWindows())
                 return CaptureWindows(screen);
+            if (OperatingSystem.IsLinux())
+                return CaptureLinux(screen);
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
         }
 
+        return null;
+    }
+
+    /// <summary>Command-line screenshot tools, tried in order (Wayland-capable ones first).</summary>
+    public static readonly (string Tool, string[] Args)[] LinuxTools =
+    [
+        ("spectacle", ["-b", "-n", "-f", "-o", "{file}"]),
+        ("gnome-screenshot", ["-f", "{file}"]),
+        ("grim", ["{file}"]),
+        ("import", ["-window", "root", "{file}"]),
+    ];
+
+    public static string? FindOnPath(string tool)
+    {
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir, tool);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    public static bool IsLinuxCaptureAvailable() => LinuxTools.Any(t => FindOnPath(t.Tool) is not null);
+
+    private static Bitmap? CaptureLinux(Screen screen)
+    {
+        foreach (var (tool, args) in LinuxTools)
+        {
+            var exe = FindOnPath(tool);
+            if (exe is null)
+                continue;
+
+            var file = Path.Combine(Path.GetTempPath(), $"radiallauncher-backdrop-{Guid.NewGuid():N}.png");
+            try
+            {
+                var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in args)
+                    psi.ArgumentList.Add(a == "{file}" ? file : a);
+
+                using var proc = Process.Start(psi);
+                if (proc is null)
+                    continue;
+                if (!proc.WaitForExit(5000))
+                {
+                    try { proc.Kill(); } catch { /* ignore */ }
+                    continue;
+                }
+
+                if (proc.ExitCode != 0 || !File.Exists(file) || new FileInfo(file).Length == 0)
+                {
+                    LastError = $"{tool} exit code {proc.ExitCode}";
+                    continue;
+                }
+
+                using var stream = File.OpenRead(file);
+                var bmp = new Bitmap(stream);
+
+                // These tools capture the whole desktop. Only trust the result when it matches this screen's shape
+                // (single monitor); otherwise the snapshot would be misaligned.
+                var shot = (double)bmp.PixelSize.Width / bmp.PixelSize.Height;
+                var wanted = (double)screen.Bounds.Width / screen.Bounds.Height;
+                if (Math.Abs(shot - wanted) / wanted > 0.02)
+                {
+                    LastError = $"{tool} captured {bmp.PixelSize} which does not match the target screen {screen.Bounds.Size} (multi-monitor?)";
+                    bmp.Dispose();
+                    continue;
+                }
+
+                return bmp;
+            }
+            catch (Exception ex)
+            {
+                LastError = $"{tool}: {ex.Message}";
+            }
+            finally
+            {
+                try { File.Delete(file); } catch { /* ignore */ }
+            }
+        }
+
+        LastError ??= "no screenshot tool found (install spectacle, gnome-screenshot, grim or imagemagick)";
         return null;
     }
 

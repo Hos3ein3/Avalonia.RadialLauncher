@@ -25,7 +25,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
         try
         {
             if (_platform.IsWindows)
-                return await Task.Run(ScanWindowsStartMenu, cancellationToken).ConfigureAwait(false);
+                return await ScanWindowsWithIconsAsync(cancellationToken).ConfigureAwait(false);
 
             if (_platform.IsMacOS)
                 return await ScanMacApplicationsAsync(cancellationToken).ConfigureAwait(false);
@@ -37,6 +37,38 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
             _logger.LogWarning(ex, "Failed to scan installed applications.");
             return Array.Empty<InstalledAppEntry>();
         }
+    }
+
+    /// <summary>Start Menu shortcuts plus each one's icon (extracted to PNG in the icon cache, a few at a time).</summary>
+    private async Task<IReadOnlyList<InstalledAppEntry>> ScanWindowsWithIconsAsync(CancellationToken cancellationToken)
+    {
+        var apps = await Task.Run(ScanWindowsStartMenu, cancellationToken).ConfigureAwait(false);
+        using var gate = new SemaphoreSlim(8);
+
+        async Task<InstalledAppEntry> WithIcon(InstalledAppEntry app)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var icon = await _iconDetector.DetectIconAsync(app.Command, cancellationToken).ConfigureAwait(false);
+                return icon is null ? app : app with { IconPath = icon };
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                return app;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        var enriched = await Task.WhenAll(apps.Select(WithIcon)).ConfigureAwait(false);
+        return enriched;
     }
 
     private static IReadOnlyList<InstalledAppEntry> ScanWindowsStartMenu()
@@ -53,10 +85,11 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
             if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
                 continue;
 
-            foreach (var lnk in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories).Take(200))
+            foreach (var lnk in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories).Take(1500))
             {
                 var name = Path.GetFileNameWithoutExtension(lnk);
-                if (string.IsNullOrWhiteSpace(name))
+                if (string.IsNullOrWhiteSpace(name) ||
+                    name.Contains("uninstall", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 results.Add(new InstalledAppEntry(
@@ -112,8 +145,9 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
             .ToList();
     }
 
-    private static IReadOnlyList<InstalledAppEntry> ScanLinuxDesktopAndFlatpak()
+    private IReadOnlyList<InstalledAppEntry> ScanLinuxDesktopAndFlatpak()
     {
+        var icons = new LinuxIconResolver(_platform.GetAppDataDirectory());
         var results = new List<InstalledAppEntry>();
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -132,7 +166,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
 
             foreach (var file in Directory.EnumerateFiles(dir, "*.desktop"))
             {
-                var parsed = ParseDesktopFile(file, isFlatpak);
+                var parsed = ParseDesktopFile(file, isFlatpak, icons);
                 if (parsed is not null)
                     results.Add(parsed);
             }
@@ -144,7 +178,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
             .ToList();
     }
 
-    private static InstalledAppEntry? ParseDesktopFile(string filePath, bool isFlatpak)
+    private static InstalledAppEntry? ParseDesktopFile(string filePath, bool isFlatpak, LinuxIconResolver icons)
     {
         string? name = null;
         string? exec = null;
@@ -177,7 +211,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
                     exec = val;
                     break;
                 case "Icon" when icon is null:
-                    icon = File.Exists(val) ? val : null;
+                    icon = val;
                     break;
                 case "NoDisplay" when val.Equals("true", StringComparison.OrdinalIgnoreCase):
                     noDisplay = true;
@@ -187,6 +221,9 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
 
         if (noDisplay || string.IsNullOrWhiteSpace(name))
             return null;
+
+        // Icon= is normally a theme icon name ("firefox"), so look it up in the icon themes instead of expecting a path.
+        icon = icons.Resolve(icon);
 
         if (isFlatpak)
         {

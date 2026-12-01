@@ -27,13 +27,15 @@ internal static class BackdropBlur
         public double Extend { get; set; }
         public double Radius { get; set; }
         public bool Hooked { get; set; }
+        public bool Revealed { get; set; }
+        public Avalonia.Threading.DispatcherTimer? RevealTimer { get; set; }
     }
 
     private static readonly ConditionalWeakTable<Control, State> States = new();
 
     public static bool Apply(Window window, Control target, AppSettings settings, double? fillOpacity)
     {
-        if (settings.BlurStrengthPercent <= 0 || !(OperatingSystem.IsMacOS() || OperatingSystem.IsWindows()))
+        if (settings.BlurStrengthPercent <= 0 || !(OperatingSystem.IsMacOS() || OperatingSystem.IsWindows() || OperatingSystem.IsLinux()))
         {
             Remove(target);
             return false;
@@ -84,10 +86,29 @@ internal static class BackdropBlur
             state.Fill.Opacity = 1.0;
         }
 
+        // Until the window has its final position/size the snapshot would be drawn at its raw bitmap size
+        // and offset, which looks like a zoomed-in part of the background. Keep it invisible, give it the
+        // right size straight away, and fade it in once the window has settled.
+        var unit = WindowFocusHelper.UnitsPerDip(window.RenderScaling);
+        state.Image.Width = screen.Bounds.Width / unit;
+        state.Image.Height = screen.Bounds.Height / unit;
+        state.Revealed = false;
+        state.Image.Opacity = 0;
         state.Canvas.IsVisible = true;
         state.Fill.IsVisible = true;
         HookWindow(window, target, state);
-        UpdateLayout(window, state);
+
+        state.RevealTimer?.Stop();
+        var reveal = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        reveal.Tick += (_, _) =>
+        {
+            reveal.Stop();
+            state.Revealed = true;
+            UpdateLayout(window, state);
+            state.Image.Opacity = 1;
+        };
+        state.RevealTimer = reveal;
+        reveal.Start();
         return true;
     }
 
@@ -96,6 +117,8 @@ internal static class BackdropBlur
         if (!States.TryGetValue(target, out var state))
             return;
 
+        state.RevealTimer?.Stop();
+        state.Revealed = false;
         state.Canvas.IsVisible = false;
         state.Fill.IsVisible = false;
         var old = state.Image.Source as IDisposable;
@@ -112,6 +135,10 @@ internal static class BackdropBlur
         {
             Stretch = Stretch.Fill,
             IsHitTestVisible = false
+        };
+        image.Transitions = new Avalonia.Animation.Transitions
+        {
+            new Avalonia.Animation.DoubleTransition { Property = Visual.OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }
         };
         var canvas = new Canvas { ClipToBounds = true, IsHitTestVisible = false };
         canvas.Children.Add(image);
@@ -169,7 +196,7 @@ internal static class BackdropBlur
 
     private static void UpdateLayout(Window window, State state)
     {
-        if (state.Screen is null || state.Image.Source is null)
+        if (state.Screen is null || state.Image.Source is null || !state.Revealed)
             return;
 
         var canvas = state.Canvas;
@@ -199,8 +226,6 @@ internal static class BackdropBlur
         var top = -((origin.Y - b.Y) / scale / k) - e;
         if (state.Image.Effect is BlurEffect be && Math.Abs(be.Radius - (state.Radius / k)) > 0.01)
             state.Image.Effect = new BlurEffect { Radius = state.Radius / k };
-
-        DebugLog($"screen.Bounds={b} screen.Scaling={state.Screen.Scaling} winPos={window.Position} winBounds={window.Bounds} renderScaling={window.RenderScaling} canvasBounds={canvas.Bounds} canvasOrigin={origin} k={k} unit={scale} bmp={(state.Image.Source as Bitmap)?.PixelSize} -> img {width}x{height} @ {left},{top}");
 
         if (Math.Abs(state.Image.Width - width) > 0.01 || Math.Abs(state.Image.Height - height) > 0.01)
         {
