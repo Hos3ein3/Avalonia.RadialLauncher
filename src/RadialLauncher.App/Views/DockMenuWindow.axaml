@@ -70,6 +70,16 @@
         <TextBlock x:Name="TimerBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
       </Border>
 
+      <Border x:Name="ProfileBadge"
+              Padding="10,5"
+              CornerRadius="10"
+              VerticalAlignment="Center"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource ThemeAccentBrush}"
+              Background="{DynamicResource ThemeCardBrush}">
+        <TextBlock x:Name="ProfileBadgeText" Text="Profile: Default" FontSize="12" FontWeight="SemiBold" />
+      </Border>
+
       <Border x:Name="ClockBadge"
               IsVisible="False"
               Padding="12,6"

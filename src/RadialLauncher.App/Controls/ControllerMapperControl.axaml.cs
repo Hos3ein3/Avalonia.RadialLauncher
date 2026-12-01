@@ -120,10 +120,10 @@ public partial class ControllerMapperControl : UserControl
 
     private string GetButtonDisplayName(string id) => id switch
     {
-        "FaceBottom" => IsPlayStationLayout ? "Cross (✕)" : "A Button",
-        "FaceRight" => IsPlayStationLayout ? "Circle (○)" : "B Button",
-        "FaceLeft" => IsPlayStationLayout ? "Square (□)" : "X Button",
-        "FaceTop" => IsPlayStationLayout ? "Triangle (△)" : "Y Button",
+        "FaceBottom" => IsPlayStationLayout ? "Cross" : "A Button",
+        "FaceRight" => IsPlayStationLayout ? "Circle" : "B Button",
+        "FaceLeft" => IsPlayStationLayout ? "Square" : "X Button",
+        "FaceTop" => IsPlayStationLayout ? "Triangle" : "Y Button",
         "LB" => IsPlayStationLayout ? "L1 Bumper" : "LB Bumper",
         "RB" => IsPlayStationLayout ? "R1 Bumper" : "RB Bumper",
         "LT" => IsPlayStationLayout ? "L2 Trigger" : "LT Trigger",

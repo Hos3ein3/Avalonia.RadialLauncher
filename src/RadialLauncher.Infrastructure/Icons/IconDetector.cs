@@ -67,11 +67,14 @@ public sealed class IconDetector : IIconDetector
         if (exePath is null || !File.Exists(exePath))
             return null;
 
+        var outPath = Path.Combine(GetCacheDirectory(), $"{HashKey(exePath)}.png");
+        if (File.Exists(outPath))
+            return outPath;
+
         using var icon = Icon.ExtractAssociatedIcon(exePath);
         if (icon is null)
             return null;
 
-        var outPath = Path.Combine(GetCacheDirectory(), $"{HashKey(exePath)}.png");
         using var bitmap = icon.ToBitmap();
         bitmap.Save(outPath, ImageFormat.Png);
         return outPath;

@@ -10,6 +10,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using RadialLauncher.App.Controls;
+using RadialLauncher.App.Resources;
 using RadialLauncher.App.Services;
 using RadialLauncher.App.ViewModels;
 using RadialLauncher.Core.Models;
@@ -51,9 +52,32 @@ public partial class ManageWindow : Window
             $"{s.Bounds.Width}×{s.Bounds.Height} px • scaling {s.Scaling:0.##}×{(s.IsPrimary ? " • primary" : string.Empty)}",
             s.IsPrimary)));
         PreviewRadialControl.SliceReordered += (ring, from, to) => viewModel.ReorderPreviewSlice(ring, from, to);
+
+        // Diagnostics: the blur check needs a real screenshot of the primary screen.
+        viewModel.ScreenCaptureProbe = () => Avalonia.Threading.Dispatcher.UIThread.Invoke(() =>
+        {
+            var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+            if (screen is null)
+                return (false, "no screen found");
+            using var bmp = RadialLauncher.App.Services.ScreenCapture.TryCapture(screen);
+            return bmp is null
+                ? (false, RadialLauncher.App.Services.ScreenCapture.LastError ?? "capture returned nothing")
+                : (true, $"captured {bmp.PixelSize.Width}x{bmp.PixelSize.Height}.");
+        });
+        var diagnosticsRan = false;
+        DiagnosticsTab.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TabItem.IsSelectedProperty && DiagnosticsTab.IsSelected && !diagnosticsRan)
+            {
+                diagnosticsRan = true;
+                if (viewModel.RunDiagnosticsCommand.CanExecute(null))
+                    viewModel.RunDiagnosticsCommand.Execute(null);
+            }
+        };
         viewModel.PropertyChanged += OnViewModelPreviewPropertyChanged;
         viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
         InitializeControllerMappers();
+        InitializeManageControllerNavigation();
         RebuildStylePreview();
         SelectTab(initialTabIndex);
     }
@@ -263,6 +287,13 @@ public partial class ManageWindow : Window
         await Clipboard.SetTextAsync(_vm.ShowCommandPreview);
         _vm.IsStatusError = false;
         _vm.StatusMessage = "Copied --show command to clipboard.";
+    }
+
+    private async void OnCopyDiagnosticsReportClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || Clipboard is null)
+            return;
+        await Clipboard.SetTextAsync(_vm.BuildDiagnosticsReport());
     }
 
     private async void OnAddInstalledAppsClicked(object? sender, RoutedEventArgs e)
@@ -1538,6 +1569,489 @@ public partial class ManageWindow : Window
     {
         if (sender is Button { Tag: string target })
             _vm?.OpenPermissionSettings(target);
+    }
+
+    private async void OnAddToOverlayClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var preview = await _vm.GetOverlayApplyConsentAsync();
+        if (preview is null) return;
+
+        var confirmed = await ShowOverlayConsentDialogAsync(preview);
+        if (confirmed)
+            await _vm.ApplyOverlayWithSelfTestAsync();
+    }
+
+    private async void OnViewOverlayScriptClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var text = await _vm.ReadOverlayScriptAsync();
+        await ShowTextViewerDialogAsync(AppStrings.OverlayViewScriptButton, text);
+    }
+
+    private async void OnViewOverlayLogClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var text = await _vm.ReadOverlayLogAsync();
+        await ShowTextViewerDialogAsync(AppStrings.OverlayViewLogButton, text);
+    }
+
+    private async void OnCheckGameExeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose game .exe",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Windows Executable") { Patterns = new[] { "*.exe" } },
+                FilePickerFileTypes.All
+            }
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await _vm.CheckGameExeAsync(path);
+    }
+
+    private async void OnRemoveGameCompatFlagsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || string.IsNullOrWhiteSpace(_vm.OverlayCheckedGameExePath))
+            return;
+
+        var preview = new OverlayConsentPreview(
+            "Remove Game Compatibility Flag",
+            $"Remove DISABLEDXMAXIMIZEDWINDOWED from HKCU AppCompatFlags for {Path.GetFileName(_vm.OverlayCheckedGameExePath)}?",
+            new[]
+            {
+                "Back up the existing AppCompatFlags\\Layers registry value.",
+                "Remove DISABLEDXMAXIMIZEDWINDOWED so Windows Fullscreen Optimizations can work.",
+                "Clicking 'Remove' in the Overlay card restores the original value."
+            },
+            new[] { $@"HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers\{_vm.OverlayCheckedGameExePath}" },
+            RequiresAdmin: false,
+            ScriptPreview: null);
+
+        if (await ShowOverlayConsentDialogAsync(preview))
+            await _vm.RemoveCheckedGameCompatFlagsAsync();
+    }
+
+    private async void OnInstallKwinFocusHelperClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var preview = _vm.GetKwinFocusHelperConsent();
+        if (preview is null) return;
+        if (await ShowOverlayConsentDialogAsync(preview))
+            await _vm.InstallKwinFocusHelperAsync();
+    }
+
+    private async void OnPickGameSafeFileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose Game Executable",
+            AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Executables / Games") { Patterns = new[] { "*.exe", "*.app", "*.sh", "*" } },
+                FilePickerFileTypes.All
+            }
+        });
+        foreach (var file in files)
+        {
+            var path = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+                _vm.AddGameSafeExecutable(path);
+        }
+    }
+
+    private async void OnPickGameSafeInstalledAppClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var picked = await ShowInstalledAppPickerAsync("Choose Installed Game", "Add Game");
+        if (picked is null) return;
+        _vm.AddGameSafeExecutable(string.IsNullOrWhiteSpace(picked.Command) ? picked.Name : picked.Command);
+    }
+
+    private void OnRemoveGameSafeExeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name })
+            _vm?.RemoveGameSafeExecutable(name);
+    }
+
+    private void OnOpenMenuClicked(object? sender, RoutedEventArgs e)
+    {
+        _vm?.RequestOpenMenu();
+    }
+
+    private async void OnApplyAndRestartClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var saved = await _vm.SaveChangesAsync();
+        if (!saved) return;
+
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = exePath,
+                    UseShellExecute = false
+                };
+                if (Program.IsDevLaunch)
+                    psi.ArgumentList.Add("--dev");
+                psi.ArgumentList.Add("--manage");
+                System.Diagnostics.Process.Start(psi);
+            }
+        }
+        catch (Exception ex)
+        {
+            _vm.IsStatusError = true;
+            _vm.StatusMessage = $"Restart failed: {ex.Message}";
+            return;
+        }
+
+        _allowCloseWithoutPrompt = true;
+        if (Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+        else
+            Close();
+    }
+
+    // ── Controller / Gamepad Navigation across Tabs, Inputs, Sliders & Buttons ──
+    private DateTime _lastManageStickNavUtc = DateTime.MinValue;
+
+    private void InitializeManageControllerNavigation()
+    {
+        var gp = _vm?.GamepadService;
+        if (gp is null) return;
+
+        gp.ButtonPressed += OnManageGamepadButtonPressed;
+        gp.StickMoved += OnManageGamepadStickMoved;
+        Closed += (_, _) =>
+        {
+            gp.ButtonPressed -= OnManageGamepadButtonPressed;
+            gp.StickMoved -= OnManageGamepadStickMoved;
+        };
+    }
+
+    private void OnManageGamepadStickMoved(double x, double y)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastManageStickNavUtc).TotalMilliseconds < 180)
+            return;
+
+        if (Math.Abs(y) >= 0.65 && Math.Abs(y) >= Math.Abs(x))
+        {
+            _lastManageStickNavUtc = now;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => MoveControllerFocus(y < 0 ? -1 : 1));
+        }
+        else if (Math.Abs(x) >= 0.65)
+        {
+            _lastManageStickNavUtc = now;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => HandleControllerHorizontal(x > 0 ? 1 : -1));
+        }
+    }
+
+    private void OnManageGamepadButtonPressed(string button)
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsActive) return;
+
+            var action = _vm?.ResolveControllerAction(button) ?? ControllerAction.None;
+            switch (action)
+            {
+                case ControllerAction.NavigateUp:
+                    MoveControllerFocus(-1);
+                    return;
+                case ControllerAction.NavigateDown:
+                    MoveControllerFocus(1);
+                    return;
+                case ControllerAction.NavigateLeft:
+                    HandleControllerHorizontal(-1);
+                    return;
+                case ControllerAction.NavigateRight:
+                    HandleControllerHorizontal(1);
+                    return;
+                case ControllerAction.Confirm:
+                    ActivateFocusedControllerElement();
+                    return;
+                case ControllerAction.Back:
+                case ControllerAction.CloseMenu:
+                    if (FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true } openCombo)
+                        openCombo.IsDropDownOpen = false;
+                    else
+                        Close();
+                    return;
+                case ControllerAction.PreviousPage:
+                    CycleTabControl(MainTabControl, -1);
+                    return;
+                case ControllerAction.NextPage:
+                    CycleTabControl(MainTabControl, 1);
+                    return;
+            }
+
+            switch (button)
+            {
+                case "LeftShoulder":
+                    CycleTabControl(MainTabControl, -1);
+                    break;
+                case "RightShoulder":
+                    CycleTabControl(MainTabControl, 1);
+                    break;
+                case "LeftTrigger":
+                    CycleFocusedOrActiveSubTab(-1);
+                    break;
+                case "RightTrigger":
+                    CycleFocusedOrActiveSubTab(1);
+                    break;
+                case "DPadUp":
+                    MoveControllerFocus(-1);
+                    break;
+                case "DPadDown":
+                    MoveControllerFocus(1);
+                    break;
+                case "DPadLeft":
+                    HandleControllerHorizontal(-1);
+                    break;
+                case "DPadRight":
+                    HandleControllerHorizontal(1);
+                    break;
+                case "South":
+                    ActivateFocusedControllerElement();
+                    break;
+                case "East":
+                    if (FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true } cb)
+                        cb.IsDropDownOpen = false;
+                    else
+                        Close();
+                    break;
+            }
+        });
+    }
+
+    private static void CycleTabControl(TabControl? tc, int delta)
+    {
+        if (tc is null || tc.ItemCount <= 0) return;
+        tc.SelectedIndex = (tc.SelectedIndex + delta + tc.ItemCount) % tc.ItemCount;
+    }
+
+    private void CycleFocusedOrActiveSubTab(int delta)
+    {
+        var focused = FocusManager?.GetFocusedElement() as Visual;
+        var subTc = FindAncestor<TabControl>(focused);
+        if (subTc is null || ReferenceEquals(subTc, MainTabControl))
+        {
+            subTc = FindActiveDescendantTabControl(MainTabControl);
+        }
+        CycleTabControl(subTc, delta);
+    }
+
+    private static TabControl? FindActiveDescendantTabControl(Visual? root)
+    {
+        if (root is null) return null;
+        foreach (var child in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root))
+        {
+            if (child is TabControl tc && tc.IsEffectivelyVisible && tc.ItemCount > 0)
+                return tc;
+        }
+        return null;
+    }
+
+    private static T? FindAncestor<T>(Visual? v) where T : Visual
+    {
+        while (v is not null)
+        {
+            if (v is T match) return match;
+            v = Avalonia.VisualTree.VisualExtensions.GetVisualParent(v);
+        }
+        return null;
+    }
+
+    private void MoveControllerFocus(int direction)
+    {
+        var focusables = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this)
+            .OfType<Control>()
+            .Where(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
+                        c is Button or CheckBox or ComboBox or Slider or TextBox or NumericUpDown or TabItem)
+            .ToList();
+
+        if (focusables.Count == 0) return;
+
+        var current = FocusManager?.GetFocusedElement() as Control;
+        var idx = current is not null ? focusables.IndexOf(current) : -1;
+        var nextIdx = idx < 0
+            ? (direction > 0 ? 0 : focusables.Count - 1)
+            : (idx + direction + focusables.Count) % focusables.Count;
+
+        var next = focusables[nextIdx];
+        next.Focus(NavigationMethod.Directional);
+        next.BringIntoView();
+    }
+
+    private void HandleControllerHorizontal(int dir)
+    {
+        var focused = FocusManager?.GetFocusedElement();
+        if (focused is Slider slider)
+        {
+            var step = slider.TickFrequency > 0 ? slider.TickFrequency : (slider.Maximum - slider.Minimum) / 20.0;
+            slider.Value = Math.Clamp(slider.Value + (dir * step), slider.Minimum, slider.Maximum);
+            return;
+        }
+        if (focused is NumericUpDown nud)
+        {
+            var cur = nud.Value ?? 0m;
+            var step = nud.Increment > 0 ? nud.Increment : 1m;
+            nud.Value = Math.Clamp(cur + (dir * step), nud.Minimum, nud.Maximum);
+            return;
+        }
+        if (focused is TabItem ti && FindAncestor<TabControl>(ti) is { } tc)
+        {
+            CycleTabControl(tc, dir);
+            return;
+        }
+        MoveControllerFocus(dir);
+    }
+
+    private void ActivateFocusedControllerElement()
+    {
+        var focused = FocusManager?.GetFocusedElement();
+        switch (focused)
+        {
+            case CheckBox cb:
+                cb.IsChecked = !(cb.IsChecked ?? false);
+                break;
+            case ComboBox combo:
+                if (combo.ItemCount > 0)
+                    combo.SelectedIndex = (combo.SelectedIndex + 1) % combo.ItemCount;
+                break;
+            case TabItem tab when FindAncestor<TabControl>(tab) is { } tc:
+                tc.SelectedItem = tab;
+                break;
+            case Button btn:
+                btn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (btn.Command?.CanExecute(btn.CommandParameter) == true)
+                    btn.Command.Execute(btn.CommandParameter);
+                break;
+        }
+    }
+
+    private async Task<bool> ShowOverlayConsentDialogAsync(OverlayConsentPreview preview)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        var dlg = new Window
+        {
+            Title = preview.Title,
+            Width = 560,
+            Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = true
+        };
+
+        var changesText = string.Join("\n", preview.Changes.Select(c => $"• {c}"));
+        var filesText = preview.FilesOrKeysTouched.Count == 0
+            ? "None (read-only)"
+            : string.Join("\n", preview.FilesOrKeysTouched.Select(f => $"• {f}"));
+
+        var applyBtn = new Button
+        {
+            Content = AppStrings.OverlayApplyButton,
+            MinWidth = 100,
+            MinHeight = 38
+        };
+        applyBtn.Classes.Add("accent");
+        applyBtn.Click += (_, _) => { tcs.TrySetResult(true); dlg.Close(); };
+
+        var cancelBtn = new Button
+        {
+            Content = AppStrings.Cancel,
+            MinWidth = 100,
+            MinHeight = 38
+        };
+        cancelBtn.Click += (_, _) => { tcs.TrySetResult(false); dlg.Close(); };
+
+        dlg.Closed += (_, _) => tcs.TrySetResult(false);
+
+        dlg.Content = new DockPanel
+        {
+            Margin = new Thickness(18),
+            LastChildFill = true,
+            Children =
+            {
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 10,
+                    Margin = new Thickness(0, 14, 0, 0),
+                    [DockPanel.DockProperty] = Dock.Bottom,
+                    Children = { cancelBtn, applyBtn }
+                },
+                new ScrollViewer
+                {
+                    Content = new StackPanel
+                    {
+                        Spacing = 10,
+                        Children =
+                        {
+                            new TextBlock { Text = preview.Summary, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold },
+                            new TextBlock { Text = preview.RequiresAdmin ? "Admin rights needed: Yes" : "Admin rights needed: No", FontSize = 12, Opacity = 0.8 },
+                            new TextBlock { Text = "What will change:", FontWeight = FontWeight.SemiBold },
+                            new TextBlock { Text = changesText, TextWrapping = TextWrapping.Wrap, FontSize = 12 },
+                            new TextBlock { Text = "Files / Registry keys touched:", FontWeight = FontWeight.SemiBold },
+                            new TextBlock { Text = filesText, TextWrapping = TextWrapping.Wrap, FontSize = 12 }
+                        }
+                    }
+                }
+            }
+        };
+
+        await dlg.ShowDialog(this);
+        return await tcs.Task;
+    }
+
+    private async Task ShowTextViewerDialogAsync(string title, string text)
+    {
+        var dlg = new Window
+        {
+            Title = title,
+            Width = 620,
+            Height = 460,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = true
+        };
+
+        var closeBtn = new Button { Content = AppStrings.Close, MinWidth = 100, MinHeight = 38, HorizontalAlignment = HorizontalAlignment.Right };
+        closeBtn.Click += (_, _) => dlg.Close();
+
+        dlg.Content = new DockPanel
+        {
+            Margin = new Thickness(16),
+            LastChildFill = true,
+            Children =
+            {
+                new StackPanel
+                {
+                    Margin = new Thickness(0, 12, 0, 0),
+                    [DockPanel.DockProperty] = Dock.Bottom,
+                    Children = { closeBtn }
+                },
+                new TextBox
+                {
+                    Text = text,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontFamily = FontFamily.Parse("Consolas,Menlo,monospace")
+                }
+            }
+        };
+
+        await dlg.ShowDialog(this);
     }
 
     private void OnOpenUpdateLinkClicked(object? sender, RoutedEventArgs e)

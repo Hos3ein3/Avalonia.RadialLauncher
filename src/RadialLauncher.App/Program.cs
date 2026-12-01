@@ -21,6 +21,32 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Any(a => string.Equals(a, "--self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            var selfTestPlatform = new PlatformService();
+            var selfTestServices = ConfigureServices(selfTestPlatform);
+            var overlayService = selfTestServices.GetRequiredService<IOverlaySetupService>();
+            var report = overlayService.SelfTestAsync(null).GetAwaiter().GetResult();
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(
+                report,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            selfTestServices.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            return report.OverallPassed ? 0 : 1;
+        }
+
+        if (args.Any(a => string.Equals(a, "--focus-self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            var focusTestPlatform = new PlatformService();
+            var focusTestServices = ConfigureServices(focusTestPlatform);
+            var focusMgr = focusTestServices.GetRequiredService<IFocusManager>();
+            var focusReport = FocusSelfTestService.RunHeadless(focusMgr, focusTestPlatform.GetAppDataDirectory());
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(
+                focusReport,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+            focusTestServices.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            return focusReport.OverallPassed ? 0 : 1;
+        }
+
         IsDevLaunch = args.Any(a => string.Equals(a, "--dev", StringComparison.OrdinalIgnoreCase)) ||
                       string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
         var initialCommand = ParseCommand(args);
@@ -33,6 +59,9 @@ internal static class Program
             cls.MinimumLevel = DiagnosticLogLevel.Debug;
             cls.Log(DiagnosticLogLevel.Info, $"Launched with --dev flag on {Environment.OSVersion}");
         }
+        var libCheck = NativeLibraryCheckService.CheckStartupLibraries();
+        if (libCheck.MissingLibraries.Count > 0)
+            services.GetService<ILoggerFactory>()?.CreateLogger("Startup").LogWarning("{Summary}", libCheck.Summary);
         AttachCrashHandlers(services);
 
         var singleInstance = services.GetRequiredService<ISingleInstanceService>();
@@ -151,6 +180,21 @@ internal static class Program
         collection.AddSingleton<ISystemInfoService, SystemInfoService>();
         collection.AddSingleton<ISdl2InstallService, Sdl2InstallService>();
         collection.AddSingleton<IPermissionService, PermissionService>();
+        collection.AddSingleton<IOverlaySelfTestHost, AvaloniaOverlaySelfTestHost>();
+        collection.AddSingleton<IOverlaySetupService>(sp =>
+            OverlaySetupServiceFactory.Create(
+                sp.GetRequiredService<IPlatformService>(),
+                sp.GetRequiredService<IPermissionService>()));
+        collection.AddSingleton(sp =>
+            new KWinFocusHelperService(
+                new SystemProcessRunner(),
+                new SystemFileSystem(),
+                sp.GetRequiredService<IPlatformService>().GetAppDataDirectory()));
+        collection.AddSingleton<IFocusManager>(sp =>
+            FocusManagerFactory.Create(
+                new SystemFileSystem(),
+                sp.GetRequiredService<KWinFocusHelperService>(),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("FocusManager")));
         collection.AddSingleton<ISyntheticInputService, SyntheticInputService>();
         collection.AddSingleton<INarrationService, NarrationService>();
         collection.AddSingleton<IUpdateCheckService, UpdateCheckService>();
@@ -163,6 +207,7 @@ internal static class Program
         collection.AddSingleton<RadialMenuViewModel>();
         collection.AddTransient<ManageViewModel>();
         collection.AddSingleton<TrayIconService>();
+        collection.AddSingleton<GlobalHotkeyService>();
         collection.AddSingleton<AppCoordinator>();
 
         return collection.BuildServiceProvider();

@@ -16,6 +16,10 @@ public static class InputDeviceTracker
     public static IBatteryStatusService? BatteryService { get; set; }
     public static AppSettings? LatestSettings { get; set; }
 
+    /// <summary>Controller family and PlayStation generation of the pad in use (drives the button pictures in the menus).</summary>
+    public static ControllerButtonLabels.Family CurrentFamily { get; private set; } = ControllerButtonLabels.Family.Xbox;
+    public static string CurrentPsModel { get; private set; } = "PS4";
+
     public static event Action<InputDeviceKind>? DeviceChanged;
 
     public static void NotifyKeyboardOrMouse()
@@ -37,7 +41,11 @@ public static class InputDeviceTracker
                         c.Name.Contains("PS", StringComparison.OrdinalIgnoreCase)) ?? false);
 
         var next = isPs ? InputDeviceKind.PlayStation : InputDeviceKind.Xbox;
-        if (CurrentDevice != next)
+        var (family, psModel) = ControllerPromptIcons.Detect(activeProfileKey, controllers);
+        var changed = CurrentDevice != next || CurrentFamily != family || CurrentPsModel != psModel;
+        CurrentFamily = family;
+        CurrentPsModel = psModel;
+        if (changed)
         {
             CurrentDevice = next;
             DeviceChanged?.Invoke(CurrentDevice);

@@ -72,6 +72,23 @@ public partial class App : Application
                     () => coordinator.ApplyShellVisibility(coordinator.CurrentSettings),
                     Avalonia.Threading.DispatcherPriority.Background);
 
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var overlay = _services.GetRequiredService<IOverlaySetupService>();
+                        if (await overlay.ShouldRunStartupSelfTestAsync())
+                        {
+                            var host = _services.GetService<IOverlaySelfTestHost>();
+                            await overlay.SelfTestAsync(host);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Startup overlay self-test failed.");
+                    }
+                });
+
                 if (!trayInitialized)
                 {
                     logger.LogWarning("Tray icon is not supported on this desktop. Opening Manage window on launch.");

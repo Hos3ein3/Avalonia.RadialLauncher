@@ -30,7 +30,11 @@ public sealed class WindowsProcessLauncher : IProcessLauncher
                 if (!string.IsNullOrWhiteSpace(app.WorkingDirectory))
                     startInfo.WorkingDirectory = app.WorkingDirectory.Trim();
 
-                if (app.LaunchType == LaunchType.Flatpak)
+                if (ExtendedLaunchHelper.TryConfigure(app, command, ExtendedLaunchHelper.Os.Windows, startInfo))
+                {
+                    // ShellCommand / OpenUrl configured by the helper.
+                }
+                else if (app.LaunchType == LaunchType.Flatpak)
                 {
                     startInfo.FileName = "flatpak";
                     startInfo.UseShellExecute = false;
@@ -126,7 +130,11 @@ public sealed class LinuxProcessLauncher : IProcessLauncher
                 if (!string.IsNullOrWhiteSpace(app.WorkingDirectory))
                     startInfo.WorkingDirectory = app.WorkingDirectory.Trim();
 
-                if (app.LaunchType == LaunchType.Flatpak)
+                if (ExtendedLaunchHelper.TryConfigure(app, command, ExtendedLaunchHelper.Os.Linux, startInfo))
+                {
+                    // ShellCommand / OpenUrl configured by the helper.
+                }
+                else if (app.LaunchType == LaunchType.Flatpak)
                 {
                     startInfo.FileName = "flatpak";
                     startInfo.ArgumentList.Add("run");
@@ -228,7 +236,11 @@ public sealed class MacProcessLauncher : IProcessLauncher
                 if (!string.IsNullOrWhiteSpace(app.WorkingDirectory))
                     startInfo.WorkingDirectory = app.WorkingDirectory.Trim();
 
-                if (app.LaunchType == LaunchType.Flatpak)
+                if (ExtendedLaunchHelper.TryConfigure(app, command, ExtendedLaunchHelper.Os.Mac, startInfo))
+                {
+                    // ShellCommand / OpenUrl configured by the helper.
+                }
+                else if (app.LaunchType == LaunchType.Flatpak)
                 {
                     startInfo.FileName = "flatpak";
                     startInfo.ArgumentList.Add("run");
@@ -300,6 +312,85 @@ public sealed class MacProcessLauncher : IProcessLauncher
                 return LaunchResult.Fail($"Could not launch '{app.Command}': {ex.Message}");
             }
         }, cancellationToken);
+    }
+}
+
+/// <summary>Launch types that are not tied to one OS launcher: shell commands and web addresses.</summary>
+public static class ExtendedLaunchHelper
+{
+    public enum Os { Windows, Linux, Mac }
+
+    public static bool TryConfigure(AppItemDetails app, string command, Os os, ProcessStartInfo si)
+    {
+        if (app.LaunchType == LaunchType.ShellCommand)
+        {
+            var full = string.IsNullOrWhiteSpace(app.Arguments) ? command : $"{command} {app.Arguments.Trim()}";
+            si.UseShellExecute = false;
+            if (os == Os.Windows)
+            {
+                si.FileName = "cmd.exe";
+                si.ArgumentList.Add("/c");
+                si.ArgumentList.Add(full);
+                si.CreateNoWindow = !app.RunInTerminal;
+            }
+            else
+            {
+                si.FileName = "/bin/sh";
+                si.ArgumentList.Add("-c");
+                si.ArgumentList.Add(full);
+            }
+            return true;
+        }
+
+        if (app.LaunchType == LaunchType.OpenUrl)
+        {
+            var url = command.Contains("://") || command.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
+                ? command
+                : "https://" + command;
+
+            // Arguments = optional browser, e.g. "firefox", "google-chrome --incognito" or "flatpak run org.mozilla.firefox".
+            var browser = ArgumentQuoter.SplitArguments(app.Arguments);
+            if (browser.Count > 0)
+            {
+                si.UseShellExecute = false;
+                if (os == Os.Mac && !browser[0].StartsWith('/'))
+                {
+                    si.FileName = "/usr/bin/open";
+                    si.ArgumentList.Add("-a");
+                    si.ArgumentList.Add(browser[0]);
+                    si.ArgumentList.Add(url);
+                }
+                else
+                {
+                    si.FileName = browser[0];
+                    foreach (var extra in browser.Skip(1))
+                        si.ArgumentList.Add(extra);
+                    si.ArgumentList.Add(url);
+                }
+                return true;
+            }
+
+            switch (os)
+            {
+                case Os.Windows:
+                    si.FileName = url;
+                    si.UseShellExecute = true;
+                    break;
+                case Os.Mac:
+                    si.UseShellExecute = false;
+                    si.FileName = "/usr/bin/open";
+                    si.ArgumentList.Add(url);
+                    break;
+                default:
+                    si.UseShellExecute = false;
+                    si.FileName = "xdg-open";
+                    si.ArgumentList.Add(url);
+                    break;
+            }
+            return true;
+        }
+
+        return false;
     }
 }
 

@@ -122,6 +122,7 @@ public partial class SpotlightMenuWindow : Window
             SpotlightCloseBtn.IsVisible = utility;
         }
         _clockTimer?.Stop();
+        ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
         _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 15.0);
         RefreshResults();
         UpdateTimerBadge();

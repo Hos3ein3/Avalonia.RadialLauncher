@@ -56,54 +56,39 @@ public static class ThemeService
     /// Text and border colors are derived for contrast, and the Fluent light/dark variant follows the color's brightness.
     /// An empty value restores the normal theme.
     /// </summary>
+    public static Color? MenuBackgroundColorOverride { get; private set; }
+
     public static void ApplyBackground(string? backgroundHex)
     {
         var app = Application.Current;
-        if (app is null)
-            return;
-
-        foreach (var key in BackgroundKeys)
-            app.Resources.Remove(key);
-
         _backgroundHex = backgroundHex;
+
+        // Ensure Settings / Manage / Help windows always keep the clean base theme (never overridden by menu background color).
+        if (app is not null)
+        {
+            foreach (var key in BackgroundKeys)
+                app.Resources.Remove(key);
+        }
+
         if (!TryParseBackground(backgroundHex, out var bg))
         {
-            app.RequestedThemeVariant = ToThemeVariant(_lastPreference);
+            MenuBackgroundColorOverride = null;
+            if (app is not null)
+            {
+                app.Resources.Remove("MenuBackgroundColor");
+                app.Resources.Remove("MenuBackgroundBrush");
+                app.RequestedThemeVariant = ToThemeVariant(_lastPreference);
+            }
             return;
         }
 
-        var light = IsLight(bg);
-        var text = light ? Color.Parse("#1B1D21") : Color.Parse("#F2F4F7");
-        var muted = light ? Color.Parse("#4B5058") : Color.Parse("#B5BCC8");
-        var card = Blend(bg, light ? Colors.Black : Colors.White, 0.07);
-        var border = Blend(bg, text, 0.28);
-        var hub = light ? Blend(bg, Colors.White, 0.35) : Blend(bg, Colors.Black, 0.25);
-
-        void Set(string name, Color color)
+        // Store custom background color ONLY for launcher menus.
+        MenuBackgroundColorOverride = bg;
+        if (app is not null)
         {
-            app.Resources[name + "Color"] = color;
-            app.Resources[name + "Brush"] = new SolidColorBrush(color);
+            app.Resources["MenuBackgroundColor"] = bg;
+            app.Resources["MenuBackgroundBrush"] = new SolidColorBrush(bg);
         }
-
-        app.Resources["ThemeSurfaceColor"] = bg;
-        app.Resources["ThemeSurfaceBrush"] = new SolidColorBrush(bg);
-        app.Resources["ThemeCardBrush"] = new SolidColorBrush(card);
-        app.Resources["ThemeSliceColor"] = Blend(bg, text, 0.10);
-        app.Resources["ThemeCategoryColor"] = Blend(bg, text, 0.17);
-        app.Resources["ThemeHubColor"] = hub;
-        app.Resources["ThemeHoverColor"] = Blend(bg, text, 0.24);
-        app.Resources["ThemeBorderColor"] = border;
-        app.Resources["ThemeBorderBrush"] = new SolidColorBrush(border);
-        app.Resources["ThemeTextColor"] = text;
-        app.Resources["ThemeTextBrush"] = new SolidColorBrush(text);
-        app.Resources["ThemeMutedTextColor"] = muted;
-        app.Resources["ThemeMutedTextBrush"] = new SolidColorBrush(muted);
-        app.Resources["ThemeDisabledColor"] = Blend(bg, text, 0.05);
-        app.Resources["ThemeLabelBackingColor"] = Color.FromArgb(0xCC, bg.R, bg.G, bg.B);
-        app.Resources["SystemControlBackgroundAltHighBrush"] = new SolidColorBrush(card);
-        app.Resources["SystemRegionBrush"] = new SolidColorBrush(card);
-
-        app.RequestedThemeVariant = light ? ThemeVariant.Light : ThemeVariant.Dark;
     }
 
     public static void ApplyAccentColor(string? accentHex)

@@ -39,4 +39,14 @@
   <data name="MenuDisplayTab"><value>Visualizzazione Menu</value></data>
   <data name="UpdatesDiagnosticsTab"><value>Aggiornamenti e Log</value></data>
   <data name="DeveloperPublishTab"><value>Sviluppatore</value></data>
+  <data name="OverlaySectionTitle"><value>Overlay</value></data>
+  <data name="OverlayAddButton"><value>Add to overlay</value></data>
+  <data name="OverlayRemoveButton"><value>Remove</value></data>
+  <data name="OverlayViewScriptButton"><value>View script</value></data>
+  <data name="OverlayViewLogButton"><value>View log</value></data>
+  <data name="OverlaySelfTestButton"><value>Run self-test</value></data>
+  <data name="OverlayCheckGameExeButton"><value>Choose game .exe</value></data>
+  <data name="OverlayApplyButton"><value>Apply</value></data>
+  <data name="OverlayConsentTitle"><value>Confirm Overlay Changes</value></data>
+  <data name="OverlayWorking"><value>Working...</value></data>
 </root>

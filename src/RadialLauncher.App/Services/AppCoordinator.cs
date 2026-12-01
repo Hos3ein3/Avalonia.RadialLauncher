@@ -63,6 +63,10 @@ public sealed class AppCoordinator
     private HelpWindow? _helpWindow;
     private Guid? _lastActiveProfileId;
     private DispatcherTimer? _profileMonitorTimer;
+    private IFocusManager? _focusManager;
+    private GlobalHotkeyService? _globalHotkey;
+    private bool _suppressNextRestore;
+    private bool _restoreFailureWarned;
 
     public AppCoordinator(
         IServiceProvider services,
@@ -157,7 +161,30 @@ public sealed class AppCoordinator
                     Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));
                 return;
             }
-            Dispatcher.UIThread.Post(() => _radialWindow?.HighlightByDirection(dx, dy));
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_radialWindow?.IsVisible == true)
+                {
+                    _radialWindow.HighlightByDirection(dx, dy);
+                    return;
+                }
+
+                // Other menu styles are keyboard driven: turn the stick into repeated arrow presses.
+                if (ActiveNonRadialMenu() is { } other && MenuControllerInput.DirectionFromStick(dx, dy) is { } dir)
+                {
+                    var now = DateTime.UtcNow;
+                    var repeatMs = dir == _lastStickDirection ? 230 : 120;
+                    if ((now - _lastStickNavUtc).TotalMilliseconds < repeatMs)
+                        return;
+                    _lastStickNavUtc = now;
+                    _lastStickDirection = dir;
+                    MenuControllerInput.Send(other, _currentConfig.Settings, dir);
+                }
+                else
+                {
+                    _lastStickDirection = null;
+                }
+            });
         };
         _gamepad.RightStickMoved += (dx, dy) =>
         {
@@ -187,9 +214,38 @@ public sealed class AppCoordinator
         };
     }
 
+    private DateTime _lastStickNavUtc = DateTime.MinValue;
+    private MenuNavAction? _lastStickDirection;
+
+    /// <summary>The visible menu window that is not the Radial menu (Tiles, Carousel, Dock, Spotlight, Classic).</summary>
+    private Window? ActiveNonRadialMenu()
+    {
+        Window?[] candidates = [_tileWindow, _carouselWindow, _dockWindow, _spotlightWindow, _classicWindow];
+        return candidates.FirstOrDefault(w => w is { IsVisible: true });
+    }
+
+    /// <summary>True when every button of the configured open-menu chord is held and <paramref name="buttonKey"/> is one of them.</summary>
+    private bool IsOpenChordTriggered(string buttonKey)
+    {
+        var chord = _currentConfig.Settings.ControllerMenuChord;
+        if (string.IsNullOrWhiteSpace(chord))
+            return false;
+
+        var parts = chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 0
+               && parts.Any(p => string.Equals(p, buttonKey, StringComparison.OrdinalIgnoreCase))
+               && parts.All(p => _heldGamepadButtons.Contains(p));
+    }
+
     private void HandleGamepadButton(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        if (settings.OpenMenuWithController && !IsAnyMenuVisible() && !_isGamepadMouseMode && IsOpenChordTriggered(buttonKey))
+        {
+            ShowRadialMenu();
+            return;
+        }
 
         if (settings.EnableGamepadMouse && IsToggleChordPressed(settings.GamepadMouseToggleChord))
         {
@@ -225,11 +281,24 @@ public sealed class AppCoordinator
                 HideAllMenus();
                 break;
 
+            case ControllerAction.SwitchTab:
+                if (ActiveNonRadialMenu() is { } tabWin)
+                    MenuControllerInput.Send(tabWin, settings, MenuNavAction.SwitchTab);
+                break;
+
             case ControllerAction.Confirm:
-                _radialWindow?.ActivateHoveredOrExpand();
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } confirmWin)
+                    MenuControllerInput.Send(confirmWin, settings, MenuNavAction.Confirm);
+                else
+                    _radialWindow?.ActivateHoveredOrExpand();
                 break;
 
             case ControllerAction.Back:
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } backWin)
+                {
+                    MenuControllerInput.Send(backWin, settings, MenuNavAction.Back);
+                    return;
+                }
                 if (_radialWindow is null)
                     return;
                 if (_radialMenuViewModel.CanGoBack)
@@ -239,16 +308,28 @@ public sealed class AppCoordinator
                 break;
 
             case ControllerAction.NavigateUp:
-                _radialWindow?.HighlightByDirection(0, -1);
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } upWin)
+                    MenuControllerInput.Send(upWin, settings, MenuNavAction.Up);
+                else
+                    _radialWindow?.HighlightByDirection(0, -1);
                 break;
             case ControllerAction.NavigateDown:
-                _radialWindow?.HighlightByDirection(0, 1);
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } downWin)
+                    MenuControllerInput.Send(downWin, settings, MenuNavAction.Down);
+                else
+                    _radialWindow?.HighlightByDirection(0, 1);
                 break;
             case ControllerAction.NavigateLeft:
-                _radialWindow?.HighlightByDirection(-1, 0);
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } leftWin)
+                    MenuControllerInput.Send(leftWin, settings, MenuNavAction.Left);
+                else
+                    _radialWindow?.HighlightByDirection(-1, 0);
                 break;
             case ControllerAction.NavigateRight:
-                _radialWindow?.HighlightByDirection(1, 0);
+                if (_radialWindow?.IsVisible != true && ActiveNonRadialMenu() is { } rightWin)
+                    MenuControllerInput.Send(rightWin, settings, MenuNavAction.Right);
+                else
+                    _radialWindow?.HighlightByDirection(1, 0);
                 break;
             case ControllerAction.NextPage:
                 _radialMenuViewModel.NextPage();
@@ -390,12 +471,63 @@ public sealed class AppCoordinator
 
     private void HideAllMenus()
     {
-        _radialWindow?.Close();
-        _tileWindow?.Close();
-        _dockWindow?.Close();
-        _carouselWindow?.Close();
-        _spotlightWindow?.Close();
-        _classicWindow?.Close();
+        HideMenuWindow(_radialWindow);
+        HideMenuWindow(_tileWindow);
+        HideMenuWindow(_dockWindow);
+        HideMenuWindow(_carouselWindow);
+        HideMenuWindow(_spotlightWindow);
+        HideMenuWindow(_classicWindow);
+
+        if (_suppressNextRestore)
+        {
+            _suppressNextRestore = false;
+            return;
+        }
+
+        _focusManager ??= _services.GetService<IFocusManager>();
+        _focusManager?.RestorePreviousFocus();
+        NotifyIfRestoreFailed();
+    }
+
+    private static void HideMenuWindow(Window? w)
+    {
+        if (w is null || !w.IsVisible)
+            return;
+        w.WindowState = WindowState.Normal;
+        w.Hide();
+    }
+
+    private bool IsAnyMenuVisible() =>
+        (_radialWindow?.IsVisible == true) ||
+        (_tileWindow?.IsVisible == true) ||
+        (_dockWindow?.IsVisible == true) ||
+        (_carouselWindow?.IsVisible == true) ||
+        (_spotlightWindow?.IsVisible == true) ||
+        (_classicWindow?.IsVisible == true);
+
+    private FocusMode ResolveFocusMode() => _currentConfig.Settings.MenuFocusBehavior switch
+    {
+        MenuFocusBehavior.NoActivate => FocusMode.NoActivate,
+        MenuFocusBehavior.Activate => FocusMode.Activate,
+        _ => FocusMode.Activate
+    };
+
+    private void NotifyIfRestoreFailed()
+    {
+        if (_restoreFailureWarned) return;
+        FocusRestoreResult? res = _focusManager switch
+        {
+            WindowsFocusManager w => w.LastRestoreResult,
+            LinuxFocusManager l => l.LastRestoreResult,
+            MacFocusManager m => m.LastRestoreResult,
+            _ => null
+        };
+        if (res is { Success: false, TargetClosed: false, SkippedNoTarget: false })
+        {
+            _restoreFailureWarned = true;
+            _logger.LogWarning("Focus restore failed ({Strategy}): {Reason}", res.Strategy, res.FailureReason);
+            ShowToast("Focus restore issue", res.FailureReason ?? "Could not return focus to previous window.");
+        }
     }
 
     public async Task InitializeAsync()
@@ -406,6 +538,8 @@ public sealed class AppCoordinator
         ApplyShellVisibility(_currentConfig.Settings);
         ResolveAndApplyActiveProfile(showPopupIfChanged: false);
         SyncBackgroundShutdownMode(_currentConfig.Settings.RunInBackground);
+        _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
+        _globalHotkey?.Register(_currentConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
         _radialMenuViewModel.RecentItems = await _launchHistory.GetRecentAsync();
         _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder);
         await SyncGamepadStateAsync(_currentConfig.Settings.EnableGamepad);
@@ -472,6 +606,7 @@ public sealed class AppCoordinator
             ?? 1;
 
         var activeProfile = _profileSelector.ResolveActiveProfile(_currentConfig, screenCount);
+        _radialMenuViewModel.SetActiveProfileName(activeProfile?.Name);
         var theme = activeProfile?.ThemeOverride ?? _currentConfig.Settings.Theme;
         var accent = !string.IsNullOrWhiteSpace(activeProfile?.AccentColorHexOverride)
             ? activeProfile.AccentColorHexOverride
@@ -682,6 +817,16 @@ public sealed class AppCoordinator
 
     public async void ShowRadialMenu()
     {
+        // Second --show while Open toggles (closes) and restores previous focus, never stacking.
+        if (IsAnyMenuVisible())
+        {
+            HideAllMenus();
+            return;
+        }
+
+        _focusManager ??= _services.GetService<IFocusManager>();
+        _focusManager?.CapturePreviousFocus();
+
         if (_currentConfig.Settings.MenuOpenDelayMs > 0)
             await Task.Delay(_currentConfig.Settings.MenuOpenDelayMs);
 
@@ -765,12 +910,14 @@ public sealed class AppCoordinator
         if (_radialWindow is not null)
         {
             _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
+            _focusManager?.ConfigureMenuWindow(_radialWindow, ResolveFocusMode());
             _radialWindow.PrepareAndShow();
             return;
         }
 
         _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
         _radialWindow = new RadialMenuWindow(_radialMenuViewModel, _platform, _capabilities, _soundFeedback);
+        _focusManager?.ConfigureMenuWindow(_radialWindow, ResolveFocusMode());
         _radialWindow.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         _radialWindow.ManageRequested += () => ShowManageWindow(0);
         _radialWindow.SettingsRequested += () => ShowManageWindow(1);
@@ -915,10 +1062,13 @@ public sealed class AppCoordinator
             SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
             _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
             ResetCachedMenuWindows();
+            _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
+            _globalHotkey?.Register(updatedConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
             await SyncGamepadStateAsync(updatedConfig.Settings.EnableGamepad);
             SyncCornerDocks();
         };
         vm.RequestOpenHelp += ShowHelpWindow;
+        vm.OpenMenuRequested += ShowRadialMenu;
         vm.LaunchFailed += (appName, msg) => ShowToast($"Failed to launch {appName}", msg);
         vm.TestPopupRequested += (title, msg) => ShowToast(title, msg);
 
@@ -939,7 +1089,12 @@ public sealed class AppCoordinator
 
             await Task.Delay(300);
             if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true)
-                window.Close();
+            {
+                // User switched apps while menu was open: hide without restoring focus to the old app.
+                _suppressNextRestore = true;
+                window.WindowState = WindowState.Normal;
+                window.Hide();
+            }
         };
     }
 
@@ -1044,6 +1199,9 @@ public sealed class AppCoordinator
             if (!confirmed)
                 return;
         }
+
+        if (node.AppDetails.LaunchType != LaunchType.KeyboardShortcut)
+            _suppressNextRestore = true;
 
         LaunchResult result;
         if (node.AppDetails.LaunchType == LaunchType.MediaAction &&

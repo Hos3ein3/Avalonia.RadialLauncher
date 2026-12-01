@@ -407,7 +407,24 @@ public static class BuiltInIcons
             ["builtin:shutdown"] = Power,
             ["ui:app"] = AppPlay,
             ["ui:close"] = Close,
-            ["ui:add"] = Add
+            ["ui:add"] = Add,
+            // Small UI glyphs (replace emoji / symbol characters in text)
+            ["ui:laptop"] = "M20 18C21.1 18 21.99 17.1 21.99 16L22 6C22 4.9 21.1 4 20 4H4C2.9 4 2 4.9 2 6V16C2 17.1 2.9 18 4 18H0V20H24V18H20ZM4 6H20V16H4V6Z",
+            ["ui:gamepad"] = Games,
+            ["ui:bolt"] = "M7 2V13H10V22L17 10H13L17 2H7Z",
+            ["ui:backspace"] = "M22 3H7C6.31 3 5.77 3.35 5.41 3.88L0 12L5.41 20.11C5.77 20.64 6.31 21 7 21H22C23.1 21 24 20.1 24 19V5C24 3.9 23.1 3 22 3ZM19 15.59L17.59 17L14 13.41L10.41 17L9 15.59L12.59 12L9 8.41L10.41 7L14 10.59L17.59 7L19 8.41L15.41 12L19 15.59Z",
+            ["ui:enter"] = "M19 7V11H5.83L9.41 7.41L8 6L2 12L8 18L9.41 16.59L5.83 13H21V7H19Z",
+            ["ui:shift"] = "M12 4L4 12H8V20H16V12H20L12 4Z",
+            ["ui:ps_cross"] = Close,
+            ["ui:ps_circle"] = "M12 4C7.58 4 4 7.58 4 12C4 16.42 7.58 20 12 20C16.42 20 20 16.42 20 12C20 7.58 16.42 4 12 4ZM12 18C8.69 18 6 15.31 6 12C6 8.69 8.69 6 12 6C15.31 6 18 8.69 18 12C18 15.31 15.31 18 12 18Z",
+            ["ui:ps_square"] = "M4 4V20H20V4H4ZM18 18H6V6H18V18Z",
+            ["ui:ps_triangle"] = "M12 3L2 21H22L12 3ZM12 7.5L18.5 19H5.5L12 7.5Z",
+            ["ui:chevron_left"] = "M15.41 7.41L14 6L8 12L14 18L15.41 16.59L10.83 12L15.41 7.41Z",
+            ["ui:check"] = "M9 16.17L4.83 12L3.41 13.41L9 19L21 7L19.59 5.59L9 16.17Z",
+            ["ui:warning"] = "M1 21H23L12 2L1 21ZM13 18H11V16H13V18ZM13 14H11V10H13V14Z",
+            ["ui:info"] = "M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM13 17H11V11H13V17ZM13 9H11V7H13V9Z",
+            ["ui:error"] = "M12 2C6.47 2 2 6.47 2 12C2 17.53 6.47 22 12 22C17.53 22 22 17.53 22 12C22 6.47 17.53 2 12 2ZM17 15.59L15.59 17L12 13.41L8.41 17L7 15.59L10.59 12L7 8.41L8.41 7L12 10.59L15.59 7L17 8.41L13.41 12L17 15.59Z",
+            ["ui:chevron_right"] = "M10 6L8.59 7.41L13.17 12L8.59 16.59L10 18L16 12L10 6Z"
         };
 
         foreach (var (key, _, pathData) in Catalog)

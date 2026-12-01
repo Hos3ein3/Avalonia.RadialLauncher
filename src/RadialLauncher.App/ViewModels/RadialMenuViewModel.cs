@@ -71,6 +71,17 @@ public partial class RadialMenuViewModel : ObservableObject
     public bool ReduceAnimation => Settings.ReduceAnimation;
     public double OpacityFactor => Settings.OpacityPercent / 100.0;
     public int VersionTick { get; private set; }
+    public string ActiveProfileName { get; private set; } = "Default";
+
+    public void SetActiveProfileName(string? name)
+    {
+        var resolved = string.IsNullOrWhiteSpace(name) ? "Default" : name.Trim();
+        if (ActiveProfileName != resolved)
+        {
+            ActiveProfileName = resolved;
+            OnPropertyChanged(nameof(ActiveProfileName));
+        }
+    }
 
     public bool IsNodeAvailable(MenuNode node)
     {
@@ -89,11 +100,22 @@ public partial class RadialMenuViewModel : ObservableObject
         Settings = config.Settings.Clone();
         Settings.Normalize();
 
+        // Build the live system categories, then put each one where the user placed its stand-in in the Menu editor
+        // (or at the end if there is none). A stand-in with no live content (feature off, nothing running...) disappears.
+        var live = new Dictionary<Guid, MenuNode>();
+        void AddLive(string key, MenuNode? node)
+        {
+            if (node is null)
+                return;
+            var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
+            node.Id = entry.Id;
+            live[entry.Id] = node;
+        }
+
         if (Settings.ShowRecentMenu && RecentItems is { Count: > 0 })
         {
-            _root.Children.Add(new MenuNode
+            AddLive("recent", new MenuNode
             {
-                Id = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0003"),
                 Name = "Recent",
                 IconPath = "builtin:star",
                 Type = MenuNodeType.Category,
@@ -103,33 +125,29 @@ public partial class RadialMenuViewModel : ObservableObject
         }
 
         if (Settings.ShowMediaControls && _mediaControlService is not null)
-        {
-            _root.Children.Add(_mediaControlService.CreateMediaCategory());
-        }
+            AddLive("media", _mediaControlService.CreateMediaCategory());
 
         if (Settings.ShowRunningApps && RunningAppsCategory is { Children.Count: > 0 })
-        {
-            _root.Children.Add(RunningAppsCategory.Clone());
-        }
+            AddLive("running", RunningAppsCategory.Clone());
 
         if (Settings.ShowTimerMenu && _timerService is not null)
-        {
-            _root.Children.Add(_timerService.CreateTimerCategory());
-        }
+            AddLive("timer", _timerService.CreateTimerCategory());
 
         if (Settings.ShowFocusMenu && _presentationService is not null)
-        {
-            _root.Children.Add(_presentationService.CreateFocusCategory());
-        }
+            AddLive("focus", _presentationService.CreateFocusCategory());
 
         if (Settings.ShowDeviceSwitcherMenu && DevicesCategory is { Children.Count: > 0 })
-        {
-            _root.Children.Add(DevicesCategory.Clone());
-        }
+            AddLive("devices", DevicesCategory.Clone());
 
         if (Settings.ShowPowerMenu && _powerMenuProvider is not null)
+            AddLive("power", _powerMenuProvider.CreatePowerCategory());
+
+        var placed = new HashSet<Guid>();
+        ReplaceSystemPlaceholders(_root, live, placed);
+        foreach (var entry in SystemCategoryCatalog.All)
         {
-            _root.Children.Add(_powerMenuProvider.CreatePowerCategory());
+            if (live.TryGetValue(entry.Id, out var node) && !placed.Contains(entry.Id))
+                _root.Children.Add(node);
         }
 
         if (resetNavigation)
@@ -156,6 +174,25 @@ public partial class RadialMenuViewModel : ObservableObject
             CurrentCategory = _openRingCategories[^1];
             CurrentPageIndex = Math.Clamp(CurrentPageIndex, 0, Math.Max(0, PageCount - 1));
             NotifyLayerChanged();
+        }
+    }
+
+    private static void ReplaceSystemPlaceholders(MenuNode parent, Dictionary<Guid, MenuNode> live, HashSet<Guid> placed)
+    {
+        for (var i = parent.Children.Count - 1; i >= 0; i--)
+        {
+            var child = parent.Children[i];
+            if (child.IsSystemPlaceholder)
+            {
+                if (live.TryGetValue(child.Id, out var node) && placed.Add(child.Id))
+                    parent.Children[i] = node;
+                else
+                    parent.Children.RemoveAt(i);
+                continue;
+            }
+
+            if (child.Type == MenuNodeType.Category)
+                ReplaceSystemPlaceholders(child, live, placed);
         }
     }
 

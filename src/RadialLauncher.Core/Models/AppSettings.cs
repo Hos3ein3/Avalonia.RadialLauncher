@@ -213,6 +213,12 @@ public sealed class AppSettings
     public string NavTabKey { get; set; } = "Tab";
     public bool ShowDateAndTime { get; set; }
     public int ClockScalePercent { get; set; } = 100;
+    /// <summary>Size of the controller / keyboard hints bar and battery pill shown in every menu style.</summary>
+    public int InputHintsScalePercent { get; set; } = 100;
+    /// <summary>Size of the battery card (controllers + laptop). 0 hides it. It is always drawn at least 1.3x the hints.</summary>
+    public int BatteryScalePercent { get; set; } = 150;
+    /// <summary>Hide the OS taskbar / panel while a full-screen menu is open (Windows and Linux).</summary>
+    public bool HideTaskbarWhileMenuOpen { get; set; } = true;
     public string ActiveControllerProfileKey { get; set; } = "Xbox";
     public Dictionary<string, Dictionary<string, ControllerAction>> ControllerProfiles { get; set; } = new();
 
@@ -263,6 +269,18 @@ public sealed class AppSettings
     // Shell / OS Visibility
     public bool ShowInTaskbar { get; set; } = true;
     public bool ShowInStatusBar { get; set; } = true;
+    public int MenuBackgroundOpacityPercent { get; set; } = 92;
+
+    // Focus Management, Controller Chord & Game-Safe Mode (EA Javelin / Bazzite)
+    public MenuFocusBehavior MenuFocusBehavior { get; set; } = MenuFocusBehavior.Auto;
+    public string ControllerMenuChord { get; set; } = "Back+Start";
+    public List<string> GameSafeExecutables { get; set; } = new()
+    {
+        "FC25.exe",
+        "FC24.exe",
+        "FIFA23.exe",
+        "EAAntiCheat.GameServiceLauncher.exe"
+    };
 
     public void Normalize()
     {
@@ -356,6 +374,9 @@ public sealed class AppSettings
         NavCloseKey = string.IsNullOrWhiteSpace(NavCloseKey) ? "Escape" : NavCloseKey.Trim();
         NavTabKey = string.IsNullOrWhiteSpace(NavTabKey) ? "Tab" : NavTabKey.Trim();
         ClockScalePercent = Math.Clamp(ClockScalePercent, 50, 250);
+        InputHintsScalePercent = Math.Clamp(InputHintsScalePercent, 0, 300);
+        BatteryScalePercent = Math.Clamp(BatteryScalePercent, 0, 300);
+        ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty;
         ActiveControllerProfileKey = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey.Trim();
         ControllerProfiles ??= new Dictionary<string, Dictionary<string, ControllerAction>>(StringComparer.OrdinalIgnoreCase);
         EnglishFontFamily = string.IsNullOrWhiteSpace(EnglishFontFamily) ? "Inter" : EnglishFontFamily.Trim();
@@ -553,6 +574,9 @@ public sealed class AppSettings
         NavTabKey = NavTabKey,
         ShowDateAndTime = ShowDateAndTime,
         ClockScalePercent = ClockScalePercent,
+        InputHintsScalePercent = InputHintsScalePercent,
+        BatteryScalePercent = BatteryScalePercent,
+        HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
         ActiveControllerProfileKey = ActiveControllerProfileKey,
         ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles),
         EnglishFontFamily = EnglishFontFamily,
@@ -586,6 +610,10 @@ public sealed class AppSettings
         ConfirmationImageAsset = ConfirmationImageAsset,
         ConfirmationSoundAsset = ConfirmationSoundAsset,
         ShowInTaskbar = ShowInTaskbar,
-        ShowInStatusBar = ShowInStatusBar
+        ShowInStatusBar = ShowInStatusBar,
+        MenuBackgroundOpacityPercent = MenuBackgroundOpacityPercent,
+        MenuFocusBehavior = MenuFocusBehavior,
+        ControllerMenuChord = ControllerMenuChord,
+        GameSafeExecutables = new List<string>(GameSafeExecutables)
     };
 }

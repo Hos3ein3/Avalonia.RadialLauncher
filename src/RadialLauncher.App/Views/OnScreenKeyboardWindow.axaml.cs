@@ -100,12 +100,19 @@ public partial class OnScreenKeyboardWindow : Window
                 double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" ? 1.5 : 1.0);
                 grid.ColumnDefinitions.Add(new ColumnDefinition(weight, GridUnitType.Star));
 
-                var label = token switch
+                object label = token switch
                 {
-                    "BKSP" => "⌫",
+                    "BKSP" => KeyIcon("ui:backspace"),
                     "SPACE" => "Space",
-                    "ENTER" => "⏎",
-                    "SHIFT" => _shift ? "⇧ ON" : "⇧",
+                    "ENTER" => KeyIcon("ui:enter"),
+                    "SHIFT" => _shift
+                        ? new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            Spacing = 6,
+                            Children = { KeyIcon("ui:shift"), new TextBlock { Text = "ON", VerticalAlignment = VerticalAlignment.Center } }
+                        }
+                        : KeyIcon("ui:shift"),
                     "SYM" => _symbols ? "ABC" : "123#",
                     _ => _shift && !_symbols ? token.ToUpperInvariant() : token
                 };
@@ -136,6 +143,13 @@ public partial class OnScreenKeyboardWindow : Window
         _colIdx = _keyGrid.Count > 0 ? Math.Clamp(_colIdx, 0, Math.Max(0, _keyGrid[_rowIdx].Count - 1)) : 0;
         HighlightSelected();
     }
+
+    private static PathIcon KeyIcon(string key) => new()
+    {
+        Data = RadialLauncher.App.Controls.BuiltInIcons.GetGeometry(key),
+        Width = 18,
+        Height = 18
+    };
 
     private void HighlightSelected()
     {

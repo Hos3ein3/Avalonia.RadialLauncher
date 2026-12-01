@@ -57,7 +57,11 @@ public enum LaunchType
     TimerAction = 6,
     FocusAction = 7,
     AudioDeviceAction = 8,
-    DisplayAction = 9
+    DisplayAction = 9,
+    /// <summary>Runs the text through the OS shell (sh -c / cmd /c): pipes, distrobox, brew, env vars, etc.</summary>
+    ShellCommand = 10,
+    /// <summary>Opens a web address in the default browser, or in the browser given in Arguments.</summary>
+    OpenUrl = 11
 }
 
 public enum MediaAction

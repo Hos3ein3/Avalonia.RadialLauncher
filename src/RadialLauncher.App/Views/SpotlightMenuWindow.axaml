@@ -69,16 +69,25 @@
         </Button>
       </Grid>
 
-      <Border x:Name="ClockBadge"
-              IsVisible="False"
-              HorizontalAlignment="Right"
-              Padding="12,6"
-              CornerRadius="10"
-              BorderThickness="1.2"
-              BorderBrush="{DynamicResource ThemeBorderBrush}"
-              Background="{DynamicResource ThemeCardBrush}">
-        <TextBlock x:Name="ClockBadgeText" FontSize="15" FontWeight="SemiBold" />
-      </Border>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Border x:Name="ProfileBadge"
+                Padding="10,6"
+                CornerRadius="10"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource ThemeAccentBrush}"
+                Background="{DynamicResource ThemeCardBrush}">
+          <TextBlock x:Name="ProfileBadgeText" Text="Profile: Default" FontSize="12" FontWeight="SemiBold" />
+        </Border>
+        <Border x:Name="ClockBadge"
+                IsVisible="False"
+                Padding="12,6"
+                CornerRadius="10"
+                BorderThickness="1.2"
+                BorderBrush="{DynamicResource ThemeBorderBrush}"
+                Background="{DynamicResource ThemeCardBrush}">
+          <TextBlock x:Name="ClockBadgeText" FontSize="15" FontWeight="SemiBold" />
+        </Border>
+      </StackPanel>
 
       <!-- Results -->
       <ListBox x:Name="ResultsList"

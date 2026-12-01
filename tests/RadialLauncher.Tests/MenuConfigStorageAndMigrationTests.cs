@@ -69,6 +69,17 @@ public sealed class MenuConfigStorageAndMigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAsync_FirstRunCreatesClassicConfigWithEmptyMenu()
+    {
+        var store = new JsonConfigStore(new FakePlatformService(), NullLogger<JsonConfigStore>.Instance, _configPath);
+
+        var loaded = await store.LoadAsync();
+
+        Assert.Equal(MenuStyleMode.Classic, loaded.Settings.MenuStyle);
+        Assert.Empty(loaded.Root.Children);
+    }
+
+    [Fact]
     public async Task LoadAsync_BacksUpCorruptedJsonAndLoadsDefaults()
     {
         await File.WriteAllTextAsync(_configPath, "{ invalid json !!!");
@@ -77,7 +88,8 @@ public sealed class MenuConfigStorageAndMigrationTests : IDisposable
         var loaded = await store.LoadAsync();
 
         Assert.Equal(MenuConfig.CurrentSchemaVersion, loaded.SchemaVersion);
-        Assert.NotEmpty(loaded.Root.Children);
+        Assert.Empty(loaded.Root.Children);
+        Assert.Equal(MenuStyleMode.Classic, loaded.Settings.MenuStyle);
         var backups = Directory.GetFiles(_tempDir, "menu.corrupt.*.json");
         Assert.Single(backups);
     }

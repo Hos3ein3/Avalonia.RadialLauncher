@@ -24,6 +24,23 @@
                                 IsPreviewMode="False"
                                 Focusable="True" />
 
+    <Border x:Name="ProfileBadge"
+            IsHitTestVisible="False"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Left"
+            Margin="16,14,0,0"
+            Padding="12,6"
+            CornerRadius="12"
+            Background="{DynamicResource ThemeSurfaceBrush}"
+            BorderBrush="{DynamicResource ThemeAccentBrush}"
+            BorderThickness="1">
+      <TextBlock x:Name="ProfileBadgeText"
+                 Text="Profile: Default"
+                 FontSize="12"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource ThemeTextBrush}" />
+    </Border>
+
     <Border x:Name="ClockBadge"
             IsVisible="False"
             IsHitTestVisible="False"

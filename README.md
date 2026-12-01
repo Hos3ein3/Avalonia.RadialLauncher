@@ -253,3 +253,56 @@ tar -czf ./dist/RadialLauncher-ubuntu-x64.tar.gz -C ./dist/ubuntu-x64 .
   2. **Windows**: Verify `AcrylicBlur`, Start Menu app discovery, `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\RadialLauncher.cmd` autostart, and AutoHotkey/PowerToys remote key mapping.
   3. **Multi-monitor & HiDPI**: Verify menu placement and scaling at **100%**, **150%**, and **200%** DPI on all target OSes.
   4. **Air mouse ergonomics**: Verify 48 px+ hit targets, 12 px center dead zone, hover-expand delay (100–400 ms), and dwell-to-click with a physical air mouse.
+
+---
+
+## Overlay Setup & Verification Status
+
+RadialLauncher draws its menu as a normal OS window (never injecting into or hooking game processes).
+
+### Implemented
+- **`IOverlaySetupService` & OS strategies**:
+  - **Windows (`WindowsOverlaySetupService`)**: `Topmost`, `ShowActivated = false`, `WS_EX_TOOLWINDOW`, `WS_EX_NOACTIVATE`, `SetWindowPos` (`SWP_NOACTIVATE | SWP_FRAMECHANGED`), `WM_MOUSEACTIVATE` -> `MA_NOACTIVATE`, elevated foreground app detection, `HKCU\...\Run` startup with backup/undo, and consent-based `Choose game .exe` (`HKCU\...\AppCompatFlags\Layers`) check.
+  - **Linux (`LinuxOverlaySetupService`)**:
+    - **KDE Plasma Wayland**: Idempotent `"RadialLauncher overlay"` KWin window rule in `~/.config/kwinrulesrc` via `kwriteconfig6`/`kwriteconfig5`, backup & undo, read-back validation, D-Bus `org.kde.KWin /KWin reconfigure` via `qdbus6`/`qdbus`/`busctl`, and Flatpak sandbox detection with exact `flatpak override` command.
+    - **X11 / XWayland**: `_NET_WM_WINDOW_TYPE` (utility), `_NET_WM_STATE_ABOVE`, and `WM_HINTS` `input=false` via `libX11` P/Invoke.
+    - **GNOME / Sway / Hyprland**: Read-only manual steps (`Needs manual step`); no files modified.
+  - **macOS (`MacOverlaySetupService`)**: Accessory activation policy (`NSApplicationActivationPolicyAccessory`), high `NSWindow` level & `CanJoinAllSpaces | FullScreenAuxiliary` collection behavior, Accessibility check (never grants permissions by script), and `~/Library/LaunchAgents/com.radiallauncher.app.plist` with backup/undo.
+- **Permissions Page UI**: Consent dialog before changes, progress indicator, real error cause + concrete next step, plain-text `View script` and `View log` viewers, and `Run self-test`.
+- **Headless CLI Runner**: `dotnet run --project src/RadialLauncher.App -- --self-test` writes JSON + readable text reports to `<AppData>/overlay/` and exits `0` (pass) or `1` (fail).
+
+### Verified by self-test (and unit tests)
+- **Unit tests with fakes (`dotnet test`, 88/88 passing)**: Idempotency (no duplicate KWin rules), backup & undo across KDE/Windows/macOS, consent preview, unsupported desktop no-op, missing CLI tools error handling, Flatpak sandbox detection, Windows game `.exe` AppCompatFlags check/undo, and self-test JSON/text report generation.
+- **Headless `--self-test` CLI**: Verified JSON report generation, Accessibility status check, and exit code `1` when Accessibility is missing on macOS.
+
+### Needs verification on real hardware
+- **Windows**: `GetWindow` z-order, `IsWindowVisible`, `DWMWA_CLOAKED`, and non-activation over a real Fullscreen Optimizations game (`needs verification`). Real exclusive fullscreen games can still hide ordinary windows.
+- **KDE Plasma 6 Wayland**: KWin rule key `layer=7` (Overlay) stacking above a real fullscreen Wayland game (`needs verification`).
+- **X11**: `_NET_WM_STATE_ABOVE` stacking order over a fullscreen game (`needs verification`).
+- **macOS**: `NSWindow` `setLevel:` / `setCollectionBehavior:` over a real macOS full-screen Space (`needs verification on a real Mac`).
+
+---
+
+## Focus Restoration, EA Javelin Compatibility & Bazzite Support
+
+### Implemented
+- **`IFocusManager` & `MenuLifecycleController`** ([FocusManagers.cs](src/RadialLauncher.App/Services/FocusManagers.cs)):
+  - State machine: `Closed -> Opening (CapturePreviousFocus) -> Open -> Closing (Hide + RestorePreviousFocus) -> Closed`.
+  - Menu windows use `Hide()` with `WindowState = Normal` (never minimized). Second `--show` while open toggles closed instead of stacking.
+  - Launching an item skips restoring focus to the previous app; user switching apps hides without restoring; restore failures retry once after ~75 ms and log a one-time warning.
+- **OS Strategies**:
+  - **Windows (`WindowsFocusManager`)**: `GetForegroundWindow` + `GetWindowThreadProcessId`, `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, `SetWindowPos`, `WM_MOUSEACTIVATE -> MA_NOACTIVATE`, `IsWindow` check, `SetForegroundWindow` + `AttachThreadInput` fallback, and elevated target detection. Uses documented Win32 APIs only (EA Javelin / FIFA / EA FC compatible: no injection, no low-level global hooks, no synthetic-input libraries).
+  - **Linux (`LinuxFocusManager`)**: KDE Wayland (`ShowActivated=false`, `Hide()`, plus optional consent-installed [KWinFocusHelperService.cs](src/RadialLauncher.Infrastructure/Platform/KWinFocusHelperService.cs)), X11/XWayland (`_NET_ACTIVE_WINDOW` capture/client message + `XSetInputFocus` fallback), and other Wayland compositors (`Hide()` only).
+  - **macOS (`MacFocusManager`)**: `NSWorkspace.sharedWorkspace.frontmostApplication` capture & `NSRunningApplication.activateWithOptions:` restore (`needs verification on a real Mac`).
+- **Settings & Startup Checks**:
+  - **Menu focus behaviour** (`Auto`, `NoActivate`, `Activate`), **Controller menu chord** (default `Back+Start`, avoiding Guide button by default), **Game-safe mode (.exe)** list (defaults: `FC25.exe`, `FC24.exe`, `FIFA23.exe`, `EAAntiCheat.GameServiceLauncher.exe`), and **Focus** section in Permissions with `Run self-test` + optional KWin Focus Helper installer/uninstaller.
+  - Startup native library check ([NativeLibraryCheckService.cs](src/RadialLauncher.Infrastructure/Platform/NativeLibraryCheckService.cs)) and `--focus-self-test` CLI flag.
+
+### Verified by self-test
+- **Unit tests (`dotnet test`, 98/98 passing)**: Fake-backend tests for Windows capture/restore/retry/closed-window/elevated-target/no-target, `MenuLifecycleController` toggle & item-launch suppression, Linux strategy detection & X11 restore, macOS quit-app handling, KWin Focus Helper install/uninstall, and `AppSettings` EA Javelin + Bazzite defaults.
+- **Headless `--focus-self-test` CLI**: Verified all close paths (`Back`, `Escape`, `Outside Click`, `Second --show toggle`, `Item launch`) and JSON/text report output (`exit code 0`).
+
+### Needs verification on real hardware (Windows, Bazzite, Mac)
+- **Windows**: Real `GetForegroundWindow` + `AttachThreadInput` restoration over Fullscreen Optimizations games and EA Javelin (`FC25.exe` / `FC24.exe` / `FIFA23.exe`) anti-cheat environments.
+- **Bazzite (KDE Plasma Wayland + Steam Big Picture)**: Compositor focus restoration after `Hide()`, optional KWin Focus Helper script (`workspace.activeWindow` via D-Bus, marked `needs verification on this Plasma version`), and `Back+Start` chord with Steam Big Picture running.
+- **Mac**: `NSWorkspace.frontmostApplication`, `NSRunningApplication.activateWithOptions:`, and `NSWindow` accessory/non-activating panel behavior (`needs verification on a real Mac`).

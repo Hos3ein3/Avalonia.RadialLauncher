@@ -24,9 +24,20 @@
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="0" />
+      <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+      <Setter Property="ZIndex" Value="0" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Button.metro-tile:pointerover">
       <Setter Property="BorderBrush" Value="White" />
+      <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="RenderTransform" Value="scale(1.05)" />
+      <Setter Property="ZIndex" Value="10" />
     </Style>
     <Style Selector="Button.metro-tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
@@ -42,12 +53,16 @@
     <Style Selector="Button.metro-tile.selected">
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeAccentBrush}" />
       <Setter Property="BorderThickness" Value="3" />
+      <!-- The focused tile grows noticeably so it is easy to see from the couch. -->
+      <Setter Property="RenderTransform" Value="scale(1.14)" />
+      <Setter Property="ZIndex" Value="20" />
     </Style>
   </Window.Styles>
 
   <Border x:Name="SurfaceBorder"
           CornerRadius="0"
           BorderThickness="0"
+          ClipToBounds="True"
           RenderTransformOrigin="0.5,0.5"
           Background="Transparent">
     <DockPanel x:Name="ContentRoot" Margin="44,36">
@@ -65,6 +80,18 @@
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
         <StackPanel Orientation="Horizontal" Spacing="12">
           <TextBlock x:Name="TileTitleText" Text="Start" FontSize="26" FontWeight="Light" VerticalAlignment="Center" />
+          <Border x:Name="ProfileBadge"
+                  Padding="10,4"
+                  CornerRadius="12"
+                  VerticalAlignment="Center"
+                  BorderThickness="1"
+                  BorderBrush="{DynamicResource ThemeAccentBrush}"
+                  Background="{DynamicResource ThemeCardBrush}">
+            <TextBlock x:Name="ProfileBadgeText"
+                       Text="Profile: Default"
+                       FontSize="12"
+                       FontWeight="SemiBold" />
+          </Border>
           <Border x:Name="TimerBadge"
                   IsVisible="False"
                   Padding="10,4"
@@ -96,7 +123,9 @@
 
       <TextBox x:Name="SearchBox"
                Grid.Column="2"
-               Width="220"
+               MinWidth="110"
+               MaxWidth="220"
+               Width="180"
                MinHeight="40"
                CornerRadius="4"
                Watermark="Type to filter tiles..."
@@ -133,8 +162,12 @@
 
     <!-- Metro Tile Grid -->
     <controls:InputHintsBar DockPanel.Dock="Bottom" Margin="0,12,0,0" />
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
-      <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" />
+    <ScrollViewer x:Name="TilesScrollViewer"
+                  VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  IsScrollInertiaEnabled="True"
+                  Background="Transparent">
+      <WrapPanel x:Name="TilesPanel" Orientation="Horizontal" Margin="14,14" />
     </ScrollViewer>
     </DockPanel>
   </Border>
