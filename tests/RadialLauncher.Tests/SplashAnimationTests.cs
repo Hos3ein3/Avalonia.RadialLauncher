@@ -51,3 +51,17 @@ public class SplashAnimationTests
         }
     }
 }
+
+public class LoadingChoiceTests
+{
+    [Fact]
+    public void LoadingChoicesStartWithThemeAndFallBackToIt()
+    {
+        Assert.Equal(SplashAnimations.ThemeId, SplashAnimations.LoadingChoices[0].Id);
+        Assert.Equal(1 + SplashAnimations.All.Count, SplashAnimations.LoadingChoices.Count);
+        Assert.Equal("steam", SplashAnimations.FindLoading("steam").Id);
+        Assert.Equal(SplashAnimations.ThemeId, SplashAnimations.FindLoading("nope").Id);
+        Assert.Equal(SplashAnimations.ThemeId, new AppSettings().LoadingScreenAnimationId);
+        Assert.Equal("ps3", new AppSettings { LoadingScreenAnimationId = "ps3" }.Clone().LoadingScreenAnimationId);
+    }
+}

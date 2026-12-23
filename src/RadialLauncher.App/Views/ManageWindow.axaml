@@ -1745,6 +1745,19 @@
                              Text="When you open an app from the menu, a full-screen loading page in the look of the current theme is shown while the app starts. RadialLauncher watches the running programs and their memory and hides the page as soon as the app appears. Backspace, Escape or the controller's back button hides it at any time." />
                   <CheckBox Content="Show a loading screen while an app starts" IsChecked="{Binding ShowLoadingScreen, Mode=TwoWay}" MinHeight="44" />
                   <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowLoadingScreen}">
+                    <TextBlock Grid.Column="0" Text="Loading screen" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <ComboBox ItemsSource="{Binding LoadingScreenChoices}" SelectedItem="{Binding SelectedLoadingScreen, Mode=TwoWay}" MinHeight="44" HorizontalAlignment="Stretch">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="models:SplashAnimationInfo">
+                            <TextBlock Text="{Binding Name}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBlock Text="{Binding SelectedLoadingScreen.Description}" Opacity="0.65" FontSize="11.5" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowLoadingScreen}">
                     <TextBlock Grid.Column="0" Text="{Binding LoadingScreenSeconds, StringFormat='Hide after at most ({0} s)'}" VerticalAlignment="Center" />
                     <Slider Grid.Column="1" Minimum="3" Maximum="120" TickFrequency="1" Value="{Binding LoadingScreenSeconds, Mode=TwoWay}" />
                   </Grid>

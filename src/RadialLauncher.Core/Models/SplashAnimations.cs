@@ -6,6 +6,15 @@ public sealed record SplashAnimationInfo(string Id, string Name, string Descript
 public static class SplashAnimations
 {
     public const string AppId = "app";
+    public const string ThemeId = "theme";
+
+    /// <summary>Loading-screen choices: "Theme" first (follows the menu style), then every animation.</summary>
+    public static IReadOnlyList<SplashAnimationInfo> LoadingChoices =>
+        new[] { new SplashAnimationInfo(ThemeId, "Theme (matches the current menu theme)", "Uses the animation of the console / launcher style that is active, and the RadialLauncher animation for the other menus.", null) }
+            .Concat(All).ToList();
+
+    public static SplashAnimationInfo FindLoading(string? id) =>
+        LoadingChoices.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase)) ?? LoadingChoices[0];
 
     public static IReadOnlyList<SplashAnimationInfo> All { get; } = new List<SplashAnimationInfo>
     {

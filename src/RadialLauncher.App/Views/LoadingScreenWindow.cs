@@ -28,7 +28,10 @@ public sealed class LoadingScreenWindow : Window
 
         // The theme decides the look: consoles and launchers use their own animation and palette, the other menus the app's own.
         var style = settings.MenuStyle;
-        var info = SplashAnimations.All.FirstOrDefault(a => a.Style == style) ?? SplashAnimations.All[0];
+        var chosen = SplashAnimations.FindLoading(settings.LoadingScreenAnimationId);
+        var info = chosen.Id == SplashAnimations.ThemeId
+            ? SplashAnimations.All.FirstOrDefault(a => a.Style == style) ?? SplashAnimations.All[0]
+            : chosen;
         var anim = new SplashAnimationControl(info.Id, settings) { Loop = true };
 
         var text = new TextBlock
