@@ -59,6 +59,7 @@ public sealed class AppCoordinator
     private SpotlightMenuWindow? _spotlightWindow;
     private DockMenuWindow? _dockWindow;
     private CarouselMenuWindow? _carouselWindow;
+    private ConsoleMenuWindow? _consoleWindow;
     private ManageWindow? _manageWindow;
     private HelpWindow? _helpWindow;
     private Guid? _lastActiveProfileId;
@@ -232,6 +233,26 @@ public sealed class AppCoordinator
             return;
         }
 
+        if (_resourceWindow?.IsVisible == true)
+        {
+            if (MenuControllerInput.DirectionFromStick(dx, dy) is { } panelDir)
+            {
+                var now = DateTime.UtcNow;
+                var repeatMs = panelDir == _lastStickDirection ? 230 : 120;
+                if ((now - _lastStickNavUtc).TotalMilliseconds >= repeatMs)
+                {
+                    _lastStickNavUtc = now;
+                    _lastStickDirection = panelDir;
+                    _resourceWindow.Navigate(panelDir);
+                }
+            }
+            else
+            {
+                _lastStickDirection = null;
+            }
+            return;
+        }
+
         if (_floatingControllerActive && _floatingWindow is not null && !IsAnyMenuVisible())
         {
             if (MenuControllerInput.DirectionFromStick(dx, dy) is { } floatDir)
@@ -281,7 +302,7 @@ public sealed class AppCoordinator
     /// <summary>The visible menu window that is not the Radial menu (Tiles, Carousel, Dock, Spotlight, Classic).</summary>
     private Window? ActiveNonRadialMenu()
     {
-        Window?[] candidates = [_tileWindow, _carouselWindow, _dockWindow, _spotlightWindow, _classicWindow];
+        Window?[] candidates = [_tileWindow, _carouselWindow, _consoleWindow, _dockWindow, _spotlightWindow, _classicWindow];
         return candidates.FirstOrDefault(w => w is { IsVisible: true });
     }
 
@@ -338,6 +359,84 @@ public sealed class AppCoordinator
         HandleGamepadButton(prefix + name);
     }
 
+    // ── Task manager: top CPU / RAM / GPU / network programs with End Task (opened from the menu, like Power) ──
+    private RadialLauncher.Infrastructure.Monitoring.ResourceMonitorService? _resourceService;
+    private ResourceMonitorWindow? _resourceWindow;
+    private DispatcherTimer? _resourceTimer;
+    private bool _resourceSampling;
+
+    private void SyncResourceMonitor(AppSettings s)
+    {
+        // The entry lives in the menu; if the feature is switched off while the panel is open, close it.
+        if (!s.ShowResourceMonitor)
+            _resourceWindow?.Close();
+    }
+
+    private void ShowResourceMonitorPanel()
+    {
+        var s = _currentConfig.Settings;
+        _resourceService ??= _services.GetService<RadialLauncher.Infrastructure.Monitoring.ResourceMonitorService>();
+        if (_resourceService is null)
+            return;
+
+        if (_resourceWindow is not null)
+        {
+            _resourceWindow.ShowMonitor();
+            return;
+        }
+
+        var window = new ResourceMonitorWindow(program => AfterEndTask(_resourceService.EndTask(program.Name, program.Pids)));
+        _resourceWindow = window;
+        window.ApplySettings(s, ConsoleStyles.IsConsole(s.MenuStyle) ? s.ConsoleStyleFor(s.MenuStyle) : null);
+
+        _resourceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _resourceTimer.Tick += (_, _) => SampleResources();
+        window.Closed += (_, _) =>
+        {
+            _resourceTimer?.Stop();
+            _resourceTimer = null;
+            if (ReferenceEquals(_resourceWindow, window))
+                _resourceWindow = null;
+            ScheduleMemoryTrim();
+        };
+
+        window.ShowMonitor();
+        SampleResources();                      // primes the CPU / network deltas
+        _resourceTimer.Start();
+        _ = Task.Delay(1100).ContinueWith(_ => Dispatcher.UIThread.Post(SampleResources));
+    }
+
+    private void SampleResources()
+    {
+        var service = _resourceService;
+        if (service is null || _resourceSampling || _resourceWindow is null)
+            return;
+
+        _resourceSampling = true;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var snapshot = service.Sample();
+                Dispatcher.UIThread.Post(() => _resourceWindow?.Update(snapshot));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Resource sampling failed.");
+            }
+            finally
+            {
+                _resourceSampling = false;
+            }
+        });
+    }
+
+    private string AfterEndTask(string message)
+    {
+        Dispatcher.UIThread.Post(SampleResources, DispatcherPriority.Background); // refresh the lists right away
+        return message;
+    }
+
     // ── Floating control (media / remote / mouse / keyboard panel) ──
     private FloatingControlWindow? _floatingWindow;
     private bool _floatingControllerActive;
@@ -348,6 +447,9 @@ public sealed class AppCoordinator
         {
             _floatingControllerActive = false;
             _floatingWindow?.Close();
+        _resourceTimer?.Stop();
+        _resourceWindow?.Close();
+        _resourceService?.Dispose();
             _floatingWindow = null;
             return;
         }
@@ -427,6 +529,25 @@ public sealed class AppCoordinator
         return map.TryGetValue(buttonKey, out var action) ? action : ControllerAction.None;
     }
 
+    private void RouteButtonToResourceMonitor(string buttonKey, AppSettings settings)
+    {
+        if (_resourceWindow is null)
+            return;
+
+        switch (ResolveControllerAction(settings, buttonKey))
+        {
+            case ControllerAction.NavigateUp: _resourceWindow.Navigate(MenuNavAction.Up); break;
+            case ControllerAction.NavigateDown: _resourceWindow.Navigate(MenuNavAction.Down); break;
+            case ControllerAction.NavigateLeft: _resourceWindow.Navigate(MenuNavAction.Left); break;
+            case ControllerAction.NavigateRight: _resourceWindow.Navigate(MenuNavAction.Right); break;
+            case ControllerAction.Confirm: _resourceWindow.ActivateSelected(); break;
+            case ControllerAction.Back:
+            case ControllerAction.CloseMenu:
+                _resourceWindow.Close();
+                break;
+        }
+    }
+
     /// <summary>While the floating control owns the controller: D-pad moves, confirm presses, bumpers change tab.</summary>
     private void RouteButtonToFloatingControl(string buttonKey, AppSettings settings)
     {
@@ -452,6 +573,13 @@ public sealed class AppCoordinator
     private void HandleGamepadButton(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        // The task manager panel owns the controller while it is open.
+        if (_resourceWindow?.IsVisible == true)
+        {
+            RouteButtonToResourceMonitor(buttonKey, settings);
+            return;
+        }
 
         if (settings.EnableFloatingControl && _floatingWindow?.IsVisible == true && !IsAnyMenuVisible() && !_isGamepadMouseMode)
         {
@@ -695,6 +823,7 @@ public sealed class AppCoordinator
         HideMenuWindow(_tileWindow);
         HideMenuWindow(_dockWindow);
         HideMenuWindow(_carouselWindow);
+        HideMenuWindow(_consoleWindow);
         HideMenuWindow(_spotlightWindow);
         HideMenuWindow(_classicWindow);
         ScheduleMemoryTrim();
@@ -723,6 +852,7 @@ public sealed class AppCoordinator
         (_tileWindow?.IsVisible == true) ||
         (_dockWindow?.IsVisible == true) ||
         (_carouselWindow?.IsVisible == true) ||
+        (_consoleWindow?.IsVisible == true) ||
         (_spotlightWindow?.IsVisible == true) ||
         (_classicWindow?.IsVisible == true);
 
@@ -766,6 +896,7 @@ public sealed class AppCoordinator
         await SyncGamepadStateAsync(_currentConfig.Settings.EnableGamepad);
         SyncCornerDocks();
         SyncFloatingControl(_currentConfig.Settings);
+        SyncResourceMonitor(_currentConfig.Settings);
         await InitUserProfilesAsync();
         ScheduleMemoryTrim(10);
         StartProfileMonitorTimer();
@@ -903,7 +1034,7 @@ public sealed class AppCoordinator
                 if (_currentConfig.Settings.RunInBackground)
                     return;
                 if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
-                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _manageWindow is not null ||
+                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _consoleWindow is not null || _resourceWindow is not null || _manageWindow is not null ||
                     _helpWindow is not null || _floatingWindow is not null)
                     return;
                 if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -1138,6 +1269,12 @@ public sealed class AppCoordinator
             return;
         }
 
+        if (ConsoleStyles.IsConsole(effectiveStyle))
+        {
+            ShowConsoleMenu(effectiveStyle);
+            return;
+        }
+
         if (effectiveStyle == MenuStyleMode.Carousel)
         {
             ShowCarouselMenu();
@@ -1268,6 +1405,38 @@ public sealed class AppCoordinator
         _dockWindow.PrepareAndShow();
     }
 
+    private void ShowConsoleMenu(MenuStyleMode style)
+    {
+        var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
+
+        if (_consoleWindow is not null && _consoleWindow.Style != style)
+        {
+            _consoleWindow.Close();
+            _consoleWindow = null;
+        }
+
+        if (_consoleWindow is not null)
+        {
+            _consoleWindow.PrepareAndShow();
+            return;
+        }
+
+        var window = new ConsoleMenuWindow(_radialMenuViewModel, style, _soundFeedback);
+        _consoleWindow = window;
+        window.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
+        window.ManageRequested += () => ShowManageWindow(0);
+        window.SettingsRequested += () => ShowManageWindow(1);
+        AttachFocusLossClose(window);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_consoleWindow, window))
+                _consoleWindow = null;
+            OnTrackedWindowClosed();
+        };
+        window.PrepareAndShow();
+    }
+
     private void ShowCarouselMenu()
     {
         var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
@@ -1324,6 +1493,7 @@ public sealed class AppCoordinator
         SyncBackgroundShutdownMode(updatedConfig.Settings.RunInBackground);
         _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
         SyncFloatingControl(updatedConfig.Settings);
+        SyncResourceMonitor(updatedConfig.Settings);
         ResetCachedMenuWindows();
         _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
         _globalHotkey?.Register(updatedConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
@@ -1423,6 +1593,8 @@ public sealed class AppCoordinator
         _dockWindow = null;
         _carouselWindow?.Close();
         _carouselWindow = null;
+        _consoleWindow?.Close();
+        _consoleWindow = null;
     }
 
     public void ShowHelpWindow()
@@ -1485,6 +1657,7 @@ public sealed class AppCoordinator
 
     public void Quit(IClassicDesktopStyleApplicationLifetime lifetime)
     {
+        _consoleWindow?.Close();
         _floatingWindow?.Close();
         _carouselWindow?.Close();
         foreach (var win in _cornerWindows.Values)
@@ -1539,6 +1712,11 @@ public sealed class AppCoordinator
         else if (node.AppDetails.LaunchType == LaunchType.TimerAction)
         {
             result = await HandleTimerActionAsync(node.AppDetails.Command);
+        }
+        else if (node.AppDetails.LaunchType == LaunchType.OpenResourceMonitor)
+        {
+            await Dispatcher.UIThread.InvokeAsync(ShowResourceMonitorPanel);
+            result = LaunchResult.Ok();
         }
         else if (node.AppDetails.LaunchType == LaunchType.FocusAction)
         {

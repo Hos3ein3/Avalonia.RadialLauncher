@@ -61,6 +61,13 @@ public sealed class TrayIconService
             var styleCarousel = new NativeMenuItem("Carousel");
             styleCarousel.Click += (_, _) => onSwitchStyle(MenuStyleMode.Carousel);
 
+            NativeMenuItem Console(MenuStyleMode style)
+            {
+                var item = new NativeMenuItem(ConsoleStyles.DisplayName(style));
+                item.Click += (_, _) => onSwitchStyle(style);
+                return item;
+            }
+
             var styleSubmenu = new NativeMenu();
             styleSubmenu.Items.Add(styleAuto);
             styleSubmenu.Items.Add(styleRadial);
@@ -69,6 +76,9 @@ public sealed class TrayIconService
             styleSubmenu.Items.Add(styleSpotlight);
             styleSubmenu.Items.Add(styleDock);
             styleSubmenu.Items.Add(styleCarousel);
+            styleSubmenu.Items.Add(new NativeMenuItemSeparator());
+            foreach (var consoleStyle in ConsoleStyles.All)
+                styleSubmenu.Items.Add(Console(consoleStyle));
 
             var styleRoot = new NativeMenuItem("Menu Mode") { Menu = styleSubmenu };
 

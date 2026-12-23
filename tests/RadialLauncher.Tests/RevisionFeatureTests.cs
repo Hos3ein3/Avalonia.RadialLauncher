@@ -263,11 +263,11 @@ public sealed class RevisionFeatureTests
     }
 
     [Theory]
-    [InlineData("en", "Sausage")]
-    [InlineData("fa", "سوسیس")]
-    [InlineData("it", "Salsiccia")]
-    [InlineData("nl", "Worst")]
-    public void AppStrings_TranslatesHomeToLocalSausage(string code, string expected)
+    [InlineData("en", "Home")]
+    [InlineData("fa", "خانه")]
+    [InlineData("it", "Home")]
+    [InlineData("nl", "Home")]
+    public void AppStrings_TranslatesHomeTitle(string code, string expected)
     {
         AppStrings.SetLanguage(code);
         Assert.Equal(expected, AppStrings.HomeTitle);

@@ -220,6 +220,24 @@ public sealed class AppSettings
     /// <summary>Size of the controller / keyboard hints bar and battery pill shown in every menu style.</summary>
     public int InputHintsScalePercent { get; set; } = 100;
 
+    /// <summary>Show the menu every time the launcher starts (including at login).</summary>
+    public bool ShowMenuOnStartup { get; set; }
+
+    // Resource monitor ("Most consuming hardware"): top CPU / RAM / GPU / network programs with End Task.
+    public bool ShowResourceMonitor { get; set; }
+    /// <summary>false = shown only while a menu is open; true = always on screen.</summary>
+    public bool ResourceMonitorAlwaysOn { get; set; }
+    public ScreenCorner ResourceMonitorCorner { get; set; } = ScreenCorner.TopRight;
+    public int ResourceMonitorScalePercent { get; set; } = 100;
+
+    /// <summary>Colour/size changes per console style (only styles the user changed; others use the console default).</summary>
+    public Dictionary<string, ConsoleStyleSettings> ConsoleStyles { get; set; } = new();
+
+    public ConsoleStyleSettings ConsoleStyleFor(MenuStyleMode style) =>
+        ConsoleStyles is not null && ConsoleStyles.TryGetValue(RadialLauncher.Core.Models.ConsoleStyles.Key(style), out var custom)
+            ? custom.Clone()
+            : RadialLauncher.Core.Models.ConsoleStyles.Default(style);
+
     // Floating control: an always-on-top panel with media, remote keys and a keyboard (for YouTube, Spotify ...).
     public bool EnableFloatingControl { get; set; }
     public ScreenCorner FloatingControlCorner { get; set; } = ScreenCorner.BottomRight;
@@ -399,6 +417,8 @@ public sealed class AppSettings
         ClockScalePercent = Math.Clamp(ClockScalePercent, 50, 250);
         InputHintsScalePercent = Math.Clamp(InputHintsScalePercent, 0, 300);
         FloatingControlScalePercent = Math.Clamp(FloatingControlScalePercent, 60, 250);
+        ResourceMonitorScalePercent = Math.Clamp(ResourceMonitorScalePercent, 60, 250);
+        ConsoleStyles ??= new Dictionary<string, ConsoleStyleSettings>();
         FloatingControlBackgroundOpacityPercent = Math.Clamp(FloatingControlBackgroundOpacityPercent, 0, 100);
         FloatingControlChord = FloatingControlChord?.Trim() ?? string.Empty;
         GameControllerProfiles ??= new List<GameControllerProfile>();
@@ -605,6 +625,12 @@ public sealed class AppSettings
         ShowDateAndTime = ShowDateAndTime,
         ClockScalePercent = ClockScalePercent,
         InputHintsScalePercent = InputHintsScalePercent,
+        ShowMenuOnStartup = ShowMenuOnStartup,
+        ShowResourceMonitor = ShowResourceMonitor,
+        ResourceMonitorAlwaysOn = ResourceMonitorAlwaysOn,
+        ResourceMonitorCorner = ResourceMonitorCorner,
+        ResourceMonitorScalePercent = ResourceMonitorScalePercent,
+        ConsoleStyles = (ConsoleStyles ?? new()).ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         EnableFloatingControl = EnableFloatingControl,
         FloatingControlCorner = FloatingControlCorner,
         FloatingControlScalePercent = FloatingControlScalePercent,

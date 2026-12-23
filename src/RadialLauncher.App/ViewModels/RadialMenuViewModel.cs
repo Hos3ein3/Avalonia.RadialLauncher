@@ -139,6 +139,19 @@ public partial class RadialMenuViewModel : ObservableObject
         if (Settings.ShowDeviceSwitcherMenu && DevicesCategory is { Children.Count: > 0 })
             AddLive("devices", DevicesCategory.Clone());
 
+        if (Settings.ShowResourceMonitor)
+        {
+            // Like Power: a single entry in the menu that opens the task manager.
+            AddLive("monitor", new MenuNode
+            {
+                Name = "Task manager",
+                IconPath = "builtin:desktop",
+                Type = MenuNodeType.App,
+                IsEnabled = true,
+                AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenResourceMonitor, Command = "monitor" }
+            });
+        }
+
         if (Settings.ShowGameLibrary)
             AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher));
 

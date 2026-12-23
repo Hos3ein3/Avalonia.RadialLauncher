@@ -54,7 +54,7 @@ public sealed class CapabilityService : ICapabilityService
 
     public MenuStyleMode ResolveEffectiveStyle(MenuStyleMode requested, bool? runtimeTransparencyOk = null)
     {
-        if (requested is MenuStyleMode.Classic or MenuStyleMode.Windows8Tiles or MenuStyleMode.Spotlight or MenuStyleMode.DockBar or MenuStyleMode.Carousel)
+        if (requested is MenuStyleMode.Classic or MenuStyleMode.Windows8Tiles or MenuStyleMode.Spotlight or MenuStyleMode.DockBar or MenuStyleMode.Carousel || ConsoleStyles.IsConsole(requested))
             return requested;
 
         if (requested == MenuStyleMode.Radial)

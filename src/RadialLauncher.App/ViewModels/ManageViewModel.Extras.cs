@@ -306,6 +306,7 @@ public partial class ManageViewModel
     private void LoadExtrasFromConfig(MenuConfig config)
     {
         var s = config.Settings;
+        LoadConsoleFromSettings(s);
         _enableFloatingControl = s.EnableFloatingControl;
         _floatingControlCorner = s.FloatingControlCorner;
         _floatingControlScalePercent = s.FloatingControlScalePercent;
@@ -330,6 +331,7 @@ public partial class ManageViewModel
 
     private void NotifyExtrasLoaded()
     {
+        NotifyConsoleLoaded();
         OnPropertyChanged(nameof(EnableFloatingControl));
         OnPropertyChanged(nameof(FloatingControlCorner));
         OnPropertyChanged(nameof(FloatingControlScalePercent));
@@ -345,6 +347,7 @@ public partial class ManageViewModel
 
     private void ApplyExtrasToSettings(AppSettings settings)
     {
+        ApplyConsoleToSettings(settings);
         settings.EnableFloatingControl = EnableFloatingControl;
         settings.FloatingControlCorner = FloatingControlCorner;
         settings.FloatingControlScalePercent = FloatingControlScalePercent;

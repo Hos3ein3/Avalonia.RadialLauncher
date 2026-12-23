@@ -104,6 +104,11 @@ public partial class App : Application
                 {
                     await coordinator.HandleCommandAsync(_initialCommand.Value);
                 }
+                else if (coordinator.CurrentSettings.ShowMenuOnStartup)
+                {
+                    // "Show the menu when the launcher starts" (also at login): open it once everything is ready.
+                    Avalonia.Threading.Dispatcher.UIThread.Post(coordinator.ShowRadialMenu, Avalonia.Threading.DispatcherPriority.Background);
+                }
 
                 desktop.Exit += async (_, _) =>
                 {
