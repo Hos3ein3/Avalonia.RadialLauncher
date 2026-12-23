@@ -2948,6 +2948,8 @@ public partial class ManageViewModel : ObservableObject
         FocusLastTestSummary = res.Message;
     }
 
+    public string CurrentVersionText => "Current version: " + UpdateCheckService.GetCurrentVersion();
+
     private UpdateCheckResult? _lastUpdate;
 
     [ObservableProperty] private bool _hasInstallableUpdate;

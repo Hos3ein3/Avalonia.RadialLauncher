@@ -24,34 +24,25 @@ public sealed class SplashAnimationWindow : Window
         Background = Brushes.Transparent;
         Topmost = true;
         ShowInTaskbar = false;
-        ShowActivated = false;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Width = 640;
-        Height = 360;
+        WindowState = WindowState.FullScreen;
+        Background = Brushes.Black;
 
         if (settings is not null)
-        {
-            ScreenScale.ResolveInto(this, settings);
-            var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
-            Width *= factor;
-            Height *= factor;
             Opacity = settings.HighContrastTheme ? 1.0 : Math.Clamp(settings.OpacityPercent / 100.0, 0.30, 1.0);
-        }
 
-        _card = new Border
-        {
-            CornerRadius = new CornerRadius(24),
-            ClipToBounds = true,
-            Child = new SplashAnimationControl(animationId, settings)
-        };
+        _card = new Border { Child = new SplashAnimationControl(animationId, settings) };
         Content = _card;
+
+        // Any key or click skips the animation.
+        KeyDown += (_, _) => Close();
+        PointerPressed += (_, _) => Close();
     }
 
     public async void PlayAndClose()
     {
         Show();
         await Task.Delay(TimeSpan.FromSeconds(SplashAnimationControl.DurationSeconds + 0.3));
-        await Dispatcher.UIThread.InvokeAsync(Close);
+        await Dispatcher.UIThread.InvokeAsync(() => { if (IsVisible) Close(); });
     }
 
     public static void Play(AppSettings? settings, string? animationId = null) =>
