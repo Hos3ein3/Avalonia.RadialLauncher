@@ -951,6 +951,112 @@ public partial class ManageWindow : Window
         }
     }
 
+    private static async Task<string?> PickAndImportVideoAsync(ManageWindow w, ManageViewModel vm)
+    {
+        var files = await w.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a video (copied to Assets/myMedia)",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Videos") { Patterns = SplashAssetsService.VideoFilePatterns },
+                FilePickerFileTypes.All
+            }
+        });
+        if (files.Count == 0)
+            return null;
+        var path = SplashAssetsService.AddUserAsset(files[0].Path.LocalPath, isImage: false, vm.PlatformService);
+        vm.RefreshSplashVideos();
+        return path;
+    }
+
+    private async Task<string?> PickAndImportSoundAsync()
+    {
+        if (_vm is null) return null;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a sound (copied to Assets/myMedia)",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Audio Files") { Patterns = SplashAssetsService.AudioFilePatterns },
+                FilePickerFileTypes.All
+            }
+        });
+        if (files.Count == 0) return null;
+        var path = SplashAssetsService.AddUserAsset(files[0].Path.LocalPath, isImage: false, _vm.PlatformService);
+        _vm.RefreshSplashVideos();
+        return path;
+    }
+
+    private async void OnUploadMenuSoundClicked(object? sender, RoutedEventArgs e)
+    {
+        if (await PickAndImportSoundAsync() is { } path && _vm is not null)
+            _vm.MenuBackgroundSoundPath = path;
+    }
+
+    private async void OnChooseThemeSoundClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ConsoleStyleViewModel style && await PickAndImportSoundAsync() is { } path)
+            style.BackgroundSoundPath = path;
+    }
+
+    private void OnPreviewMenuSoundClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.Tag is not string tag) return;
+        var path = tag == "global" ? _vm.MenuBackgroundSoundPath : (sender as Control)?.DataContext is ConsoleStyleViewModel s ? s.BackgroundSoundPath : null;
+        if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            _ = Task.Run(() => { _previewSound.Start(path); Thread.Sleep(4000); _previewSound.Stop(); });
+    }
+
+    private readonly BackgroundSoundService _previewSound = new();
+
+    private async void OnAddSplashVideoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var path = await PickAndImportVideoAsync(this, _vm);
+        if (path is not null)
+        {
+            _vm.SplashVideoPath = path;
+            _vm.StatusMessage = "Video added to media assets.";
+        }
+    }
+
+    private async void OnAddMediaVideoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        if (await PickAndImportVideoAsync(this, _vm) is not null)
+            _vm.StatusMessage = "Video added to media assets.";
+    }
+
+    private async void OnChooseThemeVideoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.DataContext is not ConsoleStyleViewModel style) return;
+        var path = await PickAndImportVideoAsync(this, _vm);
+        if (path is not null)
+            style.StartupVideoPath = path;
+    }
+
+    private void OnPreviewSplashVideoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        if (!SplashVideoWindow.TryPlay(_vm.SplashVideoPath))
+            _vm.StatusMessage = SplashVideoWindow.LastError ?? "Could not play the video.";
+    }
+
+    private void OnPreviewThemeVideoClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.DataContext is not ConsoleStyleViewModel style) return;
+        if (!SplashVideoWindow.TryPlay(style.StartupVideoPath))
+            _vm.StatusMessage = SplashVideoWindow.LastError ?? "Could not play the video.";
+    }
+
+    private void OnPreviewSplashAnimationClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        SplashAnimationWindow.Play(null, _vm.SelectedSplashAnimation?.Id);
+    }
+
     private async void OnManageSplashAssetsClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null) return;
@@ -2126,6 +2232,17 @@ public partial class ManageWindow : Window
         catch { }
     }
 
+    private void OnOpenConfigFileClicked(object? sender, RoutedEventArgs e)
+    {
+        var path = _vm?.ConfigFilePath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch { }
+    }
+
     private void OnOpenLogFolderClicked(object? sender, RoutedEventArgs e)
     {
         var dir = _vm?.LogDirectory;
@@ -2208,6 +2325,13 @@ public partial class ManageWindow : Window
         var selfContained = _vm.PublishSelfContained ? "true" : "false";
         var cmdArgs = $"publish \"{csproj}\" -c Release -r {rid} -o \"{outDir}\" --self-contained {selfContained}";
 
+        // The updater downloads a .zip whose name contains win / linux / osx, so the publish also produces
+        // RadialLauncher-<os>-<cpu>.zip next to the output folder, ready to attach to a GitHub release.
+        var parent = Path.GetDirectoryName(outDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? outDir;
+        var zipPath = Path.Combine(parent, $"RadialLauncher-{rid}.zip");
+        var winZip = $"powershell -NoProfile -Command \"Compress-Archive -Path '{outDir}\\*' -DestinationPath '{zipPath}' -Force\" && echo. && echo Release file: {zipPath}";
+        var unixZip = $"(rm -f \"{zipPath}\"; cd \"{outDir}\" && zip -qr \"{zipPath}\" .) && echo && echo \"Release file: {zipPath}\"";
+
         try
         {
             if (OperatingSystem.IsWindows())
@@ -2215,13 +2339,13 @@ public partial class ManageWindow : Window
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = $"/k dotnet {cmdArgs}",
+                    Arguments = $"/k dotnet {cmdArgs} && {winZip}",
                     UseShellExecute = true
                 });
             }
             else if (OperatingSystem.IsMacOS())
             {
-                var script = $"dotnet {cmdArgs}";
+                var script = $"dotnet {cmdArgs} && {unixZip}";
                 var psi = new System.Diagnostics.ProcessStartInfo
                 {
                     FileName = "osascript",
@@ -2235,7 +2359,7 @@ public partial class ManageWindow : Window
             }
             else
             {
-                var bashCmd = $"dotnet {cmdArgs}; echo; read -p 'Press Enter to close...'";
+                var bashCmd = $"dotnet {cmdArgs} && {unixZip}; echo; read -p 'Press Enter to close...'";
                 var launched = false;
                 foreach (var (term, flag) in new[]
                          {
@@ -2271,7 +2395,7 @@ public partial class ManageWindow : Window
             }
 
             _vm.IsStatusError = false;
-            _vm.StatusMessage = $"Publishing {rid} to {outDir} in Terminal...";
+            _vm.StatusMessage = $"Publishing {rid} to {outDir} in Terminal, then zipping to {zipPath} for the updater...";
         }
         catch (Exception ex)
         {

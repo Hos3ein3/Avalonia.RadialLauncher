@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -97,6 +98,7 @@ public sealed class AppCoordinator
         ILogger<AppCoordinator> logger)
     {
         _services = services;
+        UpdateInstallHandler = PromptInstallUpdateAsync;
         _configStore = configStore;
         _processLauncher = processLauncher;
         _platform = platform;
@@ -233,25 +235,6 @@ public sealed class AppCoordinator
             return;
         }
 
-        if (_resourceWindow?.IsVisible == true)
-        {
-            if (MenuControllerInput.DirectionFromStick(dx, dy) is { } panelDir)
-            {
-                var now = DateTime.UtcNow;
-                var repeatMs = panelDir == _lastStickDirection ? 230 : 120;
-                if ((now - _lastStickNavUtc).TotalMilliseconds >= repeatMs)
-                {
-                    _lastStickNavUtc = now;
-                    _lastStickDirection = panelDir;
-                    _resourceWindow.Navigate(panelDir);
-                }
-            }
-            else
-            {
-                _lastStickDirection = null;
-            }
-            return;
-        }
 
         if (_floatingControllerActive && _floatingWindow is not null && !IsAnyMenuVisible())
         {
@@ -359,57 +342,37 @@ public sealed class AppCoordinator
         HandleGamepadButton(prefix + name);
     }
 
-    // ── Task manager: top CPU / RAM / GPU / network programs with End Task (opened from the menu, like Power) ──
+    // ── Task manager: a folder in the menu listing running programs with their CPU / RAM / GPU / network use ──
     private RadialLauncher.Infrastructure.Monitoring.ResourceMonitorService? _resourceService;
-    private ResourceMonitorWindow? _resourceWindow;
+    private RadialLauncher.Infrastructure.Monitoring.ResourceSnapshot? _taskSnapshot;
     private DispatcherTimer? _resourceTimer;
     private bool _resourceSampling;
 
     private void SyncResourceMonitor(AppSettings s)
     {
-        // The entry lives in the menu; if the feature is switched off while the panel is open, close it.
         if (!s.ShowResourceMonitor)
-            _resourceWindow?.Close();
-    }
-
-    private void ShowResourceMonitorPanel()
-    {
-        var s = _currentConfig.Settings;
-        _resourceService ??= _services.GetService<RadialLauncher.Infrastructure.Monitoring.ResourceMonitorService>();
-        if (_resourceService is null)
-            return;
-
-        if (_resourceWindow is not null)
-        {
-            _resourceWindow.ShowMonitor();
-            return;
-        }
-
-        var window = new ResourceMonitorWindow(program => AfterEndTask(_resourceService.EndTask(program.Name, program.Pids)));
-        _resourceWindow = window;
-        window.ApplySettings(s, ConsoleStyles.IsConsole(s.MenuStyle) ? s.ConsoleStyleFor(s.MenuStyle) : null);
-
-        _resourceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _resourceTimer.Tick += (_, _) => SampleResources();
-        window.Closed += (_, _) =>
         {
             _resourceTimer?.Stop();
             _resourceTimer = null;
-            if (ReferenceEquals(_resourceWindow, window))
-                _resourceWindow = null;
-            ScheduleMemoryTrim();
-        };
+            _taskSnapshot = null;
+            return;
+        }
 
-        window.ShowMonitor();
-        SampleResources();                      // primes the CPU / network deltas
+        _resourceService ??= _services.GetService<RadialLauncher.Infrastructure.Monitoring.ResourceMonitorService>();
+        if (_resourceService is null || _resourceTimer is not null)
+            return;
+
+        // Sampling only while a menu is on screen keeps the idle cost at zero; the list is primed when the menu opens.
+        _radialMenuViewModel.TaskManagerProvider = BuildTaskManagerCategory;
+        _resourceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _resourceTimer.Tick += (_, _) => { if (IsAnyMenuVisible()) SampleResources(); };
         _resourceTimer.Start();
-        _ = Task.Delay(1100).ContinueWith(_ => Dispatcher.UIThread.Post(SampleResources));
     }
 
     private void SampleResources()
     {
         var service = _resourceService;
-        if (service is null || _resourceSampling || _resourceWindow is null)
+        if (service is null || _resourceSampling)
             return;
 
         _resourceSampling = true;
@@ -418,7 +381,12 @@ public sealed class AppCoordinator
             try
             {
                 var snapshot = service.Sample();
-                Dispatcher.UIThread.Post(() => _resourceWindow?.Update(snapshot));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _taskSnapshot = snapshot;
+                    if (IsAnyMenuVisible() && _currentConfig.Settings.ShowResourceMonitor)
+                        _radialMenuViewModel.RefreshTaskManager();
+                });
             }
             catch (Exception ex)
             {
@@ -431,11 +399,101 @@ public sealed class AppCoordinator
         });
     }
 
-    private string AfterEndTask(string message)
+    private static string FormatBytes(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / (double)(1L << 20):0} MB";
+
+    private MenuNode? BuildTaskManagerCategory()
     {
-        Dispatcher.UIThread.Post(SampleResources, DispatcherPriority.Background); // refresh the lists right away
-        return message;
+        if (_taskSnapshot is null)
+        {
+            SampleResources();
+            _ = Task.Delay(1200).ContinueWith(_ => Dispatcher.UIThread.Post(SampleResources));
+        }
+
+        var node = new MenuNode { Name = "Task manager", IconPath = "builtin:desktop", Type = MenuNodeType.Category, IsEnabled = true };
+        var snap = _taskSnapshot;
+        if (snap is null)
+        {
+            node.Children.Add(new MenuNode { Name = "Reading running programs…", IconPath = "builtin:desktop", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
+            return node;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var list in new[] { snap.Ram, snap.Cpu, snap.Gpu, snap.Network })
+        foreach (var p in list)
+        {
+            if (!seen.Add(p.Name))
+                continue;
+            var parts = new List<string> { $"CPU {p.CpuPercent:0}%", $"RAM {FormatBytes(p.RamBytes)}" };
+            if (p.GpuPercent >= 1)
+                parts.Add($"GPU {p.GpuPercent:0}%");
+            if (p.NetBytesPerSecond >= 1024)
+                parts.Add($"Net {p.NetBytesPerSecond / 1024:0} KB/s");
+            node.Children.Add(new MenuNode
+            {
+                Name = $"{p.Name} — {string.Join(" · ", parts)}",
+                IconPath = "builtin:app",
+                Type = MenuNodeType.App,
+                IsEnabled = true,
+                AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = p.Name + "|" + string.Join(",", p.Pids) }
+            });
+        }
+
+        node.Children = node.Children.Take(20).ToList();
+        return node;
     }
+
+    private async Task<LaunchResult> EndTaskWithConfirmationAsync(string command, string label)
+    {
+        var parts = command.Split('|', 2);
+        if (parts.Length < 2 || _resourceService is null)
+            return LaunchResult.Ok();
+
+        var name = parts[0];
+        var pids = parts[1].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToList();
+        var confirmed = await ConfirmAsync($"End {name}?", "Unsaved work in this program will be lost.", "End task");
+        if (confirmed)
+        {
+            var message = _resourceService.EndTask(name, pids);
+            ShowToast("Task manager", message);
+            Dispatcher.UIThread.Post(SampleResources, DispatcherPriority.Background);
+        }
+
+        return LaunchResult.Ok();
+    }
+
+    private Task<bool> ConfirmAsync(string title, string text, string yesLabel) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        Window dialog = null!;
+        var yes = new Button { Content = yesLabel, MinWidth = 100, MinHeight = 44 };
+        var no = new Button { Content = AppStrings.Cancel, MinWidth = 100, MinHeight = 44 };
+        yes.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
+        no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+        var card = new Border
+        {
+            Width = 380,
+            Padding = new Thickness(22),
+            CornerRadius = new CornerRadius(14),
+            Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
+            {
+                Spacing = 14,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 },
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } }
+                }
+            }
+        };
+        card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+        dialog = DialogOverlay.Create(title, card, _currentConfig.Settings, _capabilities);
+        dialog.Closed += (_, _) => tcs.TrySetResult(false);
+        dialog.Show();
+        WindowFocusHelper.BringToFront(dialog, no);
+        return await tcs.Task;
+    });
 
     // ── Floating control (media / remote / mouse / keyboard panel) ──
     private FloatingControlWindow? _floatingWindow;
@@ -447,9 +505,6 @@ public sealed class AppCoordinator
         {
             _floatingControllerActive = false;
             _floatingWindow?.Close();
-        _resourceTimer?.Stop();
-        _resourceWindow?.Close();
-        _resourceService?.Dispose();
             _floatingWindow = null;
             return;
         }
@@ -529,25 +584,6 @@ public sealed class AppCoordinator
         return map.TryGetValue(buttonKey, out var action) ? action : ControllerAction.None;
     }
 
-    private void RouteButtonToResourceMonitor(string buttonKey, AppSettings settings)
-    {
-        if (_resourceWindow is null)
-            return;
-
-        switch (ResolveControllerAction(settings, buttonKey))
-        {
-            case ControllerAction.NavigateUp: _resourceWindow.Navigate(MenuNavAction.Up); break;
-            case ControllerAction.NavigateDown: _resourceWindow.Navigate(MenuNavAction.Down); break;
-            case ControllerAction.NavigateLeft: _resourceWindow.Navigate(MenuNavAction.Left); break;
-            case ControllerAction.NavigateRight: _resourceWindow.Navigate(MenuNavAction.Right); break;
-            case ControllerAction.Confirm: _resourceWindow.ActivateSelected(); break;
-            case ControllerAction.Back:
-            case ControllerAction.CloseMenu:
-                _resourceWindow.Close();
-                break;
-        }
-    }
-
     /// <summary>While the floating control owns the controller: D-pad moves, confirm presses, bumpers change tab.</summary>
     private void RouteButtonToFloatingControl(string buttonKey, AppSettings settings)
     {
@@ -574,10 +610,11 @@ public sealed class AppCoordinator
     {
         var settings = _currentConfig.Settings;
 
-        // The task manager panel owns the controller while it is open.
-        if (_resourceWindow?.IsVisible == true)
+        // The loading screen goes away with the controller's back button.
+        if (_loadingWindow?.IsVisible == true)
         {
-            RouteButtonToResourceMonitor(buttonKey, settings);
+            if (ResolveControllerAction(settings, buttonKey) is ControllerAction.Back or ControllerAction.CloseMenu)
+                Dispatcher.UIThread.Post(HideLoadingScreen);
             return;
         }
 
@@ -897,6 +934,7 @@ public sealed class AppCoordinator
         SyncCornerDocks();
         SyncFloatingControl(_currentConfig.Settings);
         SyncResourceMonitor(_currentConfig.Settings);
+        StartBackgroundSoundWatcher();
         await InitUserProfilesAsync();
         ScheduleMemoryTrim(10);
         StartProfileMonitorTimer();
@@ -932,8 +970,7 @@ public sealed class AppCoordinator
                 var res = await _updateCheck.CheckForUpdatesAsync(_currentConfig.Settings.UpdateCheckUrl);
                 if (res.IsUpdateAvailable && !string.IsNullOrWhiteSpace(res.LatestVersion))
                 {
-                    Dispatcher.UIThread.Post(() =>
-                        ShowToast("Update Available", $"RadialLauncher {res.LatestVersion} is available (current: {res.CurrentVersion})."));
+                    Dispatcher.UIThread.Post(() => _ = PromptInstallUpdateAsync(res));
                 }
             });
         }
@@ -1034,7 +1071,7 @@ public sealed class AppCoordinator
                 if (_currentConfig.Settings.RunInBackground)
                     return;
                 if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
-                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _consoleWindow is not null || _resourceWindow is not null || _manageWindow is not null ||
+                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _consoleWindow is not null || _manageWindow is not null ||
                     _helpWindow is not null || _floatingWindow is not null)
                     return;
                 if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -1612,6 +1649,171 @@ public sealed class AppCoordinator
         WindowFocusHelper.BringToFront(_helpWindow);
     }
 
+    // ── Background sound while a menu is open ──
+    private readonly BackgroundSoundService _bgSound = new();
+    private DispatcherTimer? _bgSoundTimer;
+
+    private void StartBackgroundSoundWatcher()
+    {
+        if (_bgSoundTimer is not null)
+            return;
+        _bgSoundTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _bgSoundTimer.Tick += (_, _) =>
+        {
+            var s = _currentConfig.Settings;
+            string? path = null;
+            if (IsAnyMenuVisible() && _loadingWindow?.IsVisible != true)
+            {
+                var effective = _capabilities.ResolveEffectiveStyle(s.MenuStyle);
+                if (ConsoleStyles.IsConsole(effective) && s.ConsoleStyleFor(effective).BackgroundSoundPath is { Length: > 0 } themed && File.Exists(themed))
+                    path = themed;
+                else if (s.EnableMenuBackgroundSound && File.Exists(s.MenuBackgroundSoundPath))
+                    path = s.MenuBackgroundSoundPath;
+            }
+
+            if (path is null)
+            {
+                if (_bgSound.IsPlaying)
+                    _bgSound.Stop();
+            }
+            else
+            {
+                _bgSound.Start(path);
+            }
+        };
+        _bgSoundTimer.Start();
+    }
+
+    // ── Loading screen after launching an app ──
+    private LoadingScreenWindow? _loadingWindow;
+    private CancellationTokenSource? _loadingCts;
+
+    private void ShowLoadingScreen(string appName)
+    {
+        HideLoadingScreen();
+        var window = new LoadingScreenWindow(_currentConfig.Settings, appName);
+        _loadingWindow = window;
+        _loadingCts = new CancellationTokenSource();
+        var cts = _loadingCts;
+        window.Dismissed += () => cts.Cancel();
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_loadingWindow, window))
+                _loadingWindow = null;
+            cts.Cancel();
+        };
+        window.Show();
+        WindowFocusHelper.BringToFront(window, window);
+    }
+
+    private void HideLoadingScreen()
+    {
+        _loadingCts?.Cancel();
+        _loadingWindow?.Close();
+        _loadingWindow = null;
+    }
+
+    private async Task WatchForAppAsync(HashSet<int> baseline, string? exeName)
+    {
+        var cts = _loadingCts;
+        if (cts is null)
+            return;
+
+        var started = DateTime.UtcNow;
+        var seconds = Math.Clamp(_currentConfig.Settings.LoadingScreenSeconds, 3, 120);
+        await AppAppearanceWatcher.WaitAsync(baseline, exeName, TimeSpan.FromSeconds(seconds), cts.Token);
+
+        // keep the page up a moment so it never just flashes
+        var shown = DateTime.UtcNow - started;
+        if (shown < TimeSpan.FromSeconds(1.5) && !cts.IsCancellationRequested)
+            await Task.Delay(TimeSpan.FromSeconds(1.5) - shown);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (ReferenceEquals(_loadingCts, cts))
+                HideLoadingScreen();
+        });
+    }
+
+    /// <summary>Set by the coordinator so the Settings window can start the same download-and-install flow.</summary>
+    public static Func<UpdateCheckResult, Task>? UpdateInstallHandler { get; private set; }
+
+    /// <summary>"A new version exists - download and install it?" Yes: download, replace the files and restart.</summary>
+    public Task PromptInstallUpdateAsync(UpdateCheckResult res)
+    {
+        UpdateInstallHandler = PromptInstallUpdateAsync;
+        return Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            Window dialog = null!;
+            var canInstall = !string.IsNullOrWhiteSpace(res.DownloadUrl);
+            var yes = new Button { Content = canInstall ? "Download && install" : "Open release page", MinWidth = 150, MinHeight = 44 };
+            var no = new Button { Content = "Later", MinWidth = 100, MinHeight = 44 };
+            var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsVisible = false, Height = 8 };
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, IsVisible = false };
+            var notes = string.IsNullOrWhiteSpace(res.Notes) ? "" : (res.Notes!.Length > 500 ? res.Notes[..500] + "…" : res.Notes);
+
+            no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+            yes.Click += async (_, _) =>
+            {
+                if (!canInstall)
+                {
+                    try { Process.Start(new ProcessStartInfo { FileName = res.ReleaseUrl ?? "", UseShellExecute = true }); } catch { }
+                    tcs.TrySetResult(false);
+                    dialog.Close();
+                    return;
+                }
+
+                yes.IsEnabled = false;
+                no.IsEnabled = false;
+                progress.IsVisible = true;
+                status.IsVisible = true;
+                status.Text = "Downloading…";
+                var (ok, message) = await UpdateInstaller.PrepareAsync(res.DownloadUrl!, new Progress<double>(p => progress.Value = p));
+                status.Text = message;
+                if (ok && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
+                {
+                    await Task.Delay(600);
+                    tcs.TrySetResult(true);
+                    dialog.Close();
+                    Quit(lifetime);
+                    return;
+                }
+
+                no.IsEnabled = true;
+                no.Content = AppStrings.Cancel;
+            };
+
+            var card = new Border
+            {
+                Width = 440,
+                Padding = new Thickness(22),
+                CornerRadius = new CornerRadius(14),
+                Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
+                BorderThickness = new Thickness(1.5),
+                Child = new StackPanel
+                {
+                    Spacing = 12,
+                    Children =
+                    {
+                        new TextBlock { Text = $"RadialLauncher {res.LatestVersion} is available", FontSize = 17, FontWeight = FontWeight.SemiBold },
+                        new TextBlock { Text = $"You have {res.CurrentVersion}. Download and install the new version now? The app restarts when it is done.", TextWrapping = TextWrapping.Wrap, Opacity = 0.85 },
+                        new TextBlock { Text = notes, TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12, IsVisible = notes.Length > 0 },
+                        progress,
+                        status,
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } }
+                    }
+                }
+            };
+            card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+            dialog = DialogOverlay.Create("Update available", card, _currentConfig.Settings, _capabilities);
+            dialog.Closed += (_, _) => tcs.TrySetResult(false);
+            dialog.Show();
+            WindowFocusHelper.BringToFront(dialog, no);
+            await tcs.Task;
+        });
+    }
+
     /// <summary>Quit from the tray menu; asks first when "Confirm before quitting" is on.</summary>
     public async void RequestQuit(IClassicDesktopStyleApplicationLifetime lifetime)
     {
@@ -1657,6 +1859,7 @@ public sealed class AppCoordinator
 
     public void Quit(IClassicDesktopStyleApplicationLifetime lifetime)
     {
+        _bgSound.Stop();
         _consoleWindow?.Close();
         _floatingWindow?.Close();
         _carouselWindow?.Close();
@@ -1713,10 +1916,9 @@ public sealed class AppCoordinator
         {
             result = await HandleTimerActionAsync(node.AppDetails.Command);
         }
-        else if (node.AppDetails.LaunchType == LaunchType.OpenResourceMonitor)
+        else if (node.AppDetails.LaunchType == LaunchType.EndTask)
         {
-            await Dispatcher.UIThread.InvokeAsync(ShowResourceMonitorPanel);
-            result = LaunchResult.Ok();
+            result = await EndTaskWithConfirmationAsync(node.AppDetails.Command, node.Name);
         }
         else if (node.AppDetails.LaunchType == LaunchType.FocusAction)
         {
@@ -1755,9 +1957,26 @@ public sealed class AppCoordinator
         }
         else
         {
+            var wantLoading = _currentConfig.Settings.ShowLoadingScreen &&
+                              node.AppDetails.LaunchType is LaunchType.Executable or LaunchType.Flatpak or LaunchType.DesktopOrUrl or LaunchType.ShellCommand;
+            HashSet<int>? baseline = null;
+            if (wantLoading)
+            {
+                baseline = await Task.Run(AppAppearanceWatcher.Baseline);
+                await Dispatcher.UIThread.InvokeAsync(() => ShowLoadingScreen(node.Name));
+            }
+
             result = await _processLauncher.LaunchAsync(node.AppDetails);
             if (result.Success)
                 await _launchHistory.RecordLaunchAsync(node);
+
+            if (wantLoading)
+            {
+                if (result.Success)
+                    _ = WatchForAppAsync(baseline!, AppAppearanceWatcher.ExeNameFrom(node.AppDetails.Command));
+                else
+                    await Dispatcher.UIThread.InvokeAsync(HideLoadingScreen);
+            }
         }
 
         if (result.Success && _currentConfig.Settings.ShowLaunchToast)

@@ -22,6 +22,14 @@ public sealed partial class ConsoleStyleViewModel : ObservableObject
     [ObservableProperty] private string _text = "#FFFFFF";
     [ObservableProperty] private int _cornerRadiusPx;
     [ObservableProperty] private int _tileSizePx;
+    [ObservableProperty] private string _startupVideoPath = string.Empty;
+    [ObservableProperty] private string _backgroundSoundPath = string.Empty;
+
+    public bool HasBackgroundSound => !string.IsNullOrWhiteSpace(BackgroundSoundPath);
+    public string BackgroundSoundLabel => HasBackgroundSound ? System.IO.Path.GetFileName(BackgroundSoundPath) : "No background sound";
+
+    public bool HasStartupVideo => !string.IsNullOrWhiteSpace(StartupVideoPath);
+    public string StartupVideoLabel => HasStartupVideo ? System.IO.Path.GetFileName(StartupVideoPath) : "No startup video";
 
     public bool IsCustomized => !ToSettings().SameAs(ConsoleStyles.Default(Style));
     public string CustomizedLabel => IsCustomized ? "Customised" : "Console default";
@@ -46,6 +54,8 @@ public sealed partial class ConsoleStyleViewModel : ObservableObject
         Text = v.Text;
         CornerRadiusPx = v.CornerRadiusPx;
         TileSizePx = v.TileSizePx;
+        StartupVideoPath = v.StartupVideoPath ?? string.Empty;
+        BackgroundSoundPath = v.BackgroundSoundPath ?? string.Empty;
         _loading = was;
         OnPropertyChanged(nameof(IsCustomized));
         OnPropertyChanged(nameof(CustomizedLabel));
@@ -59,7 +69,9 @@ public sealed partial class ConsoleStyleViewModel : ObservableObject
         Card = Card?.Trim() ?? string.Empty,
         Text = Text?.Trim() ?? string.Empty,
         CornerRadiusPx = CornerRadiusPx,
-        TileSizePx = TileSizePx
+        TileSizePx = TileSizePx,
+        StartupVideoPath = StartupVideoPath ?? string.Empty,
+        BackgroundSoundPath = BackgroundSoundPath ?? string.Empty
     };
 
     private void Edited()
@@ -77,11 +89,35 @@ public sealed partial class ConsoleStyleViewModel : ObservableObject
     partial void OnTextChanged(string value) => Edited();
     partial void OnCornerRadiusPxChanged(int value) => Edited();
     partial void OnTileSizePxChanged(int value) => Edited();
+    partial void OnStartupVideoPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasStartupVideo));
+        OnPropertyChanged(nameof(StartupVideoLabel));
+        Edited();
+    }
+
+    partial void OnBackgroundSoundPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasBackgroundSound));
+        OnPropertyChanged(nameof(BackgroundSoundLabel));
+        Edited();
+    }
+
+    [RelayCommand]
+    private void ClearBackgroundSound() => BackgroundSoundPath = string.Empty;
+
+    [RelayCommand]
+    private void ClearStartupVideo() => StartupVideoPath = string.Empty;
 
     [RelayCommand]
     private void ResetToConsoleDefault()
     {
-        Load(ConsoleStyles.Default(Style));
+        var video = StartupVideoPath;
+        var defaults = ConsoleStyles.Default(Style);
+        var sound = BackgroundSoundPath;
+        defaults.StartupVideoPath = video;
+        defaults.BackgroundSoundPath = sound;        // a reset restores colours, not the uploaded video
+        Load(defaults);
         _changed();
     }
 

@@ -25,6 +25,8 @@ public partial class ManageViewModel
     partial void OnResourceMonitorScalePercentChanged(int value) => MarkDirty();
 
     public ObservableCollection<ConsoleStyleViewModel> ConsoleStyleItems { get; } = new();
+    public ObservableCollection<ConsoleStyleViewModel> LauncherStyleItems { get; } = new();
+    private IEnumerable<ConsoleStyleViewModel> AllShellStyleItems => ConsoleStyleItems.Concat(LauncherStyleItems);
 
     private void LoadConsoleFromSettings(AppSettings s)
     {
@@ -35,8 +37,11 @@ public partial class ManageViewModel
         _resourceMonitorScalePercent = s.ResourceMonitorScalePercent;
 
         ConsoleStyleItems.Clear();
-        foreach (var style in ConsoleStyles.All)
+        LauncherStyleItems.Clear();
+        foreach (var style in ConsoleStyles.Consoles)
             ConsoleStyleItems.Add(new ConsoleStyleViewModel(style, s.ConsoleStyleFor(style), OnConsoleStyleEdited, UseConsoleStyle));
+        foreach (var style in ConsoleStyles.Launchers)
+            LauncherStyleItems.Add(new ConsoleStyleViewModel(style, s.ConsoleStyleFor(style), OnConsoleStyleEdited, UseConsoleStyle));
     }
 
     private void NotifyConsoleLoaded()
@@ -57,7 +62,7 @@ public partial class ManageViewModel
         settings.ResourceMonitorScalePercent = ResourceMonitorScalePercent;
 
         // Only palettes that differ from the console's own look are stored; the rest keep following the built-in defaults.
-        settings.ConsoleStyles = ConsoleStyleItems
+        settings.ConsoleStyles = AllShellStyleItems
             .Where(i => i.IsCustomized)
             .ToDictionary(i => ConsoleStyles.Key(i.Style), i => i.ToSettings());
     }

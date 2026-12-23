@@ -3,6 +3,7 @@
         xmlns:controls="using:RadialLauncher.App.Controls"
         xmlns:res="clr-namespace:RadialLauncher.App.Resources"
         xmlns:vm="using:RadialLauncher.App.ViewModels"
+        xmlns:models="using:RadialLauncher.Core.Models"
         x:Class="RadialLauncher.App.Views.ManageWindow"
         x:DataType="vm:ManageViewModel"
         Title="RadialLauncher — Manage &amp; Settings"
@@ -221,6 +222,8 @@
                     <TextBlock Text="Delete" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
+                <ToggleSwitch IsChecked="{Binding MenuOrderPerTheme, Mode=TwoWay}" OnContent="Order: per theme" OffContent="Order: all themes" MinHeight="48" Margin="0,0,10,4" VerticalAlignment="Center"
+                              ToolTip.Tip="Off: one order of icons and folders shared by every theme. On: the order you set now is saved only for the selected theme (Settings → Themes → Menu style)." />
                 <Button Command="{Binding MoveUpCommand}" IsEnabled="{Binding HasSelection}" MinHeight="48" Margin="0,0,6,4" ToolTip.Tip="Move Up">
                   <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowUp}" Width="16" Height="16" />
                 </Button>
@@ -295,6 +298,24 @@
               <Border Grid.Column="1" Classes="card" Padding="18">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
                   <StackPanel Spacing="14">
+                  <Expander Header="Built-in categories (Power, Media, Task manager…)" IsExpanded="{Binding IsSelectedSystemPlaceholder, Mode=OneWay}">
+                    <StackPanel Spacing="6" Margin="0,6,0,0">
+                      <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                                 Text="Choose which built-in categories exist (all themes) and which of them the theme selected in Settings → Themes → Menu style shows. Move them with Move Up / Move Down like your own items." />
+                      <TextBlock Text="{Binding SelectedThemeName, StringFormat='Current theme: {0}'}" FontWeight="SemiBold" />
+                      <ItemsControl ItemsSource="{Binding SystemCategoryToggles}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SystemCategoryToggle">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14" Margin="0,2">
+                              <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
+                              <CheckBox Grid.Column="1" Content="Enabled" IsChecked="{Binding Enabled, Mode=TwoWay}" MinHeight="36" />
+                              <CheckBox Grid.Column="2" Content="In this theme" IsChecked="{Binding InTheme, Mode=TwoWay}" IsEnabled="{Binding Enabled}" MinHeight="36" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Expander>
                   <StackPanel Spacing="8" IsVisible="{Binding IsSelectedSystemPlaceholder}">
                     <TextBlock Text="Built-in category" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock TextWrapping="Wrap" Opacity="0.85"
@@ -1162,6 +1183,89 @@
                                   <TextBlock Grid.Row="1" Text="{Binding CornerRadiusPx, StringFormat='Roundness ({0} px)'}" VerticalAlignment="Center" />
                                   <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="2" Value="{Binding CornerRadiusPx, Mode=TwoWay}" />
                                 </Grid>
+                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
+                                  <TextBlock Text="Startup video" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding StartupVideoLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeVideoClicked" MinHeight="34" />
+                                  <Button Grid.Column="3" Content="Preview" Click="OnPreviewThemeVideoClicked" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
+                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearStartupVideoCommand}" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
+                                </Grid>
+                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
+                                  <TextBlock Text="Menu background sound" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding BackgroundSoundLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeSoundClicked" MinHeight="34" />
+                                  <Button Grid.Column="3" Content="Preview" Tag="theme" Click="OnPreviewMenuSoundClicked" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
+                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearBackgroundSoundCommand}" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
+                                </Grid>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+
+                <TabItem Header="Launcher styles">
+                  <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                    <StackPanel Spacing="14" Margin="4,10,18,48">
+                      <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                                 Text="Menus that imitate game-store launchers: Xbox app, Steam Big Picture, Rockstar, GOG Galaxy, Epic Games, Ubisoft Connect, EA app and Battle.net. Each starts with that launcher's own colours; change any colour (type #RRGGBB, or #AARRGGBB for see-through), the tile size or the roundness, or press Reset to get the console look back. Pick the style in Appearance &amp; Fonts → Menu style, or from the tray icon." />
+                      <ItemsControl ItemsSource="{Binding LauncherStyleItems}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:ConsoleStyleViewModel">
+                            <Border Classes="card" Margin="0,0,0,12">
+                              <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                  <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" />
+                                  </StackPanel>
+                                  <Button Grid.Column="1" Content="Use this style" Command="{Binding UseThisStyleCommand}" Classes="accent" MinHeight="36" VerticalAlignment="Top" />
+                                  <Button Grid.Column="2" Content="Reset to console default" Command="{Binding ResetToConsoleDefaultCommand}" MinHeight="36" VerticalAlignment="Top" />
+                                </Grid>
+                                <TextBlock Text="{Binding CustomizedLabel}" FontSize="11.5" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="170,40,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+                                  <TextBlock Grid.Row="0" Text="Background (top)" VerticalAlignment="Center" />
+                                  <Border Grid.Row="0" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding BackgroundTop}" />
+                                  <TextBox Grid.Row="0" Grid.Column="2" Text="{Binding BackgroundTop, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="1" Text="Background (bottom)" VerticalAlignment="Center" />
+                                  <Border Grid.Row="1" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding BackgroundBottom}" />
+                                  <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding BackgroundBottom, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="2" Text="Accent / selection" VerticalAlignment="Center" />
+                                  <Border Grid.Row="2" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Accent}" />
+                                  <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Accent, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="3" Text="Tiles / panels" VerticalAlignment="Center" />
+                                  <Border Grid.Row="3" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Card}" />
+                                  <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Card, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="4" Text="Text" VerticalAlignment="Center" />
+                                  <Border Grid.Row="4" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Text}" />
+                                  <TextBox Grid.Row="4" Grid.Column="2" Text="{Binding Text, Mode=TwoWay}" MinHeight="34" />
+                                </Grid>
+                                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+                                  <TextBlock Grid.Row="0" Text="{Binding TileSizePx, StringFormat='Tile size ({0} px)'}" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="0" Grid.Column="1" Minimum="72" Maximum="280" TickFrequency="8" Value="{Binding TileSizePx, Mode=TwoWay}" />
+                                  <TextBlock Grid.Row="1" Text="{Binding CornerRadiusPx, StringFormat='Roundness ({0} px)'}" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="2" Value="{Binding CornerRadiusPx, Mode=TwoWay}" />
+                                </Grid>
+                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
+                                  <TextBlock Text="Startup video" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding StartupVideoLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeVideoClicked" MinHeight="34" />
+                                  <Button Grid.Column="3" Content="Preview" Click="OnPreviewThemeVideoClicked" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
+                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearStartupVideoCommand}" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
+                                </Grid>
+                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
+                                  <TextBlock Text="Menu background sound" VerticalAlignment="Center" />
+                                  <TextBlock Grid.Column="1" Text="{Binding BackgroundSoundLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeSoundClicked" MinHeight="34" />
+                                  <Button Grid.Column="3" Content="Preview" Tag="theme" Click="OnPreviewMenuSoundClicked" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
+                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearBackgroundSoundCommand}" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
+                                </Grid>
                               </StackPanel>
                             </Border>
                           </DataTemplate>
@@ -1347,6 +1451,12 @@
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
                             <TextBlock Text="Add Sound(s)" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Click="OnAddMediaVideoClicked" MinHeight="44" Margin="0,0,8,6">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{x:Static controls:BuiltInIcons.AppPlay}" Width="14" Height="14" />
+                            <TextBlock Text="Add Video(s)" VerticalAlignment="Center" />
                           </StackPanel>
                         </Button>
                         <Button Click="OnManageSplashAssetsClicked" MinHeight="44" Margin="0,0,8,6">
@@ -1609,6 +1719,38 @@
                 </StackPanel>
               </Border>
 
+              <!-- Menu background sound -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Menu background sound" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="Loops a sound while any menu is open and stops when it closes. Upload files here or in the Media tab. A sound chosen for a console / launcher under Settings → Themes plays instead of this one while that style is active." />
+                  <CheckBox Content="Play a background sound while the menu is open" IsChecked="{Binding EnableMenuBackgroundSound, Mode=TwoWay}" MinHeight="44" />
+                  <StackPanel Spacing="8" IsVisible="{Binding EnableMenuBackgroundSound}">
+                    <ComboBox ItemsSource="{Binding BackgroundSoundOptions}" SelectedItem="{Binding MenuBackgroundSoundPath, Mode=TwoWay}" MinWidth="320" MinHeight="44" PlaceholderText="Choose an uploaded sound" />
+                    <WrapPanel>
+                      <Button Content="Upload sound…" Click="OnUploadMenuSoundClicked" MinHeight="44" Margin="0,0,8,4" />
+                      <Button Content="Preview (4 s)" Tag="global" Click="OnPreviewMenuSoundClicked" MinHeight="44" Margin="0,0,8,4" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding MenuBackgroundSoundLabel}" Opacity="0.7" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Loading screen -->
+              <Border Classes="card">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Loading screen" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="When you open an app from the menu, a full-screen loading page in the look of the current theme is shown while the app starts. RadialLauncher watches the running programs and their memory and hides the page as soon as the app appears. Backspace, Escape or the controller's back button hides it at any time." />
+                  <CheckBox Content="Show a loading screen while an app starts" IsChecked="{Binding ShowLoadingScreen, Mode=TwoWay}" MinHeight="44" />
+                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowLoadingScreen}">
+                    <TextBlock Grid.Column="0" Text="{Binding LoadingScreenSeconds, StringFormat='Hide after at most ({0} s)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="3" Maximum="120" TickFrequency="1" Value="{Binding LoadingScreenSeconds, Mode=TwoWay}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+
               <!-- Notifications & quitting -->
               <Border Classes="card">
                 <StackPanel Spacing="14">
@@ -1666,27 +1808,8 @@
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Run in background" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep running in system tray / menu bar when windows close" IsChecked="{Binding RunInBackground, Mode=TwoWay}" MinHeight="48" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Power Menu" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="2" Grid.Column="1" Content="Show OS Power category (Shutdown, Restart, Sleep, etc.)" IsChecked="{Binding ShowPowerMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Media Controls" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="3" Grid.Column="1" Content="Show Media category (Play/Pause, Next, Previous, Volume)" IsChecked="{Binding ShowMediaControls, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Recent Launches" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="4" Grid.Column="1" Content="Show Recent category with recently launched apps" IsChecked="{Binding ShowRecentMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Running Apps" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="5" Grid.Column="1" Content="Show Running category to switch between open apps" IsChecked="{Binding ShowRunningApps, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Timer / Pomodoro" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="6" Grid.Column="1" Content="Show Timer category with live countdown in the center hub" IsChecked="{Binding ShowTimerMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Presentation / Focus" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="7" Grid.Column="1" Content="Show Present / Focus category (DND + hide corner docks)" IsChecked="{Binding ShowFocusMenu, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Audio &amp; Display Devices" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="8" Grid.Column="1" Content="Show Devices category (mic mute, audio outputs, target display)" IsChecked="{Binding ShowDeviceSwitcherMenu, Mode=TwoWay}" MinHeight="48" />
-
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Built-in categories" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Opacity="0.85" Text="Power, Media, Recent, Running apps, Timer, Present / Focus, Devices, Games and Task manager are now switched on or off, and chosen per theme, in the Menu editor (Built-in categories)." />
                     <TextBlock Grid.Row="9" Grid.Column="0" Text="Show date and time" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="9" Grid.Column="1" Content="Show live system date and time in all menu styles" IsChecked="{Binding ShowDateAndTime, Mode=TwoWay}" MinHeight="48" />
 
@@ -1732,20 +1855,6 @@
                       <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                                  Text="Hold these buttons together to send the controller to the floating control (D-pad moves, confirm presses, bumpers switch tabs) and again to give it back. None = mouse and touch only." />
                     </StackPanel>
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card: Most consuming hardware -->
-              <Border Classes="card">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Most consuming hardware (Task manager)" FontSize="17" FontWeight="SemiBold" />
-                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
-                             Text="Adds a Task manager entry to the menu, like Power (you can move it in the Menu editor). Opening it shows the 3 programs using the most CPU, RAM, GPU and network. Every program appears in one list only (a game that tops both GPU and RAM is listed under GPU). Each has an End task button that asks twice. You can use it with the mouse, keyboard or controller: arrows / D-pad to move, confirm to press, Esc / back to close. Works on Windows, Linux and macOS; macOS does not report GPU use per program, and Windows reports disk + network traffic together." />
-                  <CheckBox Content="Add the Task manager to the menu" IsChecked="{Binding ShowResourceMonitor, Mode=TwoWay}" MinHeight="44" />
-                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowResourceMonitor}">
-                    <TextBlock Grid.Column="0" Text="{Binding ResourceMonitorScalePercent, StringFormat='Size ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Column="1" Minimum="60" Maximum="250" TickFrequency="10" Value="{Binding ResourceMonitorScalePercent, Mode=TwoWay}" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -1832,15 +1941,46 @@
               <Border Classes="card">
                 <StackPanel Spacing="12">
                   <TextBlock Text="Startup Splash Screen" FontSize="17" FontWeight="SemiBold" />
-                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Splash screen image" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="0" Grid.Column="1" Content="Show random splash image on startup" IsChecked="{Binding EnableSplashImage, Mode=TwoWay}" MinHeight="44" />
 
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Splash screen sound" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="1" Grid.Column="1" Content="Play random splash sound on startup" IsChecked="{Binding EnableSplashSound, Mode=TwoWay}" MinHeight="44" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Splash assets" VerticalAlignment="Center" />
-                    <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Splash animation" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
+                      <CheckBox Content="Show an animation instead of an image" IsChecked="{Binding EnableSplashAnimation, Mode=TwoWay}" MinHeight="44" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding EnableSplashAnimation}">
+                        <ComboBox ItemsSource="{Binding SplashAnimationItems}" SelectedItem="{Binding SelectedSplashAnimation, Mode=TwoWay}" MinWidth="260" MinHeight="44">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:SplashAnimationInfo">
+                              <TextBlock Text="{Binding Name}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Content="Preview" Click="OnPreviewSplashAnimationClicked" MinHeight="44" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding SelectedSplashAnimation.Description}" IsVisible="{Binding EnableSplashAnimation}" Opacity="0.7" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Splash video" VerticalAlignment="Center" />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8">
+                      <CheckBox Content="Play a video, borderless and full screen, when the app starts" IsChecked="{Binding EnableSplashVideo, Mode=TwoWay}" MinHeight="44" />
+                      <StackPanel IsVisible="{Binding EnableSplashVideo}" Spacing="8">
+                        <ComboBox ItemsSource="{Binding SplashVideoOptions}" SelectedItem="{Binding SplashVideoPath, Mode=TwoWay}" MinWidth="320" MinHeight="44" PlaceholderText="Choose an uploaded video" />
+                        <WrapPanel>
+                          <Button Content="Upload video…" Click="OnAddSplashVideoClicked" MinHeight="44" Margin="0,0,8,4" />
+                          <Button Content="Preview" Click="OnPreviewSplashVideoClicked" MinHeight="44" Margin="0,0,8,4" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding SplashVideoLabel}" Opacity="0.7" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.65" FontSize="11.5"
+                                   Text="Any key, click or controller button skips it. A startup video chosen under Settings → Themes for the current console / launcher style plays instead of this one. Needs the free VLC player installed (videolan.org)." />
+                      </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Splash assets" VerticalAlignment="Center" />
+                    <WrapPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal">
                       <Button Click="OnAddSplashImageClicked" MinHeight="44" Margin="0,0,8,4">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Data="{x:Static controls:BuiltInIcons.PhotoIcon}" Width="14" Height="14" />
@@ -2282,6 +2422,7 @@
                           <TextBlock Text="{Binding UpdateStatusText}" TextWrapping="Wrap" />
                           <WrapPanel Orientation="Horizontal">
                             <Button Content="Check now" Command="{Binding CheckUpdatesNowCommand}" MinHeight="40" Margin="0,0,8,0" />
+                            <Button Content="Download &amp; install" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding HasInstallableUpdate}" Classes="accent" MinHeight="40" Margin="0,0,8,0" />
                             <Button Content="Open release page" Click="OnOpenUpdateLinkClicked" IsVisible="{Binding UpdateReleaseUrl, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinHeight="40" />
                           </WrapPanel>
                         </StackPanel>
@@ -2304,6 +2445,7 @@
                         <Button Content="Run checks" Command="{Binding RunDiagnosticsCommand}" IsEnabled="{Binding !IsRunningDiagnostics}" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
                         <Button Content="Copy report" Click="OnCopyDiagnosticsReportClicked" MinHeight="40" Margin="0,0,8,4" />
                         <Button Content="Open settings folder" Click="OnOpenDataFolderClicked" MinHeight="40" Margin="0,0,8,4" />
+                        <Button Content="Open menu.json (saved data)" Click="OnOpenConfigFileClicked" MinHeight="40" Margin="0,0,8,4" />
                       </WrapPanel>
                       <TextBlock Text="{Binding DiagnosticsSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </StackPanel>

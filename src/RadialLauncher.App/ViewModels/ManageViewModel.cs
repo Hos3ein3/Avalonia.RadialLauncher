@@ -853,6 +853,100 @@ public partial class ManageViewModel : ObservableObject
     private bool _enableSplashSound;
 
     [ObservableProperty]
+    private bool _enableSplashAnimation;
+
+    [ObservableProperty]
+    private bool _enableSplashVideo;
+
+    [ObservableProperty]
+    private string _splashVideoPath = string.Empty;
+
+    [ObservableProperty]
+    private bool _showLoadingScreen = true;
+
+    [ObservableProperty]
+    private int _loadingScreenSeconds = 15;
+
+    [ObservableProperty]
+    private bool _enableMenuBackgroundSound;
+
+    [ObservableProperty]
+    private string _menuBackgroundSoundPath = string.Empty;
+
+    public ObservableCollection<string> BackgroundSoundOptions { get; } = new();
+    partial void OnEnableMenuBackgroundSoundChanged(bool value) => MarkDirty();
+    partial void OnMenuBackgroundSoundPathChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(MenuBackgroundSoundLabel)); }
+    public string MenuBackgroundSoundLabel => string.IsNullOrWhiteSpace(MenuBackgroundSoundPath) ? "No sound chosen" : Path.GetFileName(MenuBackgroundSoundPath);
+
+    public ObservableCollection<string> SplashVideoOptions { get; } = new();
+
+    public void RefreshSplashVideos()
+    {
+        SplashVideoOptions.Clear();
+        foreach (var f in SplashAssetsService.GetVideos(_platform))
+            SplashVideoOptions.Add(f);
+        BackgroundSoundOptions.Clear();
+        foreach (var f in SplashAssetsService.GetUserSounds(_platform))
+            BackgroundSoundOptions.Add(f);
+    }
+
+    partial void OnEnableSplashVideoChanged(bool value) => MarkDirty();
+    partial void OnSplashVideoPathChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(SplashVideoLabel)); }
+    partial void OnShowLoadingScreenChanged(bool value) => MarkDirty();
+    partial void OnLoadingScreenSecondsChanged(int value) => MarkDirty();
+    public string SplashVideoLabel => string.IsNullOrWhiteSpace(SplashVideoPath) ? "No video chosen" : Path.GetFileName(SplashVideoPath);
+
+    /// <summary>Save the order of icons / folders once per theme instead of one order for all themes.</summary>
+    [ObservableProperty]
+    private bool _menuOrderPerTheme;
+
+    private Dictionary<string, List<string>> _hiddenByStyle = new();
+
+    /// <summary>One row per built-in category in the Menu editor: show it at all, and show it in the selected theme.</summary>
+    public ObservableCollection<SystemCategoryToggle> SystemCategoryToggles { get; } = new();
+
+    public string SelectedThemeName => MenuStyle == MenuStyleMode.Auto ? "Auto" : (ConsoleStyles.IsConsole(MenuStyle) ? ConsoleStyles.DisplayName(MenuStyle) : MenuStyle.ToString());
+
+    public bool IsHiddenInTheme(string key) =>
+        _hiddenByStyle.TryGetValue(MenuStyle.ToString(), out var list) && list.Contains(key);
+
+    public void SetHiddenInTheme(string key, bool hidden)
+    {
+        var style = MenuStyle.ToString();
+        if (!_hiddenByStyle.TryGetValue(style, out var list))
+            _hiddenByStyle[style] = list = new List<string>();
+        if (hidden && !list.Contains(key))
+            list.Add(key);
+        else if (!hidden)
+            list.Remove(key);
+        MarkDirty();
+        RefreshValidationAndPreview();
+    }
+
+    public void SetSystemCategoryGlobally(string key, bool value)
+    {
+        SetSystemCategoryEnabled(key, value);
+    }
+
+    private void RebuildSystemToggles()
+    {
+        SystemCategoryToggles.Clear();
+        foreach (var entry in SystemCategoryCatalog.All)
+            SystemCategoryToggles.Add(new SystemCategoryToggle(this, entry.Key, entry.Name, IsSystemCategoryEnabled(entry.Key), !IsHiddenInTheme(entry.Key)));
+        OnPropertyChanged(nameof(SelectedThemeName));
+    }
+
+    private Dictionary<string, List<string>> _globalOrders = new();
+    private Dictionary<string, Dictionary<string, List<string>>> _styleOrders = new();
+    private string? _orderScopeKey;
+    private bool _keepOrderOnReload;
+
+    [ObservableProperty]
+    private SplashAnimationInfo _selectedSplashAnimation = SplashAnimations.All[0];
+
+    public IReadOnlyList<SplashAnimationInfo> SplashAnimationItems => SplashAnimations.All;
+
+    [ObservableProperty]
     private string _navRightKey = "Right";
 
     [ObservableProperty]
@@ -1501,6 +1595,22 @@ public partial class ManageViewModel : ObservableObject
         TopLevelNodes.Clear();
 
         var s = config.Settings;
+        _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        _menuOrderPerTheme = s.MenuOrderPerTheme;
+        _orderScopeKey = s.MenuOrderPerTheme ? MenuOrderService.StyleKey(s.MenuStyle) : null;
+        if (!_keepOrderOnReload)
+        {
+            // The tree in a saved config is in the global order; a theme's own order is layered on top for editing.
+            _globalOrders = MenuOrderService.Extract(config.Root);
+            _styleOrders = MenuOrderService.CloneAll(config.StyleMenuOrders);
+            if (_orderScopeKey is not null && _styleOrders.TryGetValue(_orderScopeKey, out var themeOrder))
+            {
+                MenuOrderService.Apply(config.Root, themeOrder);
+                foreach (var profile in config.Profiles)
+                    MenuOrderService.Apply(profile.Root, themeOrder);
+            }
+        }
+
         _menuStyle = s.MenuStyle;
         _theme = s.Theme;
         _opacityPercent = s.OpacityPercent;
@@ -1663,6 +1773,15 @@ public partial class ManageViewModel : ObservableObject
         _enableGamepadRumble = s.EnableGamepadRumble;
         _enableSplashImage = s.EnableSplashImage;
         _enableSplashSound = s.EnableSplashSound;
+        _enableSplashAnimation = s.EnableSplashAnimation;
+        _enableSplashVideo = s.EnableSplashVideo;
+        _enableMenuBackgroundSound = s.EnableMenuBackgroundSound;
+        _menuBackgroundSoundPath = s.MenuBackgroundSoundPath ?? string.Empty;
+        _splashVideoPath = s.SplashVideoPath ?? string.Empty;
+        _showLoadingScreen = s.ShowLoadingScreen;
+        _loadingScreenSeconds = s.LoadingScreenSeconds <= 0 ? 15 : s.LoadingScreenSeconds;
+        RefreshSplashVideos();
+        _selectedSplashAnimation = SplashAnimations.Find(s.SplashAnimationId);
         _navRightKey = s.NavRightKey;
         _navLeftKey = s.NavLeftKey;
         _navDownKey = s.NavDownKey;
@@ -1774,6 +1893,7 @@ public partial class ManageViewModel : ObservableObject
 
         LoadNodesIntoTree(config.Root);
         RebuildCornerOptions(s.CornerAssignments);
+        RebuildSystemToggles();
     }
 
     private static void CollectExpanded(IEnumerable<MenuNodeViewModel> nodes, HashSet<Guid> into)
@@ -2121,6 +2241,14 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(EnableGamepadRumble));
         OnPropertyChanged(nameof(EnableSplashImage));
         OnPropertyChanged(nameof(EnableSplashSound));
+        OnPropertyChanged(nameof(EnableSplashAnimation));
+        OnPropertyChanged(nameof(EnableSplashVideo));
+        OnPropertyChanged(nameof(EnableMenuBackgroundSound));
+        OnPropertyChanged(nameof(MenuBackgroundSoundPath));
+        OnPropertyChanged(nameof(SplashVideoPath));
+        OnPropertyChanged(nameof(ShowLoadingScreen));
+        OnPropertyChanged(nameof(LoadingScreenSeconds));
+        OnPropertyChanged(nameof(SelectedSplashAnimation));
         OnPropertyChanged(nameof(NavRightKey));
         OnPropertyChanged(nameof(NavLeftKey));
         OnPropertyChanged(nameof(NavDownKey));
@@ -2387,7 +2515,46 @@ public partial class ManageViewModel : ObservableObject
 
     [RelayCommand]
     private void SelectRoot() => SelectedNode = null;
-    partial void OnMenuStyleChanged(MenuStyleMode value) { MarkDirty(); RefreshValidationAndPreview(); }
+    partial void OnMenuStyleChanged(MenuStyleMode value)
+    {
+        foreach (var t in SystemCategoryToggles)
+            t.RefreshThemeState();
+        OnPropertyChanged(nameof(SelectedThemeName));
+        if (MenuOrderPerTheme)
+            RescopeOrder();
+        MarkDirty();
+        RefreshValidationAndPreview();
+    }
+
+    partial void OnMenuOrderPerThemeChanged(bool value)
+    {
+        RescopeOrder();
+        MarkDirty();
+        RefreshValidationAndPreview();
+    }
+
+    /// <summary>Stores the order currently shown under its scope, then shows the order of the new scope (global or the chosen theme).</summary>
+    private void RescopeOrder()
+    {
+        if (TopLevelNodes.Count == 0)
+            return;
+
+        var committed = MenuOrderService.Extract(BuildTreeRoot());
+        if (_orderScopeKey is null)
+            _globalOrders = committed;
+        else
+            _styleOrders[_orderScopeKey] = committed;
+
+        _orderScopeKey = MenuOrderPerTheme ? MenuOrderService.StyleKey(MenuStyle) : null;
+        var model = BuildCurrentConfig();
+        var order = _orderScopeKey is null
+            ? _globalOrders
+            : (_styleOrders.TryGetValue(_orderScopeKey, out var own) ? own : _globalOrders);
+        MenuOrderService.Apply(model.Root, order);
+        foreach (var profile in model.Profiles)
+            MenuOrderService.Apply(profile.Root, order);
+        ReloadKeepingSelection(model, SelectedNode?.Id);
+    }
     partial void OnThemeChanged(ThemePreference value) { ThemeService.ApplyTheme(value, AccentColorHex); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnAccentColorHexChanged(string? value) { ThemeService.ApplyAccentColor(value); ApplyLiveAccessibilityAndFonts(); MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnShowCornerDocksChanged(bool value) => MarkDirty();
@@ -2772,6 +2939,19 @@ public partial class ManageViewModel : ObservableObject
         FocusLastTestSummary = res.Message;
     }
 
+    private UpdateCheckResult? _lastUpdate;
+
+    [ObservableProperty] private bool _hasInstallableUpdate;
+
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (_lastUpdate is not null && Services.AppCoordinator.UpdateInstallHandler is { } handler)
+            await handler(_lastUpdate);
+    }
+
+    public string ConfigFilePath => _platform.GetConfigFilePath();
+
     [RelayCommand]
     private async Task CheckUpdatesNowAsync()
     {
@@ -2791,6 +2971,8 @@ public partial class ManageViewModel : ObservableObject
         {
             UpdateStatusText = $"Update available: {res.LatestVersion} (current: {res.CurrentVersion})";
             UpdateReleaseUrl = res.ReleaseUrl;
+            _lastUpdate = res;
+            HasInstallableUpdate = true;
         }
         else
         {
@@ -3005,6 +3187,8 @@ public partial class ManageViewModel : ObservableObject
     partial void OnEnableGamepadRumbleChanged(bool value) => MarkDirty();
     partial void OnEnableSplashImageChanged(bool value) => MarkDirty();
     partial void OnEnableSplashSoundChanged(bool value) => MarkDirty();
+    partial void OnEnableSplashAnimationChanged(bool value) => MarkDirty();
+    partial void OnSelectedSplashAnimationChanged(SplashAnimationInfo value) => MarkDirty();
     partial void OnNavRightKeyChanged(string value) => MarkDirty();
     partial void OnNavLeftKeyChanged(string value) => MarkDirty();
     partial void OnNavDownKeyChanged(string value) => MarkDirty();
@@ -3260,6 +3444,14 @@ public partial class ManageViewModel : ObservableObject
             EnableGamepadRumble = EnableGamepadRumble,
             EnableSplashImage = EnableSplashImage,
             EnableSplashSound = EnableSplashSound,
+            EnableSplashAnimation = EnableSplashAnimation,
+            EnableSplashVideo = EnableSplashVideo,
+            EnableMenuBackgroundSound = EnableMenuBackgroundSound,
+            MenuBackgroundSoundPath = MenuBackgroundSoundPath ?? string.Empty,
+            SplashVideoPath = SplashVideoPath ?? string.Empty,
+            ShowLoadingScreen = ShowLoadingScreen,
+            LoadingScreenSeconds = LoadingScreenSeconds,
+            SplashAnimationId = SelectedSplashAnimation?.Id ?? SplashAnimations.AppId,
             RemovedSplashAssets = new List<string>(RemovedSplashAssets),
             NavRightKey = NavRightKey,
             NavLeftKey = NavLeftKey,
@@ -3314,7 +3506,13 @@ public partial class ManageViewModel : ObservableObject
             GameSafeExecutables = GameSafeExecutables.ToList()
         };
         ApplyExtrasToSettings(settings);
+        settings.MenuOrderPerTheme = MenuOrderPerTheme;
+        settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.Normalize();
+
+        var styleOrders = MenuOrderService.CloneAll(_styleOrders);
+        if (MenuOrderPerTheme && MenuOrderService.StyleKey(MenuStyle) is { } styleKey)
+            styleOrders[styleKey] = MenuOrderService.Extract(defaultRoot);
 
         return new MenuConfig
         {
@@ -3323,7 +3521,8 @@ public partial class ManageViewModel : ObservableObject
             Settings = settings,
             Root = defaultRoot,
             Profiles = profiles,
-            GameLibrary = GameLibrarySnapshot()
+            GameLibrary = GameLibrarySnapshot(),
+            StyleMenuOrders = styleOrders
         };
     }
 
@@ -3565,7 +3764,9 @@ public partial class ManageViewModel : ObservableObject
 
     private void ReloadKeepingSelection(MenuConfig model, Guid? selectId)
     {
-        LoadFromConfig(model);
+        _keepOrderOnReload = true;
+        try { LoadFromConfig(model); }
+        finally { _keepOrderOnReload = false; }
         HasUnsavedChanges = true;
 
         if (selectId is not null)
@@ -3886,6 +4087,14 @@ public partial class ManageViewModel : ObservableObject
         ApplyValidationFlags(TopLevelNodes, summary);
         UpdateSelectedNodeErrors(summary);
 
+        if (config.Settings.MenuOrderPerTheme)
+        {
+            // The saved tree always carries the global order; each theme's own order lives in StyleMenuOrders.
+            MenuOrderService.Apply(config.Root, _globalOrders);
+            foreach (var profile in config.Profiles)
+                MenuOrderService.Apply(profile.Root, _globalOrders);
+        }
+
         if (!summary.IsValid)
         {
             var first = summary.Issues[0];
@@ -3943,4 +4152,46 @@ public partial class ManageViewModel : ObservableObject
 
     [RelayCommand]
     private void OpenHelp() => RequestOpenHelp?.Invoke();
+}
+
+
+/// <summary>A built-in menu category (Power, Media, ...) with its two switches in the Menu editor.</summary>
+public sealed partial class SystemCategoryToggle : ObservableObject
+{
+    private readonly ManageViewModel _owner;
+    private bool _syncing;
+
+    public SystemCategoryToggle(ManageViewModel owner, string key, string name, bool enabled, bool inTheme)
+    {
+        _owner = owner;
+        Key = key;
+        Name = name;
+        _enabled = enabled;
+        _inTheme = inTheme;
+    }
+
+    public string Key { get; }
+    public string Name { get; }
+
+    [ObservableProperty] private bool _enabled;
+    [ObservableProperty] private bool _inTheme;
+
+    partial void OnEnabledChanged(bool value)
+    {
+        if (!_syncing)
+            _owner.SetSystemCategoryGlobally(Key, value);
+    }
+
+    partial void OnInThemeChanged(bool value)
+    {
+        if (!_syncing)
+            _owner.SetHiddenInTheme(Key, !value);
+    }
+
+    public void RefreshThemeState()
+    {
+        _syncing = true;
+        InTheme = !_owner.IsHiddenInTheme(Key);
+        _syncing = false;
+    }
 }

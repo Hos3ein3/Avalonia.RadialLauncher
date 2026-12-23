@@ -28,6 +28,30 @@ public static class SplashAssetsService
         ".m4a", ".mp3", ".wav", ".ogg", ".oga", ".opus", ".aac", ".flac", ".wma", ".aiff", ".aif", ".caf", ".webm", ".mid", ".midi"
     };
 
+    public static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".wmv", ".mpg", ".mpeg"
+    };
+
+    public static readonly string[] VideoFilePatterns = { "*.mp4", "*.mkv", "*.webm", "*.mov", "*.avi", "*.m4v", "*.wmv", "*.mpg", "*.mpeg" };
+
+    public static List<string> GetUserSounds(IPlatformService? platform = null)
+    {
+        var dir = GetUserAssetsDirectory(platform);
+        return Directory.Exists(dir)
+            ? Directory.EnumerateFiles(dir).Where(f => AudioExtensions.Contains(Path.GetExtension(f))).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            : new List<string>();
+    }
+
+    /// <summary>Videos live next to the images and sounds in Assets/myMedia.</summary>
+    public static List<string> GetVideos(IPlatformService? platform = null)
+    {
+        var dir = GetUserAssetsDirectory(platform);
+        return Directory.Exists(dir)
+            ? Directory.EnumerateFiles(dir).Where(f => VideoExtensions.Contains(Path.GetExtension(f))).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            : new List<string>();
+    }
+
     public static readonly string[] ImageFilePatterns =
         ImageExtensions.Select(ext => $"*{ext}").ToArray();
 
