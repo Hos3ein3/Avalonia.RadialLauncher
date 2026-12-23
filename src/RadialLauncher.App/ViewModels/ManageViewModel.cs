@@ -1789,6 +1789,7 @@ public partial class ManageViewModel : ObservableObject
         _selectedLoadingScreen = SplashAnimations.FindLoading(s.LoadingScreenAnimationId);
         _loadingScreenSeconds = s.LoadingScreenSeconds <= 0 ? 15 : s.LoadingScreenSeconds;
         RefreshSplashVideos();
+        RefreshUpdateCooldown();
         _selectedSplashAnimation = SplashAnimations.Find(s.SplashAnimationId);
         _navRightKey = s.NavRightKey;
         _navLeftKey = s.NavLeftKey;
@@ -2963,9 +2964,46 @@ public partial class ManageViewModel : ObservableObject
 
     public string ConfigFilePath => _platform.GetConfigFilePath();
 
+    private static readonly TimeSpan UpdateCheckCooldown = TimeSpan.FromHours(1);
+
+    private string UpdateStampPath => Path.Combine(Path.GetDirectoryName(_platform.GetConfigFilePath()) ?? Path.GetTempPath(), "last-update-check.txt");
+
+    /// <summary>False for an hour after a check found the app up to date.</summary>
+    [ObservableProperty] private bool _canCheckUpdates = true;
+
+    private DateTime? ReadUpToDateStamp()
+    {
+        try
+        {
+            if (File.Exists(UpdateStampPath) && long.TryParse(File.ReadAllText(UpdateStampPath).Trim(), out var ticks))
+                return new DateTime(ticks, DateTimeKind.Utc);
+        }
+        catch { }
+        return null;
+    }
+
+    private void RefreshUpdateCooldown()
+    {
+        var stamp = ReadUpToDateStamp();
+        var remaining = stamp is null ? TimeSpan.Zero : stamp.Value + UpdateCheckCooldown - DateTime.UtcNow;
+        CanCheckUpdates = remaining <= TimeSpan.Zero;
+        if (remaining > TimeSpan.Zero)
+        {
+            UpdateStatusText = $"Up to date ({UpdateCheckService.GetCurrentVersion()}). You can check again in {Math.Ceiling(remaining.TotalMinutes)} min.";
+            _ = Task.Delay(remaining + TimeSpan.FromSeconds(1)).ContinueWith(_ =>
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { CanCheckUpdates = true; }));
+        }
+    }
+
     [RelayCommand]
     private async Task CheckUpdatesNowAsync()
     {
+        if (ReadUpToDateStamp() is { } last && DateTime.UtcNow - last < UpdateCheckCooldown)
+        {
+            RefreshUpdateCooldown();
+            return;
+        }
+
         if (_updateCheck is null)
         {
             UpdateStatusText = "Update service unavailable.";
@@ -2987,8 +3025,9 @@ public partial class ManageViewModel : ObservableObject
         }
         else
         {
-            UpdateStatusText = $"Up to date ({res.CurrentVersion}).";
             UpdateReleaseUrl = res.ReleaseUrl;
+            try { File.WriteAllText(UpdateStampPath, DateTime.UtcNow.Ticks.ToString()); } catch { }
+            RefreshUpdateCooldown();
         }
     }
 

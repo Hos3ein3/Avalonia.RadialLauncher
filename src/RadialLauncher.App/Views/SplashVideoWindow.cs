@@ -54,6 +54,9 @@ public sealed class SplashVideoWindow : Window
         }
     }
 
+    /// <summary>Completes when the last video window has closed (used to hold the menu back at startup).</summary>
+    public static Task LastPlayback { get; private set; } = Task.CompletedTask;
+
     public static bool TryPlay(string? path)
     {
         LastError = null;
@@ -69,6 +72,9 @@ public sealed class SplashVideoWindow : Window
         try
         {
             var w = new SplashVideoWindow(path);
+            var tcs = new TaskCompletionSource();
+            w.Closed += (_, _) => tcs.TrySetResult();
+            LastPlayback = tcs.Task;
             w.Show();
             return true;
         }
@@ -106,7 +112,9 @@ public sealed class SplashVideoWindow : Window
             Dispatcher.UIThread.Post(() => _player?.Play(_media!), DispatcherPriority.Background);
             Activate();
         };
-        Closed += (_, _) => Dispose();
+        IDisposable? reg = null;
+        Opened += (_, _) => reg = RadialLauncher.App.Services.SplashSkipHub.Register(() => Dispatcher.UIThread.Post(CloseOnce));
+        Closed += (_, _) => { reg?.Dispose(); Dispose(); };
     }
 
     private void CloseOnce()

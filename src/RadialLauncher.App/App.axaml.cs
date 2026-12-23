@@ -55,7 +55,7 @@ public partial class App : Application
                 var logger = _services.GetRequiredService<ILogger<App>>();
 
                 await coordinator.InitializeAsync();
-                StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>());
+                var splashDone = StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>());
 
                 var trayInitialized = trayService.TryInitialize(
                     this,
@@ -107,7 +107,10 @@ public partial class App : Application
                 else if (coordinator.CurrentSettings.ShowMenuOnStartup)
                 {
                     // "Show the menu when the launcher starts" (also at login): open it once everything is ready.
-                    Avalonia.Threading.Dispatcher.UIThread.Post(coordinator.ShowRadialMenu, Avalonia.Threading.DispatcherPriority.Background);
+                    // ...but only after the splash (animation / video / image) has finished, otherwise the menu covers it.
+                    _ = splashDone.ContinueWith(
+                        _ => Avalonia.Threading.Dispatcher.UIThread.Post(coordinator.ShowRadialMenu, Avalonia.Threading.DispatcherPriority.Background),
+                        TaskScheduler.Default);
                 }
 
                 desktop.Exit += async (_, _) =>

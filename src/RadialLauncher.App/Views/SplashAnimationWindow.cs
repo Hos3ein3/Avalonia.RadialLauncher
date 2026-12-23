@@ -36,15 +36,20 @@ public sealed class SplashAnimationWindow : Window
         // Any key or click skips the animation.
         KeyDown += (_, _) => Close();
         PointerPressed += (_, _) => Close();
+        IDisposable? reg = null;
+        Opened += (_, _) => reg = SplashSkipHub.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible) Close(); }));
+        Closed += (_, _) => reg?.Dispose();
     }
 
-    public async void PlayAndClose()
+    public async Task PlayAndCloseAsync()
     {
+        var closed = new TaskCompletionSource();
+        Closed += (_, _) => closed.TrySetResult();
         Show();
-        await Task.Delay(TimeSpan.FromSeconds(SplashAnimationControl.DurationSeconds + 0.3));
+        await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(SplashAnimationControl.DurationSeconds + 0.3)), closed.Task);
         await Dispatcher.UIThread.InvokeAsync(() => { if (IsVisible) Close(); });
     }
 
-    public static void Play(AppSettings? settings, string? animationId = null) =>
-        new SplashAnimationWindow(animationId ?? settings?.SplashAnimationId ?? SplashAnimations.AppId, settings).PlayAndClose();
+    public static Task Play(AppSettings? settings, string? animationId = null) =>
+        new SplashAnimationWindow(animationId ?? settings?.SplashAnimationId ?? SplashAnimations.AppId, settings).PlayAndCloseAsync();
 }
