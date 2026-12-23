@@ -216,6 +216,8 @@ public sealed class AppSettings
     /// <summary>Show a themed loading screen after launching an app until it appears (or the time runs out).</summary>
     public bool ShowLoadingScreen { get; set; } = true;
     public int LoadingScreenSeconds { get; set; } = 15;
+    /// <summary>"theme" = the animation of the current menu theme, otherwise a <see cref="SplashAnimations"/> id.</summary>
+    public string LoadingScreenAnimationId { get; set; } = SplashAnimations.ThemeId;
     /// <summary>When on, the order of icons / folders is stored per theme instead of once for all themes.</summary>
     public bool MenuOrderPerTheme { get; set; }
     /// <summary>Built-in categories (Power, Media, ...) a theme does not show: style key → category keys.</summary>
@@ -423,6 +425,8 @@ public sealed class AppSettings
         CornerAssignments ??= new Dictionary<ScreenCorner, Guid?>();
         RemovedSplashAssets ??= new List<string>();
         SplashVideoPath ??= string.Empty;
+        if (string.IsNullOrWhiteSpace(LoadingScreenAnimationId))
+            LoadingScreenAnimationId = SplashAnimations.ThemeId;
         MenuBackgroundSoundPath ??= string.Empty;
         LoadingScreenSeconds = Math.Clamp(LoadingScreenSeconds <= 0 ? 15 : LoadingScreenSeconds, 3, 120);
         HiddenSystemCategoriesByStyle ??= new Dictionary<string, List<string>>();
@@ -643,6 +647,7 @@ public sealed class AppSettings
         MenuBackgroundSoundPath = MenuBackgroundSoundPath,
         ShowLoadingScreen = ShowLoadingScreen,
         LoadingScreenSeconds = LoadingScreenSeconds,
+        LoadingScreenAnimationId = LoadingScreenAnimationId,
         MenuOrderPerTheme = MenuOrderPerTheme,
         HiddenSystemCategoriesByStyle = (HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
         SplashAnimationId = SplashAnimationId,

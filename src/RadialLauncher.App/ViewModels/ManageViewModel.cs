@@ -878,6 +878,13 @@ public partial class ManageViewModel : ObservableObject
     partial void OnMenuBackgroundSoundPathChanged(string value) { MarkDirty(); OnPropertyChanged(nameof(MenuBackgroundSoundLabel)); }
     public string MenuBackgroundSoundLabel => string.IsNullOrWhiteSpace(MenuBackgroundSoundPath) ? "No sound chosen" : Path.GetFileName(MenuBackgroundSoundPath);
 
+    public IReadOnlyList<SplashAnimationInfo> LoadingScreenChoices => SplashAnimations.LoadingChoices;
+
+    [ObservableProperty]
+    private SplashAnimationInfo _selectedLoadingScreen = SplashAnimations.LoadingChoices[0];
+
+    partial void OnSelectedLoadingScreenChanged(SplashAnimationInfo value) => MarkDirty();
+
     public ObservableCollection<string> SplashVideoOptions { get; } = new();
 
     public void RefreshSplashVideos()
@@ -1779,6 +1786,7 @@ public partial class ManageViewModel : ObservableObject
         _menuBackgroundSoundPath = s.MenuBackgroundSoundPath ?? string.Empty;
         _splashVideoPath = s.SplashVideoPath ?? string.Empty;
         _showLoadingScreen = s.ShowLoadingScreen;
+        _selectedLoadingScreen = SplashAnimations.FindLoading(s.LoadingScreenAnimationId);
         _loadingScreenSeconds = s.LoadingScreenSeconds <= 0 ? 15 : s.LoadingScreenSeconds;
         RefreshSplashVideos();
         _selectedSplashAnimation = SplashAnimations.Find(s.SplashAnimationId);
@@ -2247,6 +2255,7 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(MenuBackgroundSoundPath));
         OnPropertyChanged(nameof(SplashVideoPath));
         OnPropertyChanged(nameof(ShowLoadingScreen));
+        OnPropertyChanged(nameof(SelectedLoadingScreen));
         OnPropertyChanged(nameof(LoadingScreenSeconds));
         OnPropertyChanged(nameof(SelectedSplashAnimation));
         OnPropertyChanged(nameof(NavRightKey));
@@ -3450,6 +3459,7 @@ public partial class ManageViewModel : ObservableObject
             MenuBackgroundSoundPath = MenuBackgroundSoundPath ?? string.Empty,
             SplashVideoPath = SplashVideoPath ?? string.Empty,
             ShowLoadingScreen = ShowLoadingScreen,
+            LoadingScreenAnimationId = SelectedLoadingScreen?.Id ?? SplashAnimations.ThemeId,
             LoadingScreenSeconds = LoadingScreenSeconds,
             SplashAnimationId = SelectedSplashAnimation?.Id ?? SplashAnimations.AppId,
             RemovedSplashAssets = new List<string>(RemovedSplashAssets),
