@@ -308,7 +308,8 @@ public sealed class AppSettings
 
     // Task 5: Update Check & Diagnostics
     public bool CheckUpdatesOnStartup { get; set; } = true;
-    public string UpdateCheckUrl { get; set; } = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
+    public const string DefaultUpdateCheckUrl = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
+    public string UpdateCheckUrl { get; set; } = DefaultUpdateCheckUrl;
     public DiagnosticLogLevel LogLevel { get; set; } = DiagnosticLogLevel.Info;
 
     // Developer Publish Mode
@@ -458,7 +459,8 @@ public sealed class AppSettings
         OskLayout = string.IsNullOrWhiteSpace(OskLayout) ? "EN" : OskLayout.Trim().ToUpperInvariant();
         FontScalePercent = Math.Clamp(FontScalePercent, 80, 200);
         SoundVolumePercent = Math.Clamp(SoundVolumePercent, 0, 100);
-        UpdateCheckUrl ??= string.Empty;
+        if (string.IsNullOrWhiteSpace(UpdateCheckUrl))
+            UpdateCheckUrl = DefaultUpdateCheckUrl;
         PublishOs = string.IsNullOrWhiteSpace(PublishOs) ? "win" : PublishOs.Trim();
         PublishCpu = string.IsNullOrWhiteSpace(PublishCpu) ? "x64" : PublishCpu.Trim();
         if (!string.IsNullOrWhiteSpace(AccentColorHex))

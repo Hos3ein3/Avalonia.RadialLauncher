@@ -25,7 +25,9 @@ public sealed class UpdateCheckService : IUpdateCheckService
         {
             using var resp = await _http.GetAsync(feedUrl.Trim(), cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
-                return new UpdateCheckResult(false, current, null, null, $"HTTP {(int)resp.StatusCode}");
+                return new UpdateCheckResult(false, current, null, null, resp.StatusCode == System.Net.HttpStatusCode.NotFound
+                    ? "No release is published on GitHub yet (or the repository is private)."
+                    : $"HTTP {(int)resp.StatusCode}");
 
             var json = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);

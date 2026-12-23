@@ -1,5 +1,15 @@
 # Publishing a new version of RadialLauncher on GitHub
 
+## Automatic (recommended)
+`.github/workflows/release.yml` builds the three zips and creates the release for you:
+
+1. Raise `<Version>` in `src/RadialLauncher.App/RadialLauncher.App.csproj` (for example `1.0.1`).
+2. `git commit` and `git push` to `main`.
+3. GitHub Actions publishes win / linux / osx zips and creates release `v1.0.1`. (It does nothing when the tag for that version already exists, so pushing without bumping the version does not release.)
+
+Check progress in the repository's **Actions** tab. Once the release is there, any older app finds it through Settings → Updates.
+The manual steps below do the same thing by hand.
+
 RadialLauncher checks `https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest`
 (Settings → Updates → *Update URL*). When the latest release has a **higher version** than the running app, the user is asked
 *"Download & install?"*. If they accept, the app downloads the release `.zip` for their OS, replaces its own files and restarts.

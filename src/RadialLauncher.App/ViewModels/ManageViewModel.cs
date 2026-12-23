@@ -1075,7 +1075,7 @@ public partial class ManageViewModel : ObservableObject
 
     // Task 5: Updates & Diagnostics
     [ObservableProperty] private bool _checkUpdatesOnStartup = true;
-    [ObservableProperty] private string _updateCheckUrl = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
+    [ObservableProperty] private string _updateCheckUrl = AppSettings.DefaultUpdateCheckUrl;
     [ObservableProperty] private DiagnosticLogLevel _logLevel = DiagnosticLogLevel.Info;
     [ObservableProperty] private string _updateStatusText = "Not checked yet.";
     [ObservableProperty] private string? _updateReleaseUrl;

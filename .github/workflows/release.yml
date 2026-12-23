@@ -1,0 +1,56 @@
+name: Release
+
+# Every push to main publishes a GitHub release when the <Version> in src/RadialLauncher.App/RadialLauncher.App.csproj
+# is new (no tag v<version> yet). Pushing a tag like v1.2.0 also works. The app's updater reads the latest release and
+# downloads the zip whose name contains win / linux / osx.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Read version
+        id: ver
+        run: |
+          VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/RadialLauncher.App/RadialLauncher.App.csproj | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1 && [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish (win / linux / osx)
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          set -e
+          for rid in win-x64 linux-x64 osx-arm64; do
+            dotnet publish src/RadialLauncher.App -c Release -r $rid --self-contained true -o publish/$rid
+            (cd publish/$rid && zip -qr ../../RadialLauncher-$rid.zip .)
+          done
+          ls -lh RadialLauncher-*.zip
+
+      - name: Create release
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.ver.outputs.version }}" RadialLauncher-*.zip \
+            --target "${GITHUB_SHA}" \
+            --title "RadialLauncher ${{ steps.ver.outputs.version }}" \
+            --generate-notes
