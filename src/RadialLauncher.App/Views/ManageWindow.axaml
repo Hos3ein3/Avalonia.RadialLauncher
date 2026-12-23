@@ -2432,6 +2432,7 @@
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Text="Status" VerticalAlignment="Center" />
                         <StackPanel Grid.Row="2" Grid.Column="1" Spacing="8">
+                          <TextBlock Text="{Binding CurrentVersionText}" FontWeight="SemiBold" />
                           <TextBlock Text="{Binding UpdateStatusText}" TextWrapping="Wrap" />
                           <WrapPanel Orientation="Horizontal">
                             <Button Content="Check now" Command="{Binding CheckUpdatesNowCommand}" MinHeight="40" Margin="0,0,8,0" />
