@@ -347,6 +347,7 @@ public sealed class AppCoordinator
     private RadialLauncher.Infrastructure.Monitoring.ResourceSnapshot? _taskSnapshot;
     private DispatcherTimer? _resourceTimer;
     private bool _resourceSampling;
+    private readonly Dictionary<string, string?> _taskIcons = new(StringComparer.OrdinalIgnoreCase);
 
     private void SyncResourceMonitor(AppSettings s)
     {
@@ -381,6 +382,7 @@ public sealed class AppCoordinator
             try
             {
                 var snapshot = service.Sample();
+                ResolveTaskIcons(snapshot);
                 Dispatcher.UIThread.Post(() =>
                 {
                     _taskSnapshot = snapshot;
@@ -399,6 +401,45 @@ public sealed class AppCoordinator
         });
     }
 
+    /// <summary>Looks up each listed program's own icon (from its executable) once; a plain chip icon is used when there is none.</summary>
+    private void ResolveTaskIcons(RadialLauncher.Infrastructure.Monitoring.ResourceSnapshot snap)
+    {
+        foreach (var p in snap.Ram.Concat(snap.Cpu).Concat(snap.Gpu).Concat(snap.Network))
+        {
+            lock (_taskIcons)
+            {
+                if (_taskIcons.ContainsKey(p.Name))
+                    continue;
+                _taskIcons[p.Name] = null;
+            }
+
+            try
+            {
+                string? exe = null;
+                foreach (var pid in p.Pids)
+                {
+                    try { exe = Process.GetProcessById(pid).MainModule?.FileName; } catch { }
+                    if (!string.IsNullOrEmpty(exe))
+                        break;
+                }
+
+                if (!string.IsNullOrEmpty(exe))
+                {
+                    var icon = _iconDetector.DetectIconAsync(exe).GetAwaiter().GetResult();
+                    lock (_taskIcons)
+                        _taskIcons[p.Name] = icon;
+                }
+            }
+            catch { }
+        }
+    }
+
+    private string TaskIcon(string name)
+    {
+        lock (_taskIcons)
+            return _taskIcons.TryGetValue(name, out var icon) && !string.IsNullOrWhiteSpace(icon) ? icon : "builtin:cpu";
+    }
+
     private static string FormatBytes(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : $"{bytes / (double)(1L << 20):0} MB";
 
     private MenuNode? BuildTaskManagerCategory()
@@ -413,7 +454,7 @@ public sealed class AppCoordinator
         var snap = _taskSnapshot;
         if (snap is null)
         {
-            node.Children.Add(new MenuNode { Name = "Reading running programs…", IconPath = "builtin:desktop", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
+            node.Children.Add(new MenuNode { Name = "Reading running programs…", IconPath = "builtin:cpu", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
             return node;
         }
 
@@ -431,7 +472,7 @@ public sealed class AppCoordinator
             node.Children.Add(new MenuNode
             {
                 Name = $"{p.Name} — {string.Join(" · ", parts)}",
-                IconPath = "builtin:app",
+                IconPath = TaskIcon(p.Name),
                 Type = MenuNodeType.App,
                 IsEnabled = true,
                 AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = p.Name + "|" + string.Join(",", p.Pids) }

@@ -568,6 +568,12 @@ public sealed class ConsoleMenuWindow : Window
         };
     }
 
+    /// <summary>Label of the main action: "Open" for folders, "Close" for a task in the task manager, otherwise Play / Launch.</summary>
+    private static string ActionText(MenuNode node, string play) =>
+        node.Type == MenuNodeType.Category ? "Open"
+        : node.AppDetails?.LaunchType == LaunchType.EndTask ? "Close"
+        : play;
+
     private Color TileColor(MenuNode node)
     {
         if (!string.IsNullOrWhiteSpace(node.CustomColorHex) && Color.TryParse(node.CustomColorHex.Trim(), out var custom))
@@ -918,7 +924,7 @@ public sealed class ConsoleMenuWindow : Window
         _pill.Background = _zone == Zone.Top ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Accent;
         if (_pill.Child is TextBlock pt)
         {
-            pt.Text = node.Type == MenuNodeType.Category ? "Open" : "Play";
+            pt.Text = ActionText(node, "Play");
             pt.Foreground = Brushes.White;
         }
         Canvas.SetLeft(_pill, x);
@@ -1261,7 +1267,7 @@ public sealed class ConsoleMenuWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock
             {
-                Text = node.Type == MenuNodeType.Category ? "Open" : _look.PlayText,
+                Text = ActionText(node, _look.PlayText),
                 FontSize = 22,
                 FontWeight = FontWeight.Bold,
                 Foreground = Brushes.White
@@ -1432,7 +1438,7 @@ public sealed class ConsoleMenuWindow : Window
             _caption.Text = Style == MenuStyleMode.RockstarLauncher ? focus.Name.ToUpperInvariant() : focus.Name;
             _caption.Foreground = TextBrush;
             _captionSub!.Foreground = TextBrush;
-            _captionSub.Text = focus.Type == MenuNodeType.Category ? $"{focus.Children.Count} item(s)" : _look.PlayText;
+            _captionSub.Text = focus.Type == MenuNodeType.Category ? $"{focus.Children.Count} item(s)" : ActionText(focus, _look.PlayText);
             Canvas.SetLeft(_caption, left);
             Canvas.SetTop(_caption, rowY + (ch * 1.1) + 34);
             Canvas.SetLeft(_captionSub, left);
