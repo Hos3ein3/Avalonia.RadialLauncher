@@ -2493,6 +2493,7 @@
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="Log actions" VerticalAlignment="Center" />
                         <WrapPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
                           <Button Content="Open log folder" Click="OnOpenLogFolderClicked" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Open menu.json (settings file)" Click="OnOpenConfigFileClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Export diagnostics (zip)" Click="OnExportDiagnosticsClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clear logs" Command="{Binding ClearLogsCommand}" MinHeight="40" Margin="0,0,0,4" />
                         </WrapPanel>
