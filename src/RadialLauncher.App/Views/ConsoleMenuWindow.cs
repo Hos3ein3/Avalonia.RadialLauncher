@@ -574,6 +574,11 @@ public sealed class ConsoleMenuWindow : Window
         : node.AppDetails?.LaunchType == LaunchType.EndTask ? "Close"
         : play;
 
+    private static readonly IBrush DangerBrush = new SolidColorBrush(Color.Parse("#E5393F"));
+
+    /// <summary>Accent colour of the main action button; "Close" (end a task) is red whatever the theme's accent is.</summary>
+    private IBrush ActionBrush(MenuNode node) => node.AppDetails?.LaunchType == LaunchType.EndTask ? DangerBrush : Accent;
+
     private Color TileColor(MenuNode node)
     {
         if (!string.IsNullOrWhiteSpace(node.CustomColorHex) && Color.TryParse(node.CustomColorHex.Trim(), out var custom))
@@ -921,7 +926,7 @@ public sealed class ConsoleMenuWindow : Window
 
         if (!_stage.Children.Contains(_pill))
             _stage.Children.Add(_pill);
-        _pill.Background = _zone == Zone.Top ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Accent;
+        _pill.Background = _zone == Zone.Top ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : ActionBrush(node);
         if (_pill.Child is TextBlock pt)
         {
             pt.Text = ActionText(node, "Play");
@@ -1260,7 +1265,7 @@ public sealed class ConsoleMenuWindow : Window
         {
             Padding = new Thickness(44, 14),
             CornerRadius = new CornerRadius(Math.Max(2, Radius)),
-            Background = Accent,
+            Background = ActionBrush(node),
             BorderBrush = Brushes.White,
             RenderTransformOrigin = RelativePoint.Center,
             Cursor = new Cursor(StandardCursorType.Hand),

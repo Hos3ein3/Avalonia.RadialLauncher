@@ -112,8 +112,8 @@ public sealed class SplashAnimationControl : Control
             GradientStops = { new GradientStop(_bgTop, 0), new GradientStop(_bgBottom, 1) }
         }, null, new Rect(0, 0, w, h));
 
-        var c = new Point(w / 2, h / 2);
         var u = Math.Min(w, h) / 2.0; // unit radius
+        var c = new Point(w / 2, (h / 2) - (u * 0.1)); // a little above the middle so the name below stays well inside the screen
         var fade = Loop ? 1.0 : FadeInOut(t);
 
         using (ctx.PushOpacity(Clamp01(fade * 1.4)))
@@ -135,7 +135,19 @@ public sealed class SplashAnimationControl : Control
                 case "battlenet": BattleNet(ctx, c, u, t); break;
                 default: App(ctx, c, u, t); break;
             }
+
+            if (!Loop)
+                Brand(ctx, c, u, t);
         }
+    }
+
+    /// <summary>Every animation ends with the app's own name and credit, never the console's or store's name.</summary>
+    private void Brand(DrawingContext ctx, Point c, double u, double t)
+    {
+        var ink = _id.Equals("xbox360", StringComparison.OrdinalIgnoreCase) ? Color.Parse("#1E2A1B") : _text;
+        var k = Ease(Seg(t, 0.5, 0.8));
+        Label(ctx, "RadialLauncher", new Point(c.X, c.Y + (u * 0.8)), u * 0.14, k, color: ink);
+        Label(ctx, "designed & developed by M.H B", new Point(c.X, c.Y + (u * 0.8) + (u * 0.15)), u * 0.058, k * 0.7, bold: false, color: ink);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -234,7 +246,6 @@ public sealed class SplashAnimationControl : Control
 
         var pop = Ease(Seg(t, 0.55, 0.8));
         ctx.DrawEllipse(new SolidColorBrush(A(_accent, 0.9 * pop)), null, c, u * 0.16 * pop, u * 0.16 * pop);
-        Label(ctx, "RadialLauncher", new Point(c.X, c.Y + (u * 0.98)), u * 0.14, Ease(Seg(t, 0.65, 0.9)));
     }
 
     // ── PlayStation ──────────────────────────────────────────────────────────
@@ -264,7 +275,6 @@ public sealed class SplashAnimationControl : Control
         Sparks(ctx, w, h, t, A(Colors.White, 0.8), 46, 0.5, 2.4);
         Glow(ctx, c, u * 1.2, _accent, 0.3);
         Symbols(ctx, c, u, t, u * 0.42, 1.0);
-        Label(ctx, "PLAY HAS NO LIMITS", new Point(c.X, c.Y + (u * 0.5)), u * 0.08, Ease(Seg(t, 0.55, 0.8)) * 0.8, bold: false);
     }
 
     private void Ps4(DrawingContext ctx, double w, double h, Point c, double u, double t)
@@ -306,7 +316,6 @@ public sealed class SplashAnimationControl : Control
         Sparks(ctx, w, h, t, A(_accent, 1), 30, 0.35, 2.0);
         var k = Ease(Seg(t, 0.1, 0.5));
         ctx.DrawLine(P(A(Colors.White, 0.6 * k), 2), new Point(c.X - (u * 0.8 * k), c.Y), new Point(c.X + (u * 0.8 * k), c.Y));
-        Label(ctx, "PlayStation 3", new Point(c.X, c.Y - (u * 0.14)), u * 0.16, Ease(Seg(t, 0.3, 0.6)), bold: false);
     }
 
     // ── Xbox ─────────────────────────────────────────────────────────────────
@@ -364,7 +373,6 @@ public sealed class SplashAnimationControl : Control
             RadiusY = RelativeScalar.Parse("70%"),
             GradientStops = { new GradientStop(A(Colors.White, orb), 0), new GradientStop(A(_accent, orb), 0.7), new GradientStop(A(Color.Parse("#2F6B14"), orb), 1) }
         }, null, c, u * 0.2 * orb, u * 0.2 * orb);
-        Label(ctx, "XBOX 360", new Point(c.X, c.Y + (u * 0.82)), u * 0.14, Ease(Seg(t, 0.55, 0.85)), color: Color.Parse("#1E2A1B"));
     }
 
     private void XboxApp(DrawingContext ctx, Point c, double u, double t)
@@ -373,7 +381,6 @@ public sealed class SplashAnimationControl : Control
         Arc(ctx, c, u * 0.5, -Math.PI / 2, Math.PI * 2 * Ease(circle), P(A(_accent, 1), u * 0.07));
         XMark(ctx, c, u * 0.5, A(_accent, 1), Seg(t, 0.45, 0.85), u * 0.09);
         Glow(ctx, c, u * 1.0, _accent, 0.25 * Ease(Seg(t, 0.5, 0.9)));
-        Label(ctx, "Xbox", new Point(c.X, c.Y + (u * 0.88)), u * 0.14, Ease(Seg(t, 0.7, 0.95)));
     }
 
     // ── other launchers ──────────────────────────────────────────────────────
@@ -386,8 +393,6 @@ public sealed class SplashAnimationControl : Control
         var orbit = Polar(c, u * 0.42, rot * 0.5);
         Glow(ctx, orbit, u * 0.2, _accent, 0.6);
         ctx.DrawEllipse(new SolidColorBrush(A(_text, 1)), null, orbit, u * 0.05, u * 0.05);
-        Label(ctx, "STEAM", new Point(c.X, c.Y + (u * 0.68)), u * 0.16, Ease(Seg(t, 0.25, 0.55)));
-        Label(ctx, "Big Picture", new Point(c.X, c.Y + (u * 0.85)), u * 0.075, Ease(Seg(t, 0.4, 0.7)) * 0.7, bold: false);
     }
 
     private void Rockstar(DrawingContext ctx, double w, double h, Point c, double u, double t)
@@ -406,7 +411,6 @@ public sealed class SplashAnimationControl : Control
             Poly(ctx, new SolidColorBrush(_accent), P(Color.Parse("#7A5400"), u * 0.02), star.ToArray());
             ctx.DrawEllipse(null, P(A(Colors.White, 0.5 * slam), u * 0.01), c, u * 0.74 * scale * 0.7, u * 0.74 * scale * 0.7);
         }
-        Label(ctx, "ROCKSTAR GAMES", new Point(c.X, c.Y + (u * 0.88)), u * 0.14, Ease(Seg(t, 0.5, 0.8)));
     }
 
     private void Gog(DrawingContext ctx, Point c, double u, double t)
@@ -426,7 +430,6 @@ public sealed class SplashAnimationControl : Control
         }
         var core = Ease(Seg(t, 0.3, 0.7));
         ctx.DrawEllipse(new SolidColorBrush(A(Colors.White, core)), null, c, u * 0.06 * core, u * 0.06 * core);
-        Label(ctx, "GOG GALAXY", new Point(c.X, c.Y + (u * 0.9)), u * 0.14, Ease(Seg(t, 0.6, 0.9)));
     }
 
     private void Epic(DrawingContext ctx, Point c, double u, double t)
@@ -451,8 +454,6 @@ public sealed class SplashAnimationControl : Control
         var fill = Ease(Seg(t, 0.55, 0.85));
         using (ctx.PushOpacity(fill))
             Poly(ctx, new SolidColorBrush(A(Color.Parse("#2A2A32"), 1)), pen, pts);
-        Label(ctx, "EPIC", new Point(c.X, c.Y - (u * 0.05)), u * 0.2, fill);
-        Label(ctx, "GAMES", new Point(c.X, c.Y + (u * 0.14)), u * 0.09, fill * 0.8, bold: false);
     }
 
     private void Ubisoft(DrawingContext ctx, Point c, double u, double t)
@@ -469,7 +470,6 @@ public sealed class SplashAnimationControl : Control
             prev = p;
         }
         Glow(ctx, prev, u * 0.25, _accent, 0.5 * turns);
-        Label(ctx, "UBISOFT CONNECT", new Point(c.X, c.Y + (u * 0.9)), u * 0.12, Ease(Seg(t, 0.6, 0.9)));
     }
 
     private void Ea(DrawingContext ctx, double w, double h, Point c, double u, double t)
@@ -485,7 +485,6 @@ public sealed class SplashAnimationControl : Control
             var y = cy.Y + (i * u * 0.17);
             ctx.DrawLine(pen, new Point(cy.X - (u * 0.3), y + (u * 0.1)), new Point(cy.X + (u * 0.3), y - (u * 0.1)));
         }
-        Label(ctx, "EA", new Point(c.X, c.Y + (u * 0.88)), u * 0.14, Ease(Seg(t, 0.5, 0.8)));
         Glow(ctx, c, u * 1.2, _accent, 0.2 * slide);
     }
 
@@ -498,6 +497,5 @@ public sealed class SplashAnimationControl : Control
             var start = (t * 7) + (i * Math.PI * 2 / 5);
             Arc(ctx, c, u * (0.15 + (0.07 * i)) * k + 1, start, Math.PI * (0.9 - (i * 0.08)) , P(A(i % 2 == 0 ? _accent : Colors.White, 0.9), u * 0.035));
         }
-        Label(ctx, "BATTLE.NET", new Point(c.X, c.Y + (u * 0.88)), u * 0.15, Ease(Seg(t, 0.45, 0.8)));
     }
 }
