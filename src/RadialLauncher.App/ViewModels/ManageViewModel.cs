@@ -1833,6 +1833,7 @@ public partial class ManageViewModel : ObservableObject
         "devices" => ShowDeviceSwitcherMenu,
         "power" => ShowPowerMenu,
         "games" => ShowGameLibrary,
+        "monitor" => ShowResourceMonitor,
         _ => false
     };
 
@@ -1848,6 +1849,7 @@ public partial class ManageViewModel : ObservableObject
             case "devices": ShowDeviceSwitcherMenu = value; break;
             case "power": ShowPowerMenu = value; break;
             case "games": ShowGameLibrary = value; break;
+            case "monitor": ShowResourceMonitor = value; break;
         }
     }
 

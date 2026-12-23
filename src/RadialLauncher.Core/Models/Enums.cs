@@ -28,7 +28,12 @@ public enum MenuStyleMode
     Windows8Tiles = 3,
     Spotlight = 4,
     DockBar = 5,
-    Carousel = 6
+    Carousel = 6,
+    PlayStation5 = 7,
+    PlayStation4 = 8,
+    PlayStation3 = 9,
+    XboxOne = 10,
+    Xbox360 = 11
 }
 
 public enum TileSize
@@ -61,7 +66,9 @@ public enum LaunchType
     /// <summary>Runs the text through the OS shell (sh -c / cmd /c): pipes, distrobox, brew, env vars, etc.</summary>
     ShellCommand = 10,
     /// <summary>Opens a web address in the default browser, or in the browser given in Arguments.</summary>
-    OpenUrl = 11
+    OpenUrl = 11,
+    /// <summary>Opens the built-in task manager (most consuming programs, End Task).</summary>
+    OpenResourceMonitor = 12
 }
 
 public enum MediaAction

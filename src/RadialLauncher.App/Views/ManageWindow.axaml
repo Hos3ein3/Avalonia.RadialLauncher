@@ -1116,6 +1116,61 @@
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
+                <TabItem Header="Console styles">
+                  <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                    <StackPanel Spacing="14" Margin="4,10,18,48">
+                      <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                                 Text="PlayStation 5 / 4 / 3 and Xbox One / 360 menus. Each starts with that console's own colours; change any colour (type #RRGGBB, or #AARRGGBB for see-through), the tile size or the roundness, or press Reset to get the console look back. Pick the style in Appearance &amp; Fonts → Menu style, or from the tray icon." />
+                      <ItemsControl ItemsSource="{Binding ConsoleStyleItems}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:ConsoleStyleViewModel">
+                            <Border Classes="card" Margin="0,0,0,12">
+                              <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                  <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Description}" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" />
+                                  </StackPanel>
+                                  <Button Grid.Column="1" Content="Use this style" Command="{Binding UseThisStyleCommand}" Classes="accent" MinHeight="36" VerticalAlignment="Top" />
+                                  <Button Grid.Column="2" Content="Reset to console default" Command="{Binding ResetToConsoleDefaultCommand}" MinHeight="36" VerticalAlignment="Top" />
+                                </Grid>
+                                <TextBlock Text="{Binding CustomizedLabel}" FontSize="11.5" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="170,40,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+                                  <TextBlock Grid.Row="0" Text="Background (top)" VerticalAlignment="Center" />
+                                  <Border Grid.Row="0" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding BackgroundTop}" />
+                                  <TextBox Grid.Row="0" Grid.Column="2" Text="{Binding BackgroundTop, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="1" Text="Background (bottom)" VerticalAlignment="Center" />
+                                  <Border Grid.Row="1" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding BackgroundBottom}" />
+                                  <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding BackgroundBottom, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="2" Text="Accent / selection" VerticalAlignment="Center" />
+                                  <Border Grid.Row="2" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Accent}" />
+                                  <TextBox Grid.Row="2" Grid.Column="2" Text="{Binding Accent, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="3" Text="Tiles / panels" VerticalAlignment="Center" />
+                                  <Border Grid.Row="3" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Card}" />
+                                  <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Card, Mode=TwoWay}" MinHeight="34" />
+
+                                  <TextBlock Grid.Row="4" Text="Text" VerticalAlignment="Center" />
+                                  <Border Grid.Row="4" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding Text}" />
+                                  <TextBox Grid.Row="4" Grid.Column="2" Text="{Binding Text, Mode=TwoWay}" MinHeight="34" />
+                                </Grid>
+                                <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+                                  <TextBlock Grid.Row="0" Text="{Binding TileSizePx, StringFormat='Tile size ({0} px)'}" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="0" Grid.Column="1" Minimum="72" Maximum="280" TickFrequency="8" Value="{Binding TileSizePx, Mode=TwoWay}" />
+                                  <TextBlock Grid.Row="1" Text="{Binding CornerRadiusPx, StringFormat='Roundness ({0} px)'}" VerticalAlignment="Center" />
+                                  <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="2" Value="{Binding CornerRadiusPx, Mode=TwoWay}" />
+                                </Grid>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+
                 <TabItem Header="Corner Docks">
                   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
                     <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
@@ -1603,7 +1658,10 @@
                   <TextBlock Text="System &amp; Integrations" FontSize="17" FontWeight="SemiBold" />
                   <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="14" ColumnSpacing="14">
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="Start with system" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="0" Grid.Column="1" Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="48" />
+                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                      <CheckBox Content="Launch RadialLauncher automatically on login (Windows/Linux/macOS)" IsChecked="{Binding StartWithSystem, Mode=TwoWay}" MinHeight="44" />
+                      <CheckBox Content="Show the menu whenever RadialLauncher starts (also when it starts at login)" IsChecked="{Binding ShowMenuOnStartup, Mode=TwoWay}" MinHeight="44" />
+                    </StackPanel>
 
                     <TextBlock Grid.Row="1" Grid.Column="0" Text="Run in background" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="1" Grid.Column="1" Content="Keep running in system tray / menu bar when windows close" IsChecked="{Binding RunInBackground, Mode=TwoWay}" MinHeight="48" />
@@ -1674,6 +1732,20 @@
                       <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                                  Text="Hold these buttons together to send the controller to the floating control (D-pad moves, confirm presses, bumpers switch tabs) and again to give it back. None = mouse and touch only." />
                     </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Card: Most consuming hardware -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Most consuming hardware (Task manager)" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="Adds a Task manager entry to the menu, like Power (you can move it in the Menu editor). Opening it shows the 3 programs using the most CPU, RAM, GPU and network. Every program appears in one list only (a game that tops both GPU and RAM is listed under GPU). Each has an End task button that asks twice. You can use it with the mouse, keyboard or controller: arrows / D-pad to move, confirm to press, Esc / back to close. Works on Windows, Linux and macOS; macOS does not report GPU use per program, and Windows reports disk + network traffic together." />
+                  <CheckBox Content="Add the Task manager to the menu" IsChecked="{Binding ShowResourceMonitor, Mode=TwoWay}" MinHeight="44" />
+                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowResourceMonitor}">
+                    <TextBlock Grid.Column="0" Text="{Binding ResourceMonitorScalePercent, StringFormat='Size ({0}%)'}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="60" Maximum="250" TickFrequency="10" Value="{Binding ResourceMonitorScalePercent, Mode=TwoWay}" />
                   </Grid>
                 </StackPanel>
               </Border>
