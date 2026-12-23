@@ -20,11 +20,11 @@ public sealed class SplashAnimationWindow : Window
         SystemDecorations = SystemDecorations.None;
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome;
-        TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
         Background = Brushes.Transparent;
         Topmost = true;
         ShowInTaskbar = false;
-        WindowState = WindowState.FullScreen;
+        // Sized from the screen's real pixels / scaling like the menus (WindowState.FullScreen left half of the screen black on scaled displays).
+        WindowFocusHelper.PositionFullScreen(this, settings ?? new AppSettings());
         Background = Brushes.Black;
 
         if (settings is not null)
