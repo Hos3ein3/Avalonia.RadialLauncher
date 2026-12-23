@@ -10,6 +10,10 @@ public sealed class ConsoleStyleSettings
     public string Text { get; set; } = "#FFFFFF";
     public int CornerRadiusPx { get; set; } = 12;
     public int TileSizePx { get; set; } = 150;
+    /// <summary>Video played full screen at startup while this theme is the menu style (empty = none).</summary>
+    public string StartupVideoPath { get; set; } = string.Empty;
+    /// <summary>Sound looped while this theme's menu is open (empty = none).</summary>
+    public string BackgroundSoundPath { get; set; } = string.Empty;
 
     public ConsoleStyleSettings Clone() => (ConsoleStyleSettings)MemberwiseClone();
 
@@ -20,18 +24,30 @@ public sealed class ConsoleStyleSettings
         string.Equals(Card, other.Card, StringComparison.OrdinalIgnoreCase) &&
         string.Equals(Text, other.Text, StringComparison.OrdinalIgnoreCase) &&
         CornerRadiusPx == other.CornerRadiusPx &&
-        TileSizePx == other.TileSizePx;
+        TileSizePx == other.TileSizePx &&
+        string.Equals(StartupVideoPath ?? string.Empty, other.StartupVideoPath ?? string.Empty, StringComparison.Ordinal) &&
+        string.Equals(BackgroundSoundPath ?? string.Empty, other.BackgroundSoundPath ?? string.Empty, StringComparison.Ordinal);
 }
 
+/// <summary>Menu styles that imitate a games console dashboard or a game-store launcher.</summary>
 public static class ConsoleStyles
 {
-    public static readonly IReadOnlyList<MenuStyleMode> All =
+    public static readonly IReadOnlyList<MenuStyleMode> Consoles =
     [
         MenuStyleMode.PlayStation5, MenuStyleMode.PlayStation4, MenuStyleMode.PlayStation3,
         MenuStyleMode.XboxOne, MenuStyleMode.Xbox360
     ];
 
+    public static readonly IReadOnlyList<MenuStyleMode> Launchers =
+    [
+        MenuStyleMode.XboxApp, MenuStyleMode.SteamBigPicture, MenuStyleMode.RockstarLauncher, MenuStyleMode.GogGalaxy,
+        MenuStyleMode.EpicGames, MenuStyleMode.UbisoftConnect, MenuStyleMode.EaApp, MenuStyleMode.BattleNet
+    ];
+
+    public static readonly IReadOnlyList<MenuStyleMode> All = Consoles.Concat(Launchers).ToList();
+
     public static bool IsConsole(MenuStyleMode style) => All.Contains(style);
+    public static bool IsLauncher(MenuStyleMode style) => Launchers.Contains(style);
 
     public static string DisplayName(MenuStyleMode style) => style switch
     {
@@ -40,6 +56,14 @@ public static class ConsoleStyles
         MenuStyleMode.PlayStation3 => "PlayStation 3 (XMB)",
         MenuStyleMode.XboxOne => "Xbox One",
         MenuStyleMode.Xbox360 => "Xbox 360 (Blades)",
+        MenuStyleMode.XboxApp => "Xbox app (Windows)",
+        MenuStyleMode.SteamBigPicture => "Steam Big Picture",
+        MenuStyleMode.RockstarLauncher => "Rockstar Games Launcher",
+        MenuStyleMode.GogGalaxy => "GOG Galaxy",
+        MenuStyleMode.EpicGames => "Epic Games Launcher",
+        MenuStyleMode.UbisoftConnect => "Ubisoft Connect",
+        MenuStyleMode.EaApp => "EA app",
+        MenuStyleMode.BattleNet => "Battle.net (Blizzard)",
         _ => style.ToString()
     };
 
@@ -47,22 +71,38 @@ public static class ConsoleStyles
 
     public static string Description(MenuStyleMode style) => style switch
     {
-        MenuStyleMode.PlayStation5 => "Dark blue home screen with a row of big rounded tiles; the selected one grows and its name appears below.",
-        MenuStyleMode.PlayStation4 => "Classic PS4 blue: a row of wide tiles with a white selection frame.",
-        MenuStyleMode.PlayStation3 => "Cross Media Bar: icons across, a vertical list under the selected icon.",
-        MenuStyleMode.XboxOne => "Flat tile dashboard in black and Xbox green, tiles in two rows.",
-        MenuStyleMode.Xbox360 => "Blades: a white and green strip of tabs with a rounded list panel under it.",
+        MenuStyleMode.PlayStation5 => "Dark blue home screen: a row of big rounded tiles in the middle, a top bar above, and Open / Play under the focused tile.",
+        MenuStyleMode.PlayStation4 => "PS4 blue: a function area on top and a row of square tiles with a white selection frame in the middle.",
+        MenuStyleMode.PlayStation3 => "Cross Media Bar: category icons across the screen, a vertical list under the selected icon, wave background.",
+        MenuStyleMode.XboxOne => "Flat dashboard in black and Xbox green: one featured tile and a mosaic of tiles.",
+        MenuStyleMode.Xbox360 => "Blades dashboard: glowing green and white background, a strip of blade titles and a glossy list panel.",
+        MenuStyleMode.XboxApp => "Xbox app for Windows: dark, green accent, a navigation sidebar and a grid of game posters.",
+        MenuStyleMode.SteamBigPicture => "Big Picture mode: blue-grey, tabs along the top and a row of big capsules that glow when focused.",
+        MenuStyleMode.RockstarLauncher => "Rockstar launcher: black with Rockstar yellow, uppercase tabs and wide banners.",
+        MenuStyleMode.GogGalaxy => "GOG Galaxy: dark with purple accent, a game list on the left and a large detail view with a Play button.",
+        MenuStyleMode.EpicGames => "Epic Games Launcher: near-black with Epic blue, sidebar and a grid of posters.",
+        MenuStyleMode.UbisoftConnect => "Ubisoft Connect: deep navy with Ubisoft blue, top navigation and wide game capsules.",
+        MenuStyleMode.EaApp => "EA app: charcoal with EA red, a slim sidebar and a large featured card with a Play button.",
+        MenuStyleMode.BattleNet => "Battle.net: slate with Blizzard blue, an icon rail on the left and a big hero card with a Play button.",
         _ => string.Empty
     };
 
-    /// <summary>The look of the real console, used until the user changes something (and again after "Reset").</summary>
+    /// <summary>The look of the real product, used until the user changes something (and again after "Reset").</summary>
     public static ConsoleStyleSettings Default(MenuStyleMode style) => style switch
     {
         MenuStyleMode.PlayStation5 => new() { BackgroundTop = "#05081F", BackgroundBottom = "#16307A", Accent = "#4DA3FF", Card = "#1B2552", Text = "#FFFFFF", CornerRadiusPx = 22, TileSizePx = 170 },
         MenuStyleMode.PlayStation4 => new() { BackgroundTop = "#00338D", BackgroundBottom = "#001A4D", Accent = "#FFFFFF", Card = "#0B4DB3", Text = "#FFFFFF", CornerRadiusPx = 4, TileSizePx = 180 },
         MenuStyleMode.PlayStation3 => new() { BackgroundTop = "#0B1235", BackgroundBottom = "#3A2B7A", Accent = "#9DB8FF", Card = "#26FFFFFF", Text = "#FFFFFF", CornerRadiusPx = 10, TileSizePx = 96 },
         MenuStyleMode.XboxOne => new() { BackgroundTop = "#161616", BackgroundBottom = "#050505", Accent = "#107C10", Card = "#2B2B2B", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 190 },
-        MenuStyleMode.Xbox360 => new() { BackgroundTop = "#EEF1EC", BackgroundBottom = "#AEBFA7", Accent = "#7AC143", Card = "#FFFFFF", Text = "#1E2A1B", CornerRadiusPx = 14, TileSizePx = 120 },
+        MenuStyleMode.Xbox360 => new() { BackgroundTop = "#E8EFE4", BackgroundBottom = "#7FA66B", Accent = "#7AC143", Card = "#E6FFFFFF", Text = "#1E2A1B", CornerRadiusPx = 14, TileSizePx = 120 },
+        MenuStyleMode.XboxApp => new() { BackgroundTop = "#151515", BackgroundBottom = "#0B0B0B", Accent = "#107C10", Card = "#262626", Text = "#FFFFFF", CornerRadiusPx = 8, TileSizePx = 150 },
+        MenuStyleMode.SteamBigPicture => new() { BackgroundTop = "#2A475E", BackgroundBottom = "#0E141B", Accent = "#66C0F4", Card = "#16202D", Text = "#E6EEF4", CornerRadiusPx = 3, TileSizePx = 210 },
+        MenuStyleMode.RockstarLauncher => new() { BackgroundTop = "#111111", BackgroundBottom = "#000000", Accent = "#FCAF17", Card = "#1C1C1C", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 230 },
+        MenuStyleMode.GogGalaxy => new() { BackgroundTop = "#26262D", BackgroundBottom = "#17171C", Accent = "#A15CE6", Card = "#2F2F38", Text = "#F0F0F5", CornerRadiusPx = 6, TileSizePx = 130 },
+        MenuStyleMode.EpicGames => new() { BackgroundTop = "#17171B", BackgroundBottom = "#0D0D10", Accent = "#0078F2", Card = "#25252B", Text = "#FFFFFF", CornerRadiusPx = 6, TileSizePx = 150 },
+        MenuStyleMode.UbisoftConnect => new() { BackgroundTop = "#0F2142", BackgroundBottom = "#060D1C", Accent = "#0070FF", Card = "#16294A", Text = "#FFFFFF", CornerRadiusPx = 6, TileSizePx = 200 },
+        MenuStyleMode.EaApp => new() { BackgroundTop = "#232323", BackgroundBottom = "#101010", Accent = "#FF4747", Card = "#2E2E2E", Text = "#FFFFFF", CornerRadiusPx = 12, TileSizePx = 130 },
+        MenuStyleMode.BattleNet => new() { BackgroundTop = "#1B2029", BackgroundBottom = "#0A0C10", Accent = "#00AEFF", Card = "#222833", Text = "#E6EEF5", CornerRadiusPx = 3, TileSizePx = 130 },
         _ => new ConsoleStyleSettings()
     };
 }

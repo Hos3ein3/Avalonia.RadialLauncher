@@ -33,7 +33,15 @@ public enum MenuStyleMode
     PlayStation4 = 8,
     PlayStation3 = 9,
     XboxOne = 10,
-    Xbox360 = 11
+    Xbox360 = 11,
+    XboxApp = 12,
+    SteamBigPicture = 13,
+    RockstarLauncher = 14,
+    GogGalaxy = 15,
+    EpicGames = 16,
+    UbisoftConnect = 17,
+    EaApp = 18,
+    BattleNet = 19
 }
 
 public enum TileSize
@@ -68,7 +76,8 @@ public enum LaunchType
     /// <summary>Opens a web address in the default browser, or in the browser given in Arguments.</summary>
     OpenUrl = 11,
     /// <summary>Opens the built-in task manager (most consuming programs, End Task).</summary>
-    OpenResourceMonitor = 12
+    OpenResourceMonitor = 12,
+    EndTask = 13
 }
 
 public enum MediaAction

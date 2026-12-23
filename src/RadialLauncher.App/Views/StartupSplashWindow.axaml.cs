@@ -16,7 +16,7 @@ public partial class StartupSplashWindow : Window
 
     public static void ShowIfAvailable(AppSettings settings, IPlatformService? platform = null)
     {
-        if (!settings.EnableSplashImage && !settings.EnableSplashSound)
+        if (!settings.EnableSplashImage && !settings.EnableSplashSound && !settings.EnableSplashAnimation && !settings.EnableSplashVideo)
             return;
 
         if (settings.EnableSplashSound)
@@ -27,6 +27,21 @@ public partial class StartupSplashWindow : Window
                 var pickedSound = sounds[Random.Shared.Next(sounds.Count)];
                 SplashAssetsService.PlayAssetSoundAsync(pickedSound);
             }
+        }
+
+        if (settings.EnableSplashVideo)
+        {
+            // A video chosen in the theme's own settings wins over the general one.
+            var themeVideo = ConsoleStyles.IsConsole(settings.MenuStyle) ? settings.ConsoleStyleFor(settings.MenuStyle).StartupVideoPath : null;
+            var video = !string.IsNullOrWhiteSpace(themeVideo) && File.Exists(themeVideo) ? themeVideo : settings.SplashVideoPath;
+            if (SplashVideoWindow.TryPlay(video))
+                return;
+        }
+
+        if (settings.EnableSplashAnimation)
+        {
+            SplashAnimationWindow.Play(settings);
+            return;
         }
 
         if (!settings.EnableSplashImage)

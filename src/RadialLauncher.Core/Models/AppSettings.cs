@@ -206,6 +206,21 @@ public sealed class AppSettings
     public bool EnableGamepadRumble { get; set; }
     public bool EnableSplashImage { get; set; }
     public bool EnableSplashSound { get; set; }
+    public bool EnableSplashAnimation { get; set; }
+    /// <summary>Play a video full screen at startup (a theme's own startup video wins over this one).</summary>
+    public bool EnableSplashVideo { get; set; }
+    public string SplashVideoPath { get; set; } = string.Empty;
+    /// <summary>Loop a sound while the menu is open (a theme's own sound wins).</summary>
+    public bool EnableMenuBackgroundSound { get; set; }
+    public string MenuBackgroundSoundPath { get; set; } = string.Empty;
+    /// <summary>Show a themed loading screen after launching an app until it appears (or the time runs out).</summary>
+    public bool ShowLoadingScreen { get; set; } = true;
+    public int LoadingScreenSeconds { get; set; } = 15;
+    /// <summary>When on, the order of icons / folders is stored per theme instead of once for all themes.</summary>
+    public bool MenuOrderPerTheme { get; set; }
+    /// <summary>Built-in categories (Power, Media, ...) a theme does not show: style key → category keys.</summary>
+    public Dictionary<string, List<string>> HiddenSystemCategoriesByStyle { get; set; } = new();
+    public string SplashAnimationId { get; set; } = SplashAnimations.AppId;
     public List<string> RemovedSplashAssets { get; set; } = new();
     public string NavRightKey { get; set; } = "Right";
     public string NavLeftKey { get; set; } = "Left";
@@ -406,6 +421,12 @@ public sealed class AppSettings
         SliceSpacingDegrees = Math.Clamp(SliceSpacingDegrees, 0, 8);
         CornerAssignments ??= new Dictionary<ScreenCorner, Guid?>();
         RemovedSplashAssets ??= new List<string>();
+        SplashVideoPath ??= string.Empty;
+        MenuBackgroundSoundPath ??= string.Empty;
+        LoadingScreenSeconds = Math.Clamp(LoadingScreenSeconds <= 0 ? 15 : LoadingScreenSeconds, 3, 120);
+        HiddenSystemCategoriesByStyle ??= new Dictionary<string, List<string>>();
+        if (string.IsNullOrWhiteSpace(SplashAnimationId))
+            SplashAnimationId = SplashAnimations.AppId;
         NavRightKey = string.IsNullOrWhiteSpace(NavRightKey) ? "Right" : NavRightKey.Trim();
         NavLeftKey = string.IsNullOrWhiteSpace(NavLeftKey) ? "Left" : NavLeftKey.Trim();
         NavDownKey = string.IsNullOrWhiteSpace(NavDownKey) ? "Down" : NavDownKey.Trim();
@@ -613,6 +634,16 @@ public sealed class AppSettings
         EnableGamepadRumble = EnableGamepadRumble,
         EnableSplashImage = EnableSplashImage,
         EnableSplashSound = EnableSplashSound,
+        EnableSplashAnimation = EnableSplashAnimation,
+        EnableSplashVideo = EnableSplashVideo,
+        SplashVideoPath = SplashVideoPath,
+        EnableMenuBackgroundSound = EnableMenuBackgroundSound,
+        MenuBackgroundSoundPath = MenuBackgroundSoundPath,
+        ShowLoadingScreen = ShowLoadingScreen,
+        LoadingScreenSeconds = LoadingScreenSeconds,
+        MenuOrderPerTheme = MenuOrderPerTheme,
+        HiddenSystemCategoriesByStyle = (HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
+        SplashAnimationId = SplashAnimationId,
         RemovedSplashAssets = new List<string>(RemovedSplashAssets),
         NavRightKey = NavRightKey,
         NavLeftKey = NavLeftKey,

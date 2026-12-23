@@ -40,12 +40,40 @@ public sealed class UpdateCheckService : IUpdateCheckService
 
             var cleanLatest = tag.Trim().TrimStart('v', 'V');
             bool newer = CompareVersions(cleanLatest, current) > 0;
-            return new UpdateCheckResult(newer, current, cleanLatest, htmlUrl);
+            var notes = root.TryGetProperty("body", out var b) ? b.GetString() : null;
+            string? download = null;
+            if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+            {
+                var list = assets.EnumerateArray()
+                    .Select(a => (Name: a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
+                                  Url: a.TryGetProperty("browser_download_url", out var d) ? d.GetString() : null))
+                    .Where(a => a.Url is not null && a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                download = PickAsset(list)?.Url;
+            }
+
+            return new UpdateCheckResult(newer, current, cleanLatest, htmlUrl, null, download, notes);
         }
         catch (Exception ex)
         {
             return new UpdateCheckResult(false, current, null, null, ex.Message);
         }
+    }
+
+    /// <summary>Chooses the .zip for this OS (name contains win / linux / osx|mac), falling back to the only zip.</summary>
+    public static (string Name, string? Url)? PickAsset(IReadOnlyList<(string Name, string? Url)> zips)
+    {
+        if (zips.Count == 0)
+            return null;
+        string[] keys = OperatingSystem.IsWindows() ? new[] { "win" }
+            : OperatingSystem.IsMacOS() ? new[] { "osx", "mac", "darwin" }
+            : new[] { "linux" };
+        var arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        var forOs = zips.Where(z => keys.Any(k => z.Name.Contains(k, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (forOs.Count == 0)
+            return zips.Count == 1 ? zips[0] : null;
+        var token = arch.Contains("arm") ? "arm" : "x64";
+        return forOs.FirstOrDefault(z => z.Name.Contains(token, StringComparison.OrdinalIgnoreCase)) is { Url: not null } m ? m : forOs[0];
     }
 
     public static string GetCurrentVersion()

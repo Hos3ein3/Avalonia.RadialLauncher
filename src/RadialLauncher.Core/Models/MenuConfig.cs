@@ -30,6 +30,9 @@ public sealed class MenuConfig
     /// <summary>Games found by the library scanners plus the ones added by hand.</summary>
     public List<GameLibraryEntry> GameLibrary { get; set; } = new();
 
+    /// <summary>Per-theme order of icons / folders: style key → parent id → ordered child ids. Used when <see cref="AppSettings.MenuOrderPerTheme"/> is on.</summary>
+    public Dictionary<string, Dictionary<string, List<string>>> StyleMenuOrders { get; set; } = new();
+
     [JsonIgnore]
     public bool IsLegacyV1 => SchemaVersion < CurrentSchemaVersion;
 
@@ -40,7 +43,8 @@ public sealed class MenuConfig
         Settings = Settings.Clone(),
         Root = Root.Clone(),
         Profiles = Profiles.Select(p => p.Clone()).ToList(),
-        GameLibrary = GameLibrary.Select(g => g.Clone()).ToList()
+        GameLibrary = GameLibrary.Select(g => g.Clone()).ToList(),
+        StyleMenuOrders = MenuOrderService.CloneAll(StyleMenuOrders)
     };
 
     public string IncrementVersion()

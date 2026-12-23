@@ -1,11 +1,12 @@
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
@@ -19,43 +20,80 @@ using RadialLauncher.Core.Models;
 namespace RadialLauncher.App.Views;
 
 /// <summary>
-/// The five console-style menus: PlayStation 5, 4 and 3 (XMB), Xbox One and Xbox 360 (blades). One window, five layouts.
-/// Colours and sizes come from Settings → Themes → Console styles (the console's own palette until the user changes it), and the
-/// palette is applied as theme resources of this window, so the hints bar, clock and every control follow it.
+/// Every console / launcher style: PlayStation 5, 4, 3; Xbox One, 360; Xbox app, Steam Big Picture, Rockstar, GOG Galaxy,
+/// Epic Games, Ubisoft Connect, EA app, Battle.net. One full-screen window (background and content cover the whole screen),
+/// six layout families, and a palette per style (Settings → Themes) applied as theme resources so every child control follows it.
 /// </summary>
 public sealed class ConsoleMenuWindow : Window
 {
+    private enum Family { Row, Mosaic, Bar, Blades, Sidebar, TopTabs }
+    private enum Kind { Grid, Capsules, Hero }
+    private enum Zone { Nav, Hero, Content, Top }
+
+    private sealed record Look(Family Family, Kind Content, string Brand, double SidebarWidth, bool SidebarLabels, string PlayText, bool UpperTabs, double Aspect);
+
+    private static Look LookOf(MenuStyleMode style) => style switch
+    {
+        MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4 => new(Family.Row, Kind.Capsules, "", 0, false, "Open", false, 1.0),
+        MenuStyleMode.XboxOne => new(Family.Mosaic, Kind.Grid, "", 0, false, "Open", false, 1.0),
+        MenuStyleMode.PlayStation3 => new(Family.Bar, Kind.Capsules, "", 0, false, "Open", false, 1.0),
+        MenuStyleMode.Xbox360 => new(Family.Blades, Kind.Capsules, "XBOX 360", 0, false, "Open", false, 1.0),
+        MenuStyleMode.XboxApp => new(Family.Sidebar, Kind.Grid, "XBOX", 250, true, "Play", false, 1.5),
+        MenuStyleMode.EpicGames => new(Family.Sidebar, Kind.Grid, "EPIC GAMES", 240, true, "Launch", false, 1.35),
+        MenuStyleMode.GogGalaxy => new(Family.Sidebar, Kind.Hero, "GOG GALAXY", 300, true, "Play", false, 1.0),
+        MenuStyleMode.EaApp => new(Family.Sidebar, Kind.Hero, "EA", 110, false, "Play", false, 1.0),
+        MenuStyleMode.BattleNet => new(Family.Sidebar, Kind.Hero, "BATTLE.NET", 96, false, "Play", false, 1.0),
+        MenuStyleMode.SteamBigPicture => new(Family.TopTabs, Kind.Capsules, "STEAM", 0, false, "Play", false, 0.62),
+        MenuStyleMode.RockstarLauncher => new(Family.TopTabs, Kind.Capsules, "ROCKSTAR GAMES", 0, false, "Play", true, 0.56),
+        MenuStyleMode.UbisoftConnect => new(Family.TopTabs, Kind.Capsules, "UBISOFT CONNECT", 0, false, "Play", false, 0.7),
+        _ => new(Family.Row, Kind.Capsules, "", 0, false, "Open", false, 1.0)
+    };
+
+    private readonly Look _look;
     private readonly RadialMenuViewModel? _vm;
     private readonly ISoundFeedbackService? _soundFeedback;
     private readonly Dictionary<string, Bitmap?> _iconCache = new(StringComparer.Ordinal);
 
-    private readonly Border _root = new();
-    private readonly Canvas _stage = new() { ClipToBounds = true, Background = Brushes.Transparent };
+    // layers: background, decoration, stage (everything interactive), overlay (header + hints)
+    private readonly Border _bg = new();
+    private readonly Canvas _decor = new() { IsHitTestVisible = false };
+    private readonly Canvas _stage = new() { Background = Brushes.Transparent };
+    private readonly Grid _layers = new();
+    private readonly TextBlock _brand = new() { FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
     private readonly TextBlock _title = new() { FontWeight = FontWeight.Light };
     private readonly StackPanel _breadcrumb = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button _backButton;
     private readonly Border _clockBadge = new() { IsVisible = false };
     private readonly TextBlock _clockText = new() { FontWeight = FontWeight.SemiBold };
+    private readonly List<Button> _headerButtons;
     private DispatcherTimer? _clockTimer;
-    private readonly List<Button> _headerButtons = new();
 
     private readonly List<MenuNode> _nodes = new();
-    private readonly List<Control> _tiles = new();
-    private readonly List<Control> _decor = new();
+    private readonly List<Control> _tiles = new();       // Row / Mosaic / Bar entries
+    private readonly List<Border> _nav = new();          // sidebar items / tabs
+    private readonly List<Control> _content = new();     // right-hand content tiles
+    private readonly List<Rect> _rects = new();          // rectangles of Mosaic tiles or Grid content (stage coordinates)
+    private readonly List<Control> _extras = new();      // things rebuilt with the content (titles, hero card ...)
+    private StackPanel? _tabStrip;
+    private Border? _side;
+    private Border? _panel;
+    private readonly List<Control> _listRows = new();
+
     private ConsoleStyleSettings _p = new();
     private int _index;
-    private int _listIndex;
+    private int _cIndex;
+    private Zone _zone = Zone.Nav;
     private bool _isClosing;
     private bool _animate;
     private int _lastDepth = -1;
+    private string _contentKey = string.Empty;
 
-    // The "function area" of PS4 / the top bar of PS5 / Xbox One: Up from the content row moves focus here.
     private sealed record TopItem(string Icon, string Label, Action Click);
     private readonly List<TopItem> _topItems = new();
     private readonly List<Border> _topControls = new();
-    private bool _topFocus;
+    private readonly List<TextBlock> _topLabels = new();
     private int _topIndex;
-    private bool HasTopMenu => Style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4 or MenuStyleMode.XboxOne;
+    private bool HasTopMenu => _look.Family is Family.Row or Family.Mosaic;
 
     public MenuStyleMode Style { get; }
 
@@ -67,6 +105,7 @@ public sealed class ConsoleMenuWindow : Window
     {
         _vm = viewModel;
         Style = style;
+        _look = LookOf(style);
         _soundFeedback = soundFeedback;
 
         Title = $"RadialLauncher — {ConsoleStyles.DisplayName(style)}";
@@ -85,7 +124,7 @@ public sealed class ConsoleMenuWindow : Window
         _backButton = HeaderButton("ui:chevron_left", () => { PlayClick(); _vm.GoBack(); });
         var manage = HeaderButton("builtin:apps", () => { PlayClick(); AnimatedClose(() => ManageRequested?.Invoke()); });
         var settings = HeaderButton("builtin:settings", () => { PlayClick(); AnimatedClose(() => SettingsRequested?.Invoke()); });
-        var close = HeaderButton("builtin:close", () => { PlayClick(); AnimatedClose(); });
+        var close = HeaderButton("builtin:power", () => { PlayClick(); AnimatedClose(); });
         _headerButtons = new List<Button> { manage, settings, close };
 
         _clockBadge.Padding = new Thickness(14, 6);
@@ -93,32 +132,33 @@ public sealed class ConsoleMenuWindow : Window
         _clockBadge.Child = _clockText;
 
         var titleBlock = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _title, _breadcrumb } };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Children = { _backButton, _brand, titleBlock } };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _clockBadge, manage, settings, close } };
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new Thickness(0, 0, 0, 8) };
-        Grid.SetColumn(titleBlock, 1);
-        Grid.SetColumn(buttons, 2);
-        header.Children.Add(_backButton);
-        header.Children.Add(titleBlock);
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(_look.Family == Family.Sidebar ? _look.SidebarWidth + 44 : 44, 22, 44, 0), VerticalAlignment = VerticalAlignment.Top };
+        Grid.SetColumn(buttons, 1);
+        header.Children.Add(left);
         header.Children.Add(buttons);
 
-        var hints = new InputHintsBar { Margin = new Thickness(0, 8, 0, 0) };
-        var layout = new DockPanel { Margin = new Thickness(44, 32) };
-        DockPanel.SetDock(header, Dock.Top);
-        DockPanel.SetDock(hints, Dock.Bottom);
-        layout.Children.Add(header);
-        layout.Children.Add(hints);
-        layout.Children.Add(_stage);
+        var hints = new InputHintsBar { Margin = new Thickness(44, 0, 44, 18), VerticalAlignment = VerticalAlignment.Bottom };
 
-        _root.Child = layout;
-        Content = _root;
+        _layers.Children.Add(_bg);
+        _layers.Children.Add(_decor);
+        _layers.Children.Add(_stage);
+        _layers.Children.Add(header);
+        _layers.Children.Add(hints);
+        Content = _layers;
 
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        _stage.SizeChanged += (_, _) => Layout(animate: false);
+        _stage.SizeChanged += (_, _) =>
+        {
+            LayoutDecor();
+            Layout(animate: false);
+        };
         PointerWheelChanged += (_, e) =>
         {
             if (Math.Abs(e.Delta.Y) > 0.01 || Math.Abs(e.Delta.X) > 0.01)
             {
-                Move(e.Delta.Y + e.Delta.X < 0 ? 1 : -1, horizontal: true);
+                Dir(e.Delta.Y + e.Delta.X < 0 ? MenuNavAction.Right : MenuNavAction.Left);
                 e.Handled = true;
             }
         };
@@ -167,7 +207,7 @@ public sealed class ConsoleMenuWindow : Window
 
         var opacity = Math.Clamp(_vm.Settings.OpacityPercent / 100.0, 0.3, 1.0);
         Color WithAlpha(Color c) => Color.FromArgb((byte)Math.Round(c.A * opacity), c.R, c.G, c.B);
-        _root.Background = new LinearGradientBrush
+        _bg.Background = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
             EndPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative),
@@ -177,8 +217,8 @@ public sealed class ConsoleMenuWindow : Window
         Color Alpha(Color c, double a) => Color.FromArgb((byte)Math.Round(255 * a), c.R, c.G, c.B);
         void Set(string key, Color c)
         {
-            _root.Resources[key + "Brush"] = new SolidColorBrush(c);
-            _root.Resources[key + "Color"] = c;
+            _layers.Resources[key + "Brush"] = new SolidColorBrush(c);
+            _layers.Resources[key + "Color"] = c;
         }
 
         Set("ThemeAccent", accent);
@@ -187,22 +227,26 @@ public sealed class ConsoleMenuWindow : Window
         Set("ThemeSurface", Alpha(top, 0.92));
         Set("ThemeMutedText", Alpha(text, 0.7));
         Set("ThemeBorder", Alpha(text, 0.35));
-        _root.Resources["ThemeCardBrush"] = new SolidColorBrush(card);
 
         Foreground = new SolidColorBrush(text);
         _title.Foreground = new SolidColorBrush(text);
         _clockText.Foreground = new SolidColorBrush(text);
         _clockBadge.Background = new SolidColorBrush(Alpha(card.A == 255 ? card : text, card.A == 255 ? 1 : 0.18));
-        _title.FontSize = Style == MenuStyleMode.PlayStation5 ? 34 : 28;
+        _brand.Foreground = new SolidColorBrush(accent);
+        _brand.FontSize = 18;
+        _brand.Text = _look.Brand;
+        _brand.IsVisible = _look.Brand.Length > 0;
+        _title.FontSize = Style == MenuStyleMode.PlayStation5 ? 30 : 24;
     }
 
     private IBrush Accent => new SolidColorBrush(Parse(_p.Accent, Colors.White));
     private IBrush TextBrush => new SolidColorBrush(Parse(_p.Text, Colors.White));
     private IBrush CardBrush => new SolidColorBrush(Parse(_p.Card, Colors.Gray));
+    private Color AccentColor => Parse(_p.Accent, Colors.White);
     private double Radius => Math.Clamp(_p.CornerRadiusPx, 0, 40);
     private int Tile => Math.Clamp(_p.TileSizePx, 72, 280);
-
-    // ── building ─────────────────────────────────────────────────────────────
+    private double W => _stage.Bounds.Width > 10 ? _stage.Bounds.Width : Math.Max(800, ClientSize.Width);
+    private double H => _stage.Bounds.Height > 10 ? _stage.Bounds.Height : Math.Max(600, ClientSize.Height);
 
     private Button HeaderButton(string iconKey, Action click)
     {
@@ -219,12 +263,92 @@ public sealed class ConsoleMenuWindow : Window
         return b;
     }
 
-    private bool BarStyle => Style is MenuStyleMode.PlayStation3 or MenuStyleMode.Xbox360;
+    // ── decoration (full-bleed, behind everything) ───────────────────────────
+
+    private readonly List<Avalonia.Controls.Shapes.Path> _waves = new();
+    private Border? _glow;
+
+    private void LayoutDecor()
+    {
+        var w = _stage.Bounds.Width;
+        var h = _stage.Bounds.Height;
+        if (w < 10 || h < 10)
+            return;
+
+        if (_look.Family == Family.Bar)
+        {
+            // XMB: translucent waves across the whole screen.
+            if (_waves.Count == 0)
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    var wave = new Avalonia.Controls.Shapes.Path
+                    {
+                        Fill = new SolidColorBrush(Color.FromArgb((byte)(26 + (i * 12)), 255, 255, 255)),
+                        Stretch = Stretch.None,
+                        IsHitTestVisible = false
+                    };
+                    _waves.Add(wave);
+                    _decor.Children.Add(wave);
+                }
+            }
+
+            for (var i = 0; i < _waves.Count; i++)
+            {
+                var baseY = h * (0.62 + (i * 0.09));
+                var amp = 26 + (i * 12);
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(0, baseY), true);
+                    for (double x = 0; x < w; x += 40)
+                        ctx.LineTo(new Point(x, baseY + (Math.Sin((x / w * Math.PI * 2.4) + (i * 1.3)) * amp)));
+                    ctx.LineTo(new Point(w, baseY + (Math.Sin((Math.PI * 2.4) + (i * 1.3)) * amp)));
+                    ctx.LineTo(new Point(w, h));
+                    ctx.LineTo(new Point(0, h));
+                    ctx.EndFigure(true);
+                }
+                _waves[i].Data = g;
+            }
+        }
+        else if (_look.Family == Family.Blades)
+        {
+            // Xbox 360: a soft glow in the middle of the screen.
+            if (_glow is null)
+            {
+                _glow = new Border { IsHitTestVisible = false };
+                _decor.Children.Add(_glow);
+            }
+
+            _glow.Width = w * 1.1;
+            _glow.Height = h * 1.1;
+            _glow.CornerRadius = new CornerRadius(w);
+            _glow.Background = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                RadiusX = RelativeScalar.Parse("50%"),
+                RadiusY = RelativeScalar.Parse("50%"),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(150, AccentColor.R, AccentColor.G, AccentColor.B), 0),
+                    new GradientStop(Color.FromArgb(0, AccentColor.R, AccentColor.G, AccentColor.B), 1)
+                }
+            };
+            Canvas.SetLeft(_glow, -w * 0.05);
+            Canvas.SetTop(_glow, -h * 0.05);
+        }
+    }
+
+    // ── building ─────────────────────────────────────────────────────────────
 
     private void Rebuild()
     {
         if (_vm is null)
             return;
+
+        var keepIndex = _vm.IsLiveRefresh;
+        var (savedIndex, savedC, savedZone) = (_index, _cIndex, _zone);
 
         _backButton.IsEnabled = _vm.CanGoBack;
         var current = _vm.OpenRingCategories.Count > 0 ? _vm.OpenRingCategories[^1] : null;
@@ -255,81 +379,173 @@ public sealed class ConsoleMenuWindow : Window
 
         _stage.Children.Clear();
         _tiles.Clear();
-        _decor.Clear();
+        _nav.Clear();
+        _content.Clear();
+        _extras.Clear();
+        _rects.Clear();
+        _listRows.Clear();
         _topControls.Clear();
         _topItems.Clear();
-        _topFocus = false;
-        _topIndex = 0;
+        _topLabels.Clear();
+        _tabStrip = null;
+        _side = null;
+        _panel = null;
         _caption = null;
         _captionSub = null;
         _pill = null;
-        _listPanel = null;
-        _listRows.Clear();
+        _contentKey = string.Empty;
         _nodes.Clear();
-
-        foreach (var b in _headerButtons)
-            b.IsVisible = !HasTopMenu; // consoles with a top menu show these as the top menu instead
-        if (HasTopMenu)
-            BuildTopMenu();
         _nodes.AddRange(_vm.CurrentItems.Where(n => n.IsEnabled).Take(200));
         _index = 0;
-        _listIndex = 0;
+        _cIndex = 0;
+        _topIndex = 0;
+        _zone = Zone.Nav;
         _animate = false;
 
-        if (Style == MenuStyleMode.PlayStation3)
-            AddXmbWaves();
+        foreach (var b in _headerButtons)
+            b.IsVisible = !HasTopMenu;
+        if (HasTopMenu)
+            BuildTopMenu();
 
-        for (var i = 0; i < _nodes.Count; i++)
+        switch (_look.Family)
         {
-            var tile = BarStyle ? BuildBarEntry(_nodes[i], i) : BuildTile(_nodes[i], i);
-            var captured = i;
-            tile.PointerPressed += (_, e) =>
-            {
-                if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
-                    return;
-                if (captured == _index)
-                    ActivateCurrent();
-                else
+            case Family.Row:
+            case Family.Mosaic:
+            case Family.Bar:
+                for (var i = 0; i < _nodes.Count; i++)
                 {
-                    _index = captured;
-                    _listIndex = 0;
-                    PlayHover();
-                    Layout(animate: true);
+                    var tile = _look.Family == Family.Bar ? BuildBarEntry(_nodes[i]) : BuildTile(_nodes[i]);
+                    var captured = i;
+                    tile.PointerPressed += (_, e) =>
+                    {
+                        if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
+                            return;
+                        if (captured == _index && _zone != Zone.Top)
+                            ActivateCurrent();
+                        else
+                        {
+                            _index = captured;
+                            _zone = Zone.Content;
+                            _cIndex = 0;
+                            PlayHover();
+                            Layout(animate: true);
+                        }
+                    };
+                    tile.IsVisible = false;
+                    _stage.Children.Add(tile);
+                    _tiles.Add(tile);
                 }
-            };
-            tile.IsVisible = false; // shown by Layout once the stage has a size, so nothing flashes at the top-left corner
-            _stage.Children.Add(tile);
-            _tiles.Add(tile);
+                break;
+            case Family.Blades:
+                BuildTabStrip(blade: true);
+                break;
+            case Family.TopTabs:
+                BuildTabStrip(blade: false);
+                break;
+            case Family.Sidebar:
+                BuildSidebar();
+                break;
+        }
+
+        if (keepIndex)
+        {
+            _index = Math.Clamp(savedIndex, 0, Math.Max(0, _nodes.Count - 1));
+            _cIndex = Math.Max(0, savedC);
+            _zone = savedZone;
         }
 
         Layout(animate: false);
     }
 
-    /// <summary>Opening a folder slides the new content in from the right, going back from the left.</summary>
-    private void SlideStageIn()
+    private void BuildTabStrip(bool blade)
     {
-        if (_vm is null)
-            return;
-
-        var depth = _vm.OpenRingCategories.Count;
-        var direction = _lastDepth < 0 ? 0 : depth >= _lastDepth ? 1 : -1;
-        _lastDepth = depth;
-        if (direction == 0 || _vm.Settings.ReduceAnimation || !IsVisible)
-            return;
-
-        _stage.Transitions = null;
-        _stage.Opacity = 0;
-        _stage.RenderTransform = TransformOperations.Parse(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"translate({direction * 70}px,0px)"));
-        Dispatcher.UIThread.Post(() =>
+        _tabStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = blade ? 4 : 10 };
+        for (var i = 0; i < _nodes.Count; i++)
         {
-            _stage.Transitions = new Transitions
+            var text = new TextBlock
             {
-                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() },
-                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() }
+                Text = _look.UpperTabs ? _nodes[i].Name.ToUpperInvariant() : _nodes[i].Name,
+                FontSize = blade ? 22 : 20,
+                FontWeight = blade ? FontWeight.SemiBold : FontWeight.Medium,
+                Foreground = TextBrush,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            _stage.Opacity = 1;
-            _stage.RenderTransform = TransformOperations.Parse("translate(0px,0px)");
-        }, DispatcherPriority.Render);
+            var tab = new Border
+            {
+                Padding = new Thickness(blade ? 20 : 14, 8),
+                CornerRadius = new CornerRadius(blade ? Radius : 0),
+                BorderThickness = new Thickness(0, 0, 0, 3),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                IsEnabled = _vm?.IsNodeAvailable(_nodes[i]) ?? true,
+                Child = text
+            };
+            var captured = i;
+            tab.PointerPressed += (_, e) =>
+            {
+                if (!e.GetCurrentPoint(tab).Properties.IsLeftButtonPressed)
+                    return;
+                _index = captured;
+                _cIndex = 0;
+                _zone = Zone.Nav;
+                PlayHover();
+                Layout(animate: true);
+            };
+            _nav.Add(tab);
+            _tabStrip.Children.Add(tab);
+        }
+
+        _stage.Children.Add(_tabStrip);
+    }
+
+    private void BuildSidebar()
+    {
+        _side = new Border { Width = _look.SidebarWidth, Background = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), IsHitTestVisible = true };
+        var list = new StackPanel { Spacing = 4, Margin = new Thickness(0, 120, 0, 0) };
+        for (var i = 0; i < _nodes.Count && i < 14; i++)
+        {
+            var node = _nodes[i];
+            var icon = IconFor(node, 28);
+            var row = new Grid { ColumnDefinitions = _look.SidebarLabels ? new ColumnDefinitions("Auto,*") : new ColumnDefinitions("*"), ColumnSpacing = 14 };
+            icon.HorizontalAlignment = _look.SidebarLabels ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+            row.Children.Add(icon);
+            if (_look.SidebarLabels)
+            {
+                var label = new TextBlock { Text = node.Name, FontSize = 17, Foreground = TextBrush, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                Grid.SetColumn(label, 1);
+                row.Children.Add(label);
+            }
+
+            var item = new Border
+            {
+                Height = 54,
+                Padding = new Thickness(_look.SidebarLabels ? 22 : 0, 0, 12, 0),
+                BorderThickness = new Thickness(4, 0, 0, 0),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
+                Child = row
+            };
+            ToolTip.SetTip(item, node.Name);
+            var captured = i;
+            item.PointerPressed += (_, e) =>
+            {
+                if (!e.GetCurrentPoint(item).Properties.IsLeftButtonPressed)
+                    return;
+                _index = captured;
+                _cIndex = 0;
+                _zone = Zone.Nav;
+                PlayHover();
+                Layout(animate: true);
+            };
+            _nav.Add(item);
+            list.Children.Add(item);
+        }
+
+        _side.Child = list;
+        _stage.Children.Add(_side);
     }
 
     private Control IconFor(MenuNode node, double size)
@@ -359,33 +575,30 @@ public sealed class ConsoleMenuWindow : Window
         return Parse(_p.Card, Colors.Gray);
     }
 
-    /// <summary>Tile for PS5 / PS4 / Xbox One.</summary>
-    private Border BuildTile(MenuNode node, int index, double size = 0)
+    /// <summary>Tile with an icon (and a label when asked), used for rows, the mosaic and content grids.</summary>
+    private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0)
     {
-        var t = size > 0 ? size : Tile;
-        var labelInside = Style == MenuStyleMode.XboxOne;
-
         var content = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        content.Children.Add(IconFor(node, t * 0.55));
-        if (labelInside)
+        content.Children.Add(IconFor(node, Math.Min(w, h) * 0.55));
+        if (label)
         {
-            var label = new TextBlock
+            var text = new TextBlock
             {
                 Text = node.Name,
-                FontSize = Math.Clamp(t / 10.0, 12, 22),
+                FontSize = fontSize > 0 ? fontSize : Math.Clamp(Math.Min(w, h) / 10.0, 12, 22),
                 FontWeight = FontWeight.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = TextBrush,
                 Margin = new Thickness(4, 0, 4, 2)
             };
-            Grid.SetRow(label, 1);
-            content.Children.Add(label);
+            Grid.SetRow(text, 1);
+            content.Children.Add(text);
         }
 
         return new Border
         {
-            Width = t,
-            Height = t,
+            Width = w,
+            Height = h,
             Padding = new Thickness(10),
             CornerRadius = new CornerRadius(Radius),
             Background = new SolidColorBrush(TileColor(node)),
@@ -397,6 +610,34 @@ public sealed class ConsoleMenuWindow : Window
             Child = content
         };
     }
+
+    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: Style == MenuStyleMode.XboxOne);
+
+    private Border BuildBarEntry(MenuNode node)
+    {
+        var size = Tile;
+        return new Border
+        {
+            Width = size,
+            Height = size + 40,
+            Background = Brushes.Transparent,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            RenderTransformOrigin = RelativePoint.Center,
+            IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Children =
+                {
+                    IconFor(node, size * 0.7),
+                    new TextBlock { Text = node.Name, FontSize = 14, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = size + 30, HorizontalAlignment = HorizontalAlignment.Center, Foreground = TextBrush }
+                }
+            }
+        };
+    }
+
+    // ── top menu (PS5 / PS4 / Xbox One) ──────────────────────────────────────
 
     private void BuildTopMenu()
     {
@@ -438,8 +679,6 @@ public sealed class ConsoleMenuWindow : Window
         }
     }
 
-    private readonly List<TextBlock> _topLabels = new();
-
     private void LayoutTopMenu()
     {
         if (!HasTopMenu || _topControls.Count == 0)
@@ -449,27 +688,28 @@ public sealed class ConsoleMenuWindow : Window
             _stage.Children.Remove(l);
         _topLabels.Clear();
 
-        var w = _stage.Bounds.Width;
+        var w = W;
         var size = _topControls[0].Width;
         var gap = 22.0;
         var total = (_topControls.Count * size) + ((_topControls.Count - 1) * gap);
-        var x = Style == MenuStyleMode.PlayStation5 ? (w - total) / 2.0 : Math.Max(24, w * 0.06);
+        var x = Style == MenuStyleMode.PlayStation5 ? (w - total) / 2.0 : Math.Max(44, w * 0.06);
+        var y = Math.Max(104, H * 0.12);
 
         for (var i = 0; i < _topControls.Count; i++)
         {
             var c = _topControls[i];
-            var focused = _topFocus && i == _topIndex;
+            var focused = _zone == Zone.Top && i == _topIndex;
             c.BorderThickness = new Thickness(focused ? 3 : 0);
             c.Background = focused ? new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)) : new SolidColorBrush(Color.FromArgb(70, 255, 255, 255));
             c.ZIndex = focused ? 5 : 0;
-            Place(c, x, 6, focused ? 1.22 : 1.0, _topFocus ? (focused ? 1.0 : 0.8) : 0.75);
+            Place(c, x, y, focused ? 1.22 : 1.0, _zone == Zone.Top ? (focused ? 1.0 : 0.8) : 0.75);
 
             if (focused)
             {
                 var label = new TextBlock { Text = _topItems[i].Label, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = TextBrush, IsHitTestVisible = false };
                 label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 Canvas.SetLeft(label, x + (size / 2) - (label.DesiredSize.Width / 2));
-                Canvas.SetTop(label, 6 + size + 8);
+                Canvas.SetTop(label, y + size + 8);
                 _stage.Children.Add(label);
                 _topLabels.Add(label);
             }
@@ -478,125 +718,7 @@ public sealed class ConsoleMenuWindow : Window
         }
     }
 
-    /// <summary>
-    /// Vertical middle of the content area (the header on top and the hints at the bottom roughly cancel out, so this is the middle of
-    /// the screen). Falls back to the window height if the stage has not been sized yet.
-    /// </summary>
-    private double CenterY()
-    {
-        var h = _stage.Bounds.Height;
-        if (h < 300)
-            h = Math.Max(300, ClientSize.Height - 180);
-        return h / 2.0;
-    }
-
-    /// <summary>Entry of the horizontal bar of PS3 (icon) / Xbox 360 (blade name).</summary>
-    private Border BuildBarEntry(MenuNode node, int index)
-    {
-        if (Style == MenuStyleMode.PlayStation3)
-        {
-            var size = Tile;
-            return new Border
-            {
-                Width = size,
-                Height = size,
-                Background = Brushes.Transparent,
-                Cursor = new Cursor(StandardCursorType.Hand),
-                RenderTransformOrigin = RelativePoint.Center,
-                IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
-                Child = new StackPanel
-                {
-                    Spacing = 6,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Children =
-                    {
-                        IconFor(node, size * 0.7),
-                        new TextBlock { Text = node.Name, FontSize = 14, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = size + 30, HorizontalAlignment = HorizontalAlignment.Center, Foreground = TextBrush }
-                    }
-                }
-            };
-        }
-
-        return new Border
-        {
-            Padding = new Thickness(18, 8),
-            CornerRadius = new CornerRadius(Radius),
-            Background = Brushes.Transparent,
-            Cursor = new Cursor(StandardCursorType.Hand),
-            IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
-            Child = new TextBlock { Text = node.Name, FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = TextBrush }
-        };
-    }
-
-    private void AddXmbWaves()
-    {
-        // Soft translucent bands, the XMB's trademark background.
-        for (var i = 0; i < 3; i++)
-        {
-            var wave = new Avalonia.Controls.Shapes.Path
-            {
-                Fill = new SolidColorBrush(Color.FromArgb((byte)(22 + (i * 10)), 255, 255, 255)),
-                IsHitTestVisible = false
-            };
-            _decor.Add(wave);
-            _stage.Children.Add(wave);
-        }
-    }
-
-    private void LayoutWaves()
-    {
-        var w = _stage.Bounds.Width;
-        var h = _stage.Bounds.Height;
-        for (var i = 0; i < _decor.Count; i++)
-        {
-            if (_decor[i] is not Avalonia.Controls.Shapes.Path path)
-                continue;
-
-            var baseY = h * (0.74 + (i * 0.07));
-            var amp = 22 + (i * 10);
-            var g = new StreamGeometry();
-            using (var ctx = g.Open())
-            {
-                ctx.BeginFigure(new Point(0, baseY), true);
-                for (double x = 0; x < w; x += 40)
-                    ctx.LineTo(new Point(x, baseY + (Math.Sin((x / w * Math.PI * 2) + i) * amp)));
-                ctx.LineTo(new Point(w, baseY + (Math.Sin((Math.PI * 2) + i) * amp)));
-                ctx.LineTo(new Point(w, h));
-                ctx.LineTo(new Point(0, h));
-                ctx.EndFigure(true);
-            }
-            path.Data = g;
-            path.Stretch = Stretch.None;
-            Canvas.SetLeft(path, 0);
-            Canvas.SetTop(path, 0);
-        }
-    }
-
-    // ── layout ───────────────────────────────────────────────────────────────
-
-    private void Layout(bool animate)
-    {
-        if (_vm is null || _stage.Bounds.Width < 10)
-            return;
-
-        _animate = animate;
-        switch (Style)
-        {
-            case MenuStyleMode.PlayStation5:
-            case MenuStyleMode.PlayStation4:
-                LayoutRow();
-                break;
-            case MenuStyleMode.XboxOne:
-                LayoutGrid();
-                break;
-            case MenuStyleMode.PlayStation3:
-                LayoutXmb();
-                break;
-            default:
-                LayoutBlades();
-                break;
-        }
-    }
+    // ── animation helpers ────────────────────────────────────────────────────
 
     private static readonly TimeSpan MoveTime = TimeSpan.FromMilliseconds(240);
 
@@ -609,12 +731,11 @@ public sealed class ConsoleMenuWindow : Window
     };
 
     private static TransformOperations Scale(double s) =>
-        TransformOperations.Parse(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"scale({s:0.####})"));
+        TransformOperations.Parse(string.Create(CultureInfo.InvariantCulture, $"scale({s:0.####})"));
 
     /// <summary>
-    /// Moves a control to its place. Controls glide there (position, size and opacity ease over ~240 ms) when they were already on
-    /// screen and the layout is animated; a control that was hidden, or the very first layout, jumps there instead so nothing
-    /// flies in from an old position.
+    /// Moves a control to its place. Controls glide there (position, size and fade ease over ~240 ms) when they were already on
+    /// screen and the layout is animated; a hidden control, or the very first layout, jumps there so nothing flies in from an old spot.
     /// </summary>
     private void Place(Control c, double x, double y, double scale = 1.0, double opacity = 1.0)
     {
@@ -635,47 +756,106 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     /// <summary>Fades and slides a freshly built control in.</summary>
-    private static void Appear(Control c, double finalOpacity = 1.0, double fromY = 14)
+    private static void Appear(Control c, double finalOpacity = 1.0, double fromY = 14, double fromX = 0)
     {
         c.Transitions = null;
         c.Opacity = 0;
-        c.RenderTransform = TransformOperations.Parse(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"translate(0px,{fromY}px)"));
+        c.RenderTransform = TransformOperations.Parse(string.Create(CultureInfo.InvariantCulture, $"translate({fromX}px,{fromY}px)"));
         Dispatcher.UIThread.Post(() =>
         {
             c.Transitions = new Transitions
             {
-                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() },
-                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(220), Easing = new CubicEaseOut() }
+                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(240), Easing = new CubicEaseOut() },
+                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(240), Easing = new CubicEaseOut() }
             };
             c.Opacity = finalOpacity;
             c.RenderTransform = TransformOperations.Parse("translate(0px,0px)");
         }, DispatcherPriority.Render);
     }
 
-    private void Select(Border tile, bool selected, double thickness)
+    /// <summary>Opening a folder slides the new content in from the right, going back from the left.</summary>
+    private void SlideStageIn()
+    {
+        if (_vm is null)
+            return;
+
+        var depth = _vm.OpenRingCategories.Count;
+        var direction = _lastDepth < 0 ? 0 : depth >= _lastDepth ? 1 : -1;
+        _lastDepth = depth;
+        if (direction == 0 || _vm.Settings.ReduceAnimation || !IsVisible)
+            return;
+
+        _stage.Transitions = null;
+        _stage.Opacity = 0;
+        _stage.RenderTransform = TransformOperations.Parse(string.Create(CultureInfo.InvariantCulture, $"translate({direction * 70}px,0px)"));
+        Dispatcher.UIThread.Post(() =>
+        {
+            _stage.Transitions = new Transitions
+            {
+                new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() },
+                new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(260), Easing = new CubicEaseOut() }
+            };
+            _stage.Opacity = 1;
+            _stage.RenderTransform = TransformOperations.Parse("translate(0px,0px)");
+        }, DispatcherPriority.Render);
+    }
+
+    private void Select(Border tile, bool selected, double thickness, bool glow = false)
     {
         tile.BorderThickness = new Thickness(selected ? thickness : 0);
-        tile.BoxShadow = selected && Style == MenuStyleMode.PlayStation5
-            ? new BoxShadows(new BoxShadow { Blur = 28, Color = Parse(_p.Accent, Colors.White), OffsetX = 0, OffsetY = 0 })
+        tile.BoxShadow = selected && glow
+            ? new BoxShadows(new BoxShadow { Blur = 28, Color = AccentColor, OffsetX = 0, OffsetY = 0 })
             : default;
     }
 
+    // ── layout dispatch ──────────────────────────────────────────────────────
+
+    private void Layout(bool animate)
+    {
+        if (_vm is null || _stage.Bounds.Width < 10)
+            return;
+
+        _animate = animate;
+        switch (_look.Family)
+        {
+            case Family.Row: LayoutRow(); break;
+            case Family.Mosaic: LayoutMosaic(); break;
+            case Family.Bar: LayoutXmb(); break;
+            case Family.Blades: LayoutBlades(); break;
+            case Family.Sidebar: LayoutSidebar(); break;
+            default: LayoutTopTabs(); break;
+        }
+    }
+
+    private List<MenuNode> ChildrenOfCurrent()
+    {
+        if (_nodes.Count == 0)
+            return new List<MenuNode>();
+        var node = _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)];
+        return node.Type == MenuNodeType.Category
+            ? node.Children.Where(c => c.IsEnabled).Take(60).ToList()
+            : new List<MenuNode> { node };
+    }
+
+    private MenuNode? CurrentNav => _nodes.Count == 0 ? null : _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)];
+
+    // ── PS5 / PS4 ────────────────────────────────────────────────────────────
+
     private void LayoutRow()
     {
-        var w = _stage.Bounds.Width;
+        var w = W;
         var ps5 = Style == MenuStyleMode.PlayStation5;
         var t = Tile;
         var gap = ps5 ? 30 : 22;
         var selScale = ps5 ? 1.22 : 1.12;
-        var startX = Math.Max(40, w * (ps5 ? 0.09 : 0.08));
-        var cy = CenterY() - (ps5 ? 30 : 20);
+        var startX = Math.Max(60, w * (ps5 ? 0.09 : 0.08));
+        var cy = (H * 0.5) - (ps5 ? 30 : 20);
         var y = cy - (t / 2.0);
 
         for (var i = 0; i < _tiles.Count; i++)
         {
             var tile = (Border)_tiles[i];
             var offset = i - _index;
-            // The focused tile sits at the left; the others follow, with a little extra room for the enlarged one.
             var x = startX + (offset * (t + gap)) + (offset > 0 ? t * (selScale - 1) + 10 : 0);
             if (x < -t * 1.2 || x > w + t)
             {
@@ -683,10 +863,10 @@ public sealed class ConsoleMenuWindow : Window
                 continue;
             }
 
-            var selected = offset == 0 && !_topFocus;
-            Select(tile, selected, ps5 ? 3 : 4);
+            var selected = offset == 0 && _zone != Zone.Top;
+            Select(tile, selected, ps5 ? 3 : 4, glow: ps5);
             tile.ZIndex = offset == 0 ? 10 : 0;
-            Place(tile, x, y, offset == 0 ? selScale : 1.0, _topFocus ? 0.5 : (offset < 0 ? 0.3 : 1.0));
+            Place(tile, x, y, offset == 0 ? selScale : 1.0, _zone == Zone.Top ? 0.5 : (offset < 0 ? 0.3 : 1.0));
         }
 
         LayoutTopMenu();
@@ -708,7 +888,7 @@ public sealed class ConsoleMenuWindow : Window
             if (!_stage.Children.Contains(c))
                 _stage.Children.Add(c);
 
-        var node = _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)];
+        var node = CurrentNav!;
         var changed = _caption.Text != node.Name;
         _caption.Text = node.Name;
         _caption.Foreground = TextBrush;
@@ -727,7 +907,6 @@ public sealed class ConsoleMenuWindow : Window
         if (!withPill)
             return;
 
-        // PS5: the "Play" / "Open" button under the focused tile.
         if (_pill is null)
         {
             _pill = new Border { Padding = new Thickness(34, 10), CornerRadius = new CornerRadius(22), IsHitTestVisible = false };
@@ -736,7 +915,7 @@ public sealed class ConsoleMenuWindow : Window
 
         if (!_stage.Children.Contains(_pill))
             _stage.Children.Add(_pill);
-        _pill.Background = _topFocus ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Accent;
+        _pill.Background = _zone == Zone.Top ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)) : Accent;
         if (_pill.Child is TextBlock pt)
         {
             pt.Text = node.Type == MenuNodeType.Category ? "Open" : "Play";
@@ -746,45 +925,38 @@ public sealed class ConsoleMenuWindow : Window
         Canvas.SetTop(_pill, y + 82);
     }
 
-    private readonly List<Rect> _tileRects = new();
+    // ── Xbox One ─────────────────────────────────────────────────────────────
 
-    private void LayoutGrid()
+    private void LayoutMosaic()
     {
-        var w = _stage.Bounds.Width;
+        var w = W;
         var u = Tile;
         var gap = 8;
         var hero = (2 * u) + gap;
-        var cy = CenterY();
-        var top = cy - (hero / 2.0);
-        var left = Math.Max(28, w * 0.05);
+        var top = (H * 0.54) - (hero / 2.0);
+        var left = Math.Max(48, w * 0.05);
 
-        // First entry is the big "featured" tile; the rest fill two rows to its right (and keep flowing right).
-        _tileRects.Clear();
+        _rects.Clear();
         for (var i = 0; i < _tiles.Count; i++)
         {
             if (i == 0)
             {
-                _tileRects.Add(new Rect(left, top, hero, hero));
+                _rects.Add(new Rect(left, top, hero, hero));
                 continue;
             }
 
             var n = i - 1;
-            var col = n / 2;
-            var row = n % 2;
-            _tileRects.Add(new Rect(left + hero + gap + (col * (u + gap)), top + (row * (u + gap)), u, u));
+            _rects.Add(new Rect(left + hero + gap + ((n / 2) * (u + gap)), top + ((n % 2) * (u + gap)), u, u));
         }
 
         var scroll = 0.0;
-        if (_index > 0 && _index < _tileRects.Count)
-        {
-            var sel = _tileRects[_index];
-            scroll = Math.Max(0, sel.Right + 70 - w);
-        }
+        if (_index > 0 && _index < _rects.Count)
+            scroll = Math.Max(0, _rects[_index].Right + 70 - w);
 
         for (var i = 0; i < _tiles.Count; i++)
         {
             var tile = (Border)_tiles[i];
-            var r = _tileRects[i];
+            var r = _rects[i];
             tile.Width = r.Width;
             tile.Height = r.Height;
             var x = r.X - scroll;
@@ -794,26 +966,43 @@ public sealed class ConsoleMenuWindow : Window
                 continue;
             }
 
-            var selected = i == _index && !_topFocus;
+            var selected = i == _index && _zone != Zone.Top;
             Select(tile, selected, 4);
             tile.ZIndex = selected ? 10 : 0;
-            Place(tile, x, r.Y, selected ? 1.04 : 1.0, _topFocus ? 0.55 : 1.0);
+            Place(tile, x, r.Y, selected ? 1.04 : 1.0, _zone == Zone.Top ? 0.55 : 1.0);
         }
 
         LayoutTopMenu();
     }
 
-    private List<MenuNode> ChildrenOfCurrent()
-    {
-        if (_nodes.Count == 0)
-            return new List<MenuNode>();
-        var node = _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)];
-        return node.Type == MenuNodeType.Category
-            ? node.Children.Where(c => c.IsEnabled).Take(40).ToList()
-            : new List<MenuNode> { node };
-    }
+    // ── PS3 XMB ──────────────────────────────────────────────────────────────
 
-    private readonly List<Control> _listRows = new();
+    private void LayoutXmb()
+    {
+        var w = W;
+        var t = Tile;
+        var spacing = t + 40;
+        var anchorX = Math.Max(120, w * 0.18);
+        var barY = Math.Max(110, H * 0.2);
+
+        for (var i = 0; i < _tiles.Count; i++)
+        {
+            var tile = _tiles[i];
+            var offset = i - _index;
+            var x = anchorX + (offset * spacing) + (offset > 0 ? 34 : 0) - (offset < 0 ? 12 : 0);
+            if (x < -t || x > w)
+            {
+                tile.IsVisible = false;
+                continue;
+            }
+
+            var selected = offset == 0;
+            tile.ZIndex = selected ? 10 : 0;
+            Place(tile, x, barY, selected ? 1.25 : 0.9, selected ? 1.0 : 0.55);
+        }
+
+        RebuildList(anchorX + (t / 2.0) - 30, barY + t + 110, Math.Min(w - anchorX - 60, 620), 62, blades: false);
+    }
 
     private void RebuildList(double x, double y, double width, double rowHeight, bool blades)
     {
@@ -822,15 +1011,15 @@ public sealed class ConsoleMenuWindow : Window
         _listRows.Clear();
 
         var items = ChildrenOfCurrent();
-        _listIndex = Math.Clamp(_listIndex, 0, Math.Max(0, items.Count - 1));
-        var visibleRows = Math.Max(1, (int)((_stage.Bounds.Height - y - 10) / rowHeight));
-        var first = Math.Max(0, _listIndex - visibleRows + 2);
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        var visibleRows = Math.Max(1, (int)((H - y - 90) / rowHeight));
+        var first = Math.Max(0, _cIndex - visibleRows + 2);
 
         for (var i = first; i < items.Count && i < first + visibleRows; i++)
         {
             var item = items[i];
-            var selected = i == _listIndex;
-            var isSelfApp = _nodes.Count > 0 && ReferenceEquals(item, _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)]);
+            var selected = i == _cIndex;
+            var isSelfApp = ReferenceEquals(item, CurrentNav);
             var label = new TextBlock
             {
                 Text = isSelfApp ? $"Start {item.Name}" : item.Name,
@@ -841,8 +1030,7 @@ public sealed class ConsoleMenuWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             var rowGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 14 };
-            var icon = IconFor(item, rowHeight * 0.7);
-            rowGrid.Children.Add(icon);
+            rowGrid.Children.Add(IconFor(item, rowHeight * 0.7));
             Grid.SetColumn(label, 1);
             rowGrid.Children.Add(label);
 
@@ -853,7 +1041,6 @@ public sealed class ConsoleMenuWindow : Window
                 Padding = new Thickness(14, 4),
                 CornerRadius = new CornerRadius(blades ? Radius : 8),
                 Background = blades && selected ? Accent : Brushes.Transparent,
-                Opacity = selected ? 1.0 : 0.75,
                 Cursor = new Cursor(StandardCursorType.Hand),
                 IsEnabled = _vm?.IsNodeAvailable(item) ?? true,
                 Child = rowGrid
@@ -863,11 +1050,11 @@ public sealed class ConsoleMenuWindow : Window
             {
                 if (!e.GetCurrentPoint(row).Properties.IsLeftButtonPressed)
                     return;
-                if (captured == _listIndex)
+                if (captured == _cIndex)
                     ActivateCurrent();
                 else
                 {
-                    _listIndex = captured;
+                    _cIndex = captured;
                     PlayHover();
                     Layout(animate: false);
                 }
@@ -880,223 +1067,614 @@ public sealed class ConsoleMenuWindow : Window
         }
     }
 
-    private void LayoutXmb()
-    {
-        LayoutWaves();
-        var w = _stage.Bounds.Width;
-        var h = _stage.Bounds.Height;
-        var t = Tile;
-        var spacing = t + 34;
-        var anchorX = Math.Max(60, w * 0.16);
-        var barY = Math.Max(10, h * 0.1);
+    // ── Xbox 360 blades ──────────────────────────────────────────────────────
 
-        for (var i = 0; i < _tiles.Count; i++)
+    private void LayoutBlades()
+    {
+        var w = W;
+        var left = Math.Max(80, w * 0.08);
+        var stripY = Math.Max(100, H * 0.13);
+
+        for (var i = 0; i < _nav.Count; i++)
         {
-            var tile = _tiles[i];
-            var offset = i - _index;
-            var x = anchorX + (offset * spacing) + (offset > 0 ? 30 : 0) - (offset < 0 ? 10 : 0);
-            if (x < -t || x > w)
+            var selected = i == _index;
+            var tab = _nav[i];
+            tab.Background = selected ? Accent : Brushes.Transparent;
+            tab.Opacity = selected ? 1.0 : 0.8;
+            if (tab.Child is TextBlock tb)
+            {
+                tb.Foreground = selected ? Brushes.White : TextBrush;
+                tb.FontWeight = selected ? FontWeight.Bold : FontWeight.SemiBold;
+            }
+        }
+
+        if (_tabStrip is not null)
+        {
+            Canvas.SetLeft(_tabStrip, left);
+            Canvas.SetTop(_tabStrip, stripY);
+        }
+
+        var items = ChildrenOfCurrent();
+        var panelTop = stripY + 76;
+        var panelWidth = Math.Min(w - (left * 2), 860);
+        var rowH = 62;
+
+        if (_panel is null)
+        {
+            _panel = new Border { IsHitTestVisible = false, BorderThickness = new Thickness(1.5) };
+            _stage.Children.Insert(0, _panel);
+        }
+
+        _panel.Background = CardBrush;
+        _panel.BorderBrush = new SolidColorBrush(Color.FromArgb(140, 255, 255, 255));
+        _panel.CornerRadius = new CornerRadius(Radius + 6);
+        _panel.Width = panelWidth;
+        _panel.Height = Math.Clamp((Math.Max(1, items.Count) * rowH) + 26, 130, Math.Max(130, H - panelTop - 100));
+        Canvas.SetLeft(_panel, left);
+        Canvas.SetTop(_panel, panelTop);
+        RebuildList(left + 14, panelTop + 13, panelWidth - 28, rowH, blades: true);
+    }
+
+    // ── Sidebar launchers ────────────────────────────────────────────────────
+
+    private void StyleNavItems()
+    {
+        for (var i = 0; i < _nav.Count; i++)
+        {
+            var selected = i == _index;
+            var item = _nav[i];
+            var emphasis = selected && _zone == Zone.Nav;
+            item.Background = selected ? new SolidColorBrush(Color.FromArgb((byte)(emphasis ? 70 : 38), 255, 255, 255)) : Brushes.Transparent;
+            item.BorderBrush = selected ? Accent : Brushes.Transparent;
+            item.Opacity = selected ? 1.0 : 0.72;
+        }
+    }
+
+    private void LayoutSidebar()
+    {
+        var sideW = _look.SidebarWidth;
+        if (_side is not null)
+        {
+            _side.Height = H;
+            Canvas.SetLeft(_side, 0);
+            Canvas.SetTop(_side, 0);
+        }
+
+        StyleNavItems();
+        var x0 = sideW + 56;
+        RebuildSidebarContent(x0);
+    }
+
+    private void RebuildSidebarContent(double x0)
+    {
+        var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
+        var keep = key == _contentKey;
+        if (!keep)
+            ClearContent();
+        _contentKey = key;
+
+        var node = CurrentNav;
+        if (node is null)
+            return;
+
+        var items = ChildrenOfCurrent();
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        var width = W - x0 - 56;
+
+        if (_look.Content == Kind.Grid)
+        {
+            if (!keep)
+            {
+                var title = new TextBlock { Text = node.Name, FontSize = 30, FontWeight = FontWeight.SemiBold, Foreground = TextBrush, IsHitTestVisible = false };
+                Canvas.SetLeft(title, x0);
+                Canvas.SetTop(title, 112);
+                _stage.Children.Add(title);
+                _extras.Add(title);
+                Appear(title, 1.0, 8);
+
+                var pw = Tile;
+                var ph = Tile * _look.Aspect;
+                var gap = 18.0;
+                var cols = Math.Max(1, (int)Math.Floor((width + gap) / (pw + gap)));
+                _rects.Clear();
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var tile = MakeTile(items[i], pw, ph, label: true, fontSize: 14);
+                    var r = new Rect(x0 + ((i % cols) * (pw + gap)), 170 + ((i / cols) * (ph + gap + 6)), pw, ph);
+                    _rects.Add(r);
+                    Canvas.SetLeft(tile, r.X);
+                    Canvas.SetTop(tile, r.Y);
+                    var captured = i;
+                    tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+                    _stage.Children.Add(tile);
+                    _content.Add(tile);
+                    Appear(tile, 1.0, 16);
+                }
+            }
+
+            for (var i = 0; i < _content.Count; i++)
+            {
+                var sel = _zone == Zone.Content && i == _cIndex;
+                Select((Border)_content[i], sel, 3);
+                _content[i].ZIndex = sel ? 5 : 0;
+            }
+        }
+        else
+        {
+            // Hero card for the focused entry, plus a row of its children.
+            if (!keep)
+                BuildHero(node, items, x0, width);
+
+            for (var i = 0; i < _content.Count; i++)
+            {
+                var sel = _zone == Zone.Content && i == _cIndex && items.Count > 0 && !ReferenceEquals(items[0], node);
+                Select((Border)_content[i], sel, 3);
+            }
+
+            if (_heroButton is not null)
+            {
+                var on = _zone == Zone.Hero;
+                _heroButton.BorderBrush = Brushes.White;
+                _heroButton.BorderThickness = new Thickness(on ? 3 : 0);
+                _heroButton.RenderTransform = Scale(on ? 1.06 : 1.0);
+            }
+        }
+    }
+
+    private Border? _heroButton;
+
+    private void BuildHero(MenuNode node, List<MenuNode> items, double x0, double width)
+    {
+        var heroH = Math.Min(H * 0.5, 440);
+        var accent = AccentColor;
+        var hero = new Border
+        {
+            Width = width,
+            Height = heroH,
+            CornerRadius = new CornerRadius(Radius + 2),
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb(255, TileColor(node).R, TileColor(node).G, TileColor(node).B), 0),
+                    new GradientStop(Color.FromArgb(255, (byte)(accent.R * 0.45), (byte)(accent.G * 0.45), (byte)(accent.B * 0.45)), 1)
+                }
+            },
+            IsHitTestVisible = true
+        };
+
+        var icon = IconFor(node, heroH * 0.55);
+        icon.HorizontalAlignment = HorizontalAlignment.Right;
+        icon.Margin = new Thickness(0, 0, 60, 0);
+        icon.Opacity = 0.9;
+
+        _heroButton = new Border
+        {
+            Padding = new Thickness(44, 14),
+            CornerRadius = new CornerRadius(Math.Max(2, Radius)),
+            Background = Accent,
+            BorderBrush = Brushes.White,
+            RenderTransformOrigin = RelativePoint.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new TextBlock
+            {
+                Text = node.Type == MenuNodeType.Category ? "Open" : _look.PlayText,
+                FontSize = 22,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White
+            }
+        };
+        _heroButton.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(_heroButton).Properties.IsLeftButtonPressed)
+                ActivateNav();
+        };
+
+        var info = new StackPanel
+        {
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(40, 0, 40, 36),
+            Children =
+            {
+                new TextBlock { Text = node.Name, FontSize = 44, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = node.Type == MenuNodeType.Category ? $"{node.Children.Count} item(s)" : "Ready to launch", FontSize = 16, Opacity = 0.85, Foreground = Brushes.White },
+                _heroButton
+            }
+        };
+
+        hero.Child = new Grid { Children = { icon, info } };
+        Canvas.SetLeft(hero, x0);
+        Canvas.SetTop(hero, 110);
+        _stage.Children.Add(hero);
+        _extras.Add(hero);
+        Appear(hero, 1.0, 12);
+
+        if (node.Type == MenuNodeType.Category && items.Count > 0)
+        {
+            var label = new TextBlock { Text = "In this folder", FontSize = 16, FontWeight = FontWeight.SemiBold, Opacity = 0.8, Foreground = TextBrush };
+            Canvas.SetLeft(label, x0);
+            Canvas.SetTop(label, 110 + heroH + 20);
+            _stage.Children.Add(label);
+            _extras.Add(label);
+
+            var ts = Math.Min(Tile, Math.Max(80, H - (110 + heroH + 90) - 90));
+            var gap = 14.0;
+            _rects.Clear();
+            for (var i = 0; i < items.Count; i++)
+            {
+                var tile = MakeTile(items[i], ts, ts, label: true, fontSize: 13);
+                var r = new Rect(x0 + (i * (ts + gap)), 110 + heroH + 52, ts, ts);
+                _rects.Add(r);
+                Canvas.SetLeft(tile, r.X);
+                Canvas.SetTop(tile, r.Y);
+                var captured = i;
+                tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+                tile.IsVisible = r.X < W;
+                _stage.Children.Add(tile);
+                _content.Add(tile);
+                Appear(tile, 1.0, 12);
+            }
+        }
+    }
+
+    private void ContentClicked(Border tile, int index, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed)
+            return;
+        if (_zone == Zone.Content && index == _cIndex)
+        {
+            ActivateCurrent();
+            return;
+        }
+
+        _zone = Zone.Content;
+        _cIndex = index;
+        PlayHover();
+        Layout(animate: false);
+    }
+
+    private void ClearContent()
+    {
+        foreach (var c in _content.Concat(_extras))
+            _stage.Children.Remove(c);
+        _content.Clear();
+        _extras.Clear();
+        _rects.Clear();
+        _heroButton = null;
+    }
+
+    // ── Steam / Rockstar / Ubisoft (tabs + capsules) ─────────────────────────
+
+    private void LayoutTopTabs()
+    {
+        var w = W;
+        var left = Math.Max(64, w * 0.05);
+        var stripY = Math.Max(104, H * 0.13);
+
+        for (var i = 0; i < _nav.Count; i++)
+        {
+            var selected = i == _index;
+            var emphasis = selected && _zone == Zone.Nav;
+            var tab = _nav[i];
+            tab.BorderBrush = selected ? Accent : Brushes.Transparent;
+            tab.Background = emphasis && Style != MenuStyleMode.RockstarLauncher ? new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)) : Brushes.Transparent;
+            tab.Opacity = selected ? 1.0 : 0.68;
+        }
+
+        if (_tabStrip is not null)
+        {
+            Canvas.SetLeft(_tabStrip, left);
+            Canvas.SetTop(_tabStrip, stripY);
+        }
+
+        var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
+        var keep = key == _contentKey;
+        if (!keep)
+            ClearContent();
+        _contentKey = key;
+
+        var items = ChildrenOfCurrent();
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        var cw = Tile * 1.62;
+        var ch = Tile * _look.Aspect * 1.2;
+        var gap = Style == MenuStyleMode.SteamBigPicture ? 22.0 : 16.0;
+        var rowY = (H * 0.5) - (ch / 2.0) + 10;
+
+        if (!keep)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                var tile = MakeTile(items[i], cw, ch, label: Style != MenuStyleMode.SteamBigPicture, fontSize: 17);
+                tile.Opacity = 0;
+                var captured = i;
+                tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+                _stage.Children.Add(tile);
+                _content.Add(tile);
+            }
+        }
+
+        // Focused capsule near the left edge, the others follow (like Steam's row); everything glides when the focus moves.
+        for (var i = 0; i < _content.Count; i++)
+        {
+            var tile = (Border)_content[i];
+            var offset = i - _cIndex;
+            var sel = _zone == Zone.Content && offset == 0;
+            var x = left + (offset * (cw + gap)) + (offset > 0 ? cw * 0.08 : 0);
+            if (x < -cw * 1.2 || x > w + cw)
             {
                 tile.IsVisible = false;
                 continue;
             }
 
-            var selected = offset == 0;
-            tile.ZIndex = selected ? 10 : 0;
-            Place(tile, x, barY, selected ? 1.25 : 0.9, selected ? 1.0 : 0.55);
+            Select(tile, sel, Style == MenuStyleMode.SteamBigPicture ? 4 : 3, glow: Style == MenuStyleMode.SteamBigPicture);
+            tile.BorderBrush = Style == MenuStyleMode.SteamBigPicture ? Brushes.White : Accent;
+            tile.ZIndex = offset == 0 ? 10 : 0;
+            Place(tile, x, rowY, offset == 0 ? (sel ? 1.1 : 1.04) : 1.0, offset < 0 ? 0.3 : 1.0);
         }
 
-        // The focused icon's vertical list hangs below it.
-        RebuildList(anchorX + (t / 2.0) - 30, barY + t + 90, Math.Min(w - anchorX - 40, 560), 58, blades: false);
-    }
-
-    private void LayoutBlades()
-    {
-        var w = _stage.Bounds.Width;
-        var h = _stage.Bounds.Height;
-        var x = 24.0;
-        var barY = 6.0;
-
-        // Tabs: the current blade is highlighted, the others fade out.
-        var selX = 0.0;
-        var widths = new List<double>();
-        for (var i = 0; i < _tiles.Count; i++)
+        // Title under the focused capsule (and a Play pill for Rockstar / Ubisoft).
+        if (items.Count > 0)
         {
-            _tiles[i].Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            widths.Add(_tiles[i].DesiredSize.Width + 6);
-        }
-
-        var firstVisible = 0;
-        var used = 0.0;
-        for (var i = _index; i >= 0; i--)
-        {
-            used += widths[i];
-            if (used > w * 0.7)
+            var focus = items[Math.Clamp(_cIndex, 0, items.Count - 1)];
+            if (_caption is null || !_stage.Children.Contains(_caption))
             {
-                firstVisible = i + 1;
-                break;
-            }
-        }
-
-        for (var i = 0; i < _tiles.Count; i++)
-        {
-            var tab = (Border)_tiles[i];
-            if (i < firstVisible || x > w)
-            {
-                tab.IsVisible = false;
-                if (i >= firstVisible) x += widths[i];
-                continue;
+                _caption = new TextBlock { FontSize = 30, FontWeight = FontWeight.SemiBold, IsHitTestVisible = false };
+                _captionSub = new TextBlock { FontSize = 15, Opacity = 0.75, IsHitTestVisible = false };
+                _stage.Children.Add(_caption);
+                _stage.Children.Add(_captionSub);
             }
 
-            var selected = i == _index;
-            tab.Background = selected ? Accent : Brushes.Transparent;
-            if (tab.Child is TextBlock tb)
-                tb.Foreground = selected ? Brushes.White : TextBrush;
-            if (selected)
-                selX = x;
-            Place(tab, x, barY, 1.0, selected ? 1.0 : 0.7);
-            x += widths[i];
+            var changed = _caption.Text != focus.Name;
+            _caption.Text = Style == MenuStyleMode.RockstarLauncher ? focus.Name.ToUpperInvariant() : focus.Name;
+            _caption.Foreground = TextBrush;
+            _captionSub!.Foreground = TextBrush;
+            _captionSub.Text = focus.Type == MenuNodeType.Category ? $"{focus.Children.Count} item(s)" : _look.PlayText;
+            Canvas.SetLeft(_caption, left);
+            Canvas.SetTop(_caption, rowY + (ch * 1.1) + 34);
+            Canvas.SetLeft(_captionSub, left);
+            Canvas.SetTop(_captionSub, rowY + (ch * 1.1) + 76);
+            if (changed && _animate)
+            {
+                Appear(_caption, 1.0, 8);
+                Appear(_captionSub, 0.75, 8);
+            }
         }
-
-        // The blade's panel with its list.
-        var panelTop = barY + 64;
-        var panelWidth = Math.Min(w - 48, 720);
-        if (_listPanel is null)
-        {
-            _listPanel = new Border { IsHitTestVisible = false };
-            _stage.Children.Insert(0, _listPanel);
-        }
-        else if (!_stage.Children.Contains(_listPanel))
-        {
-            _stage.Children.Insert(0, _listPanel);
-        }
-
-        _listPanel.Background = CardBrush;
-        _listPanel.CornerRadius = new CornerRadius(Radius + 6);
-        _listPanel.Width = panelWidth;
-        var rowCount = Math.Max(1, ChildrenOfCurrent().Count);
-        _listPanel.Height = Math.Clamp((rowCount * 58) + 24, 120, Math.Max(120, h - panelTop - 10));
-        Canvas.SetLeft(_listPanel, 24);
-        Canvas.SetTop(_listPanel, panelTop);
-        RebuildList(36, panelTop + 12, panelWidth - 24, 58, blades: true);
     }
-
-    private Border? _listPanel;
 
     // ── navigation ───────────────────────────────────────────────────────────
 
-    private void Move(int delta, bool horizontal)
+    private void Dir(MenuNavAction a)
     {
-        if (_nodes.Count == 0 && !_topFocus)
+        if (a is not (MenuNavAction.Left or MenuNavAction.Right or MenuNavAction.Up or MenuNavAction.Down))
             return;
 
-        // Top menu (PS5 / PS4 / Xbox One): Up enters it, Down leaves it, Left / Right walk along it.
-        if (HasTopMenu)
+        var horizontal = a is MenuNavAction.Left or MenuNavAction.Right;
+        var delta = a is MenuNavAction.Right or MenuNavAction.Down ? 1 : -1;
+
+        switch (_look.Family)
         {
-            if (_topFocus)
-            {
-                if (!horizontal)
-                {
-                    if (delta > 0)
-                    {
-                        _topFocus = false;
-                        PlayHover();
-                        Layout(animate: false);
-                    }
-                    return;
-                }
-
-                var next = Math.Clamp(_topIndex + delta, 0, _topItems.Count - 1);
-                if (next != _topIndex)
-                {
-                    _topIndex = next;
-                    PlayHover();
-                    Layout(animate: false);
-                }
-                return;
-            }
-
-            if (!horizontal && delta < 0 && Style != MenuStyleMode.XboxOne && _topItems.Count > 0)
-            {
-                _topFocus = true;
-                _topIndex = Math.Clamp(_topIndex, 0, _topItems.Count - 1);
-                PlayHover();
-                Layout(animate: false);
-                return;
-            }
+            case Family.Row: DirRow(horizontal, delta); break;
+            case Family.Mosaic: DirMosaic(a, horizontal, delta); break;
+            case Family.Bar:
+            case Family.Blades: DirBar(horizontal, delta); break;
+            case Family.Sidebar: DirSidebar(a, horizontal, delta); break;
+            default: DirTabs(horizontal, delta); break;
         }
-
-        if (BarStyle && !horizontal)
-        {
-            var count = ChildrenOfCurrent().Count;
-            if (count == 0)
-                return;
-            var next = Math.Clamp(_listIndex + delta, 0, count - 1);
-            if (next == _listIndex)
-                return;
-            _listIndex = next;
-            PlayHover();
-            Layout(animate: false);
-            return;
-        }
-
-        if (Style == MenuStyleMode.XboxOne)
-        {
-            // Mosaic: go to the nearest tile in the pressed direction (or up into the top menu).
-            var target = NearestTile(horizontal ? delta : 0, horizontal ? 0 : delta);
-            if (target < 0)
-            {
-                if (!horizontal && delta < 0 && _topItems.Count > 0)
-                {
-                    _topFocus = true;
-                    PlayHover();
-                    Layout(animate: false);
-                }
-                return;
-            }
-
-            _index = target;
-            PlayHover();
-            Layout(animate: true);
-            return;
-        }
-
-        // PS5 / PS4: the content is one row, so Up (handled above) and Down do not move along it.
-        if (!horizontal && Style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4)
-            return;
-
-        var move = Math.Clamp(_index + delta, 0, _nodes.Count - 1);
-        if (move == _index)
-            return;
-        _index = move;
-        _listIndex = 0;
-        PlayHover();
-        Layout(animate: true);
     }
 
-    private int NearestTile(int dx, int dy)
+    private void Moved(bool animate = true)
     {
-        if (_index < 0 || _index >= _tileRects.Count)
+        PlayHover();
+        Layout(animate);
+    }
+
+    private void TopNav(bool horizontal, int delta)
+    {
+        if (!horizontal)
+        {
+            if (delta > 0)
+            {
+                _zone = Zone.Content;
+                Moved(false);
+            }
+            return;
+        }
+
+        var next = Math.Clamp(_topIndex + delta, 0, _topItems.Count - 1);
+        if (next != _topIndex)
+        {
+            _topIndex = next;
+            Moved(false);
+        }
+    }
+
+    private void DirRow(bool horizontal, int delta)
+    {
+        if (_zone == Zone.Top) { TopNav(horizontal, delta); return; }
+        if (!horizontal)
+        {
+            if (delta < 0 && _topItems.Count > 0)
+            {
+                _zone = Zone.Top;
+                _topIndex = Math.Clamp(_topIndex, 0, _topItems.Count - 1);
+                Moved(false);
+            }
+            return; // Down does nothing on a single row
+        }
+
+        var move = Math.Clamp(_index + delta, 0, Math.Max(0, _nodes.Count - 1));
+        if (move != _index)
+        {
+            _index = move;
+            Moved();
+        }
+    }
+
+    private void DirMosaic(MenuNavAction a, bool horizontal, int delta)
+    {
+        if (_zone == Zone.Top) { TopNav(horizontal, delta); return; }
+
+        var target = NearestRect(_index, horizontal ? delta : 0, horizontal ? 0 : delta);
+        if (target < 0)
+        {
+            if (!horizontal && delta < 0 && _topItems.Count > 0)
+            {
+                _zone = Zone.Top;
+                Moved(false);
+            }
+            return;
+        }
+
+        _index = target;
+        Moved();
+    }
+
+    private void DirBar(bool horizontal, int delta)
+    {
+        if (_nodes.Count == 0)
+            return;
+
+        if (horizontal)
+        {
+            var move = Math.Clamp(_index + delta, 0, _nodes.Count - 1);
+            if (move == _index)
+                return;
+            _index = move;
+            _cIndex = 0;
+            Moved();
+            return;
+        }
+
+        var count = ChildrenOfCurrent().Count;
+        var next = Math.Clamp(_cIndex + delta, 0, Math.Max(0, count - 1));
+        if (next == _cIndex)
+            return;
+        _cIndex = next;
+        Moved(false);
+    }
+
+    private void DirTabs(bool horizontal, int delta)
+    {
+        if (_nodes.Count == 0)
+            return;
+
+        if (_zone == Zone.Nav)
+        {
+            if (horizontal)
+            {
+                var move = Math.Clamp(_index + delta, 0, _nodes.Count - 1);
+                if (move != _index)
+                {
+                    _index = move;
+                    _cIndex = 0;
+                    Moved();
+                }
+            }
+            else if (delta > 0 && ChildrenOfCurrent().Count > 0)
+            {
+                _zone = Zone.Content;
+                Moved(false);
+            }
+            return;
+        }
+
+        // content row
+        if (horizontal)
+        {
+            var count = ChildrenOfCurrent().Count;
+            var next = Math.Clamp(_cIndex + delta, 0, Math.Max(0, count - 1));
+            if (next != _cIndex)
+            {
+                _cIndex = next;
+                Moved();
+            }
+        }
+        else if (delta < 0)
+        {
+            _zone = Zone.Nav;
+            Moved(false);
+        }
+    }
+
+    private void DirSidebar(MenuNavAction a, bool horizontal, int delta)
+    {
+        if (_nodes.Count == 0)
+            return;
+
+        var hero = _look.Content == Kind.Hero;
+        var contentCount = ChildrenOfCurrent().Count;
+        var hasChildren = CurrentNav?.Type == MenuNodeType.Category && contentCount > 0;
+
+        switch (_zone)
+        {
+            case Zone.Nav:
+                if (!horizontal)
+                {
+                    var move = Math.Clamp(_index + delta, 0, _nodes.Count - 1);
+                    if (move != _index)
+                    {
+                        _index = move;
+                        _cIndex = 0;
+                        Moved(false);
+                    }
+                }
+                else if (delta > 0)
+                {
+                    if (hero) { _zone = Zone.Hero; Moved(false); }
+                    else if (contentCount > 0) { _zone = Zone.Content; Moved(false); }
+                }
+                break;
+
+            case Zone.Hero:
+                if (horizontal && delta < 0) { _zone = Zone.Nav; Moved(false); }
+                else if (!horizontal && delta > 0 && hasChildren) { _zone = Zone.Content; _cIndex = 0; Moved(false); }
+                break;
+
+            default: // Content
+                if (hero)
+                {
+                    if (horizontal)
+                    {
+                        var next = Math.Clamp(_cIndex + delta, 0, Math.Max(0, contentCount - 1));
+                        if (next != _cIndex) { _cIndex = next; Moved(false); }
+                    }
+                    else if (delta < 0) { _zone = Zone.Hero; Moved(false); }
+                }
+                else
+                {
+                    var target = NearestRect(_cIndex, horizontal ? delta : 0, horizontal ? 0 : delta);
+                    if (target >= 0) { _cIndex = target; Moved(false); }
+                    else if (horizontal && delta < 0) { _zone = Zone.Nav; Moved(false); }
+                }
+                break;
+        }
+    }
+
+    private int NearestRect(int from, int dx, int dy)
+    {
+        if (from < 0 || from >= _rects.Count)
             return -1;
 
-        var from = _tileRects[_index];
-        var fc = new Point(from.X + (from.Width / 2), from.Y + (from.Height / 2));
+        var f = _rects[from];
+        var fc = new Point(f.X + (f.Width / 2), f.Y + (f.Height / 2));
         var best = -1;
         var bestScore = double.MaxValue;
-        for (var i = 0; i < _tileRects.Count; i++)
+        for (var i = 0; i < _rects.Count; i++)
         {
-            if (i == _index)
+            if (i == from)
                 continue;
 
-            var r = _tileRects[i];
-            var c = new Point(r.X + (r.Width / 2), r.Y + (r.Height / 2));
-            var vx = c.X - fc.X;
-            var vy = c.Y - fc.Y;
+            var r = _rects[i];
+            var vx = r.X + (r.Width / 2) - fc.X;
+            var vy = r.Y + (r.Height / 2) - fc.Y;
             var along = (dx * vx) + (dy * vy);
             if (along <= 4)
                 continue;
-
-            var across = Math.Abs((dx == 0 ? vx : vy));
+            var across = Math.Abs(dx == 0 ? vx : vy);
             if (across > along)
                 continue; // outside a 45 degree cone in the pressed direction
             var score = along + (across * 2.0);
@@ -1110,12 +1688,31 @@ public sealed class ConsoleMenuWindow : Window
         return best;
     }
 
+    private void ActivateNav()
+    {
+        var node = CurrentNav;
+        if (node is null || _vm is null || !_vm.IsNodeAvailable(node))
+            return;
+        Launch(node);
+    }
+
+    private void Launch(MenuNode node)
+    {
+        if (_vm is null)
+            return;
+        PlayClick();
+        if (node.Type == MenuNodeType.Category)
+            _vm.OpenCategory(node);
+        else
+            AnimatedClose(() => AppLaunchRequested?.Invoke(node));
+    }
+
     private void ActivateCurrent()
     {
         if (_vm is null)
             return;
 
-        if (_topFocus && _topIndex >= 0 && _topIndex < _topItems.Count)
+        if (_zone == Zone.Top && _topIndex >= 0 && _topIndex < _topItems.Count)
         {
             _topItems[_topIndex].Click();
             return;
@@ -1124,27 +1721,52 @@ public sealed class ConsoleMenuWindow : Window
         if (_nodes.Count == 0)
             return;
 
-        MenuNode node;
-        if (BarStyle)
+        switch (_look.Family)
         {
-            var items = ChildrenOfCurrent();
-            if (items.Count == 0)
-                return;
-            node = items[Math.Clamp(_listIndex, 0, items.Count - 1)];
-        }
-        else
-        {
-            node = _nodes[Math.Clamp(_index, 0, _nodes.Count - 1)];
-        }
+            case Family.Row:
+            case Family.Mosaic:
+                ActivateNav();
+                break;
 
-        if (!_vm.IsNodeAvailable(node))
-            return;
+            case Family.Bar:
+            case Family.Blades:
+            {
+                var items = ChildrenOfCurrent();
+                if (items.Count > 0)
+                {
+                    var node = items[Math.Clamp(_cIndex, 0, items.Count - 1)];
+                    if (_vm.IsNodeAvailable(node))
+                        Launch(node);
+                }
+                break;
+            }
 
-        PlayClick();
-        if (node.Type == MenuNodeType.Category)
-            _vm.OpenCategory(node);
-        else
-            AnimatedClose(() => AppLaunchRequested?.Invoke(node));
+            default:
+                if (_zone == Zone.Content)
+                {
+                    var items = ChildrenOfCurrent();
+                    if (items.Count > 0)
+                    {
+                        var node = items[Math.Clamp(_cIndex, 0, items.Count - 1)];
+                        if (_vm.IsNodeAvailable(node))
+                            Launch(node);
+                    }
+                }
+                else if (_zone == Zone.Hero || (_look.Content == Kind.Hero && _zone == Zone.Nav))
+                {
+                    ActivateNav();
+                }
+                else if (CurrentNav is { Type: MenuNodeType.Category } && ChildrenOfCurrent().Count > 0)
+                {
+                    _zone = Zone.Content;      // Enter on a tab / sidebar folder steps into its content
+                    Moved(false);
+                }
+                else
+                {
+                    ActivateNav();
+                }
+                break;
+        }
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -1159,7 +1781,13 @@ public sealed class ConsoleMenuWindow : Window
 
         if (action == MenuNavAction.Back)
         {
-            if (_vm?.CanGoBack == true) { PlayClick(); _vm.GoBack(); }
+            // Back first leaves the content / top menu, then goes up a folder, then closes.
+            if (_zone is Zone.Top or Zone.Hero or Zone.Content && _look.Family is Family.Row or Family.Mosaic or Family.Sidebar or Family.TopTabs && _zone != Zone.Nav)
+            {
+                _zone = _look.Family is Family.Row or Family.Mosaic ? Zone.Content : Zone.Nav;
+                Moved(false);
+            }
+            else if (_vm?.CanGoBack == true) { PlayClick(); _vm.GoBack(); }
             else AnimatedClose();
             e.Handled = true;
             return;
@@ -1167,11 +1795,14 @@ public sealed class ConsoleMenuWindow : Window
 
         switch (action)
         {
-            case MenuNavAction.Right: Move(1, horizontal: true); e.Handled = true; break;
-            case MenuNavAction.Left: Move(-1, horizontal: true); e.Handled = true; break;
-            case MenuNavAction.Down: Move(1, horizontal: false); e.Handled = true; break;
-            case MenuNavAction.Up: Move(-1, horizontal: false); e.Handled = true; break;
-            case MenuNavAction.Confirm: ActivateCurrent(); e.Handled = true; break;
+            case MenuNavAction.Right or MenuNavAction.Left or MenuNavAction.Up or MenuNavAction.Down:
+                Dir(action);
+                e.Handled = true;
+                break;
+            case MenuNavAction.Confirm:
+                ActivateCurrent();
+                e.Handled = true;
+                break;
         }
     }
 
@@ -1202,7 +1833,7 @@ public sealed class ConsoleMenuWindow : Window
         {
             for (var i = 7; i >= 0; i--)
             {
-                _root.Opacity = i / 8.0;
+                _layers.Opacity = i / 8.0;
                 await Task.Delay(14);
             }
         }

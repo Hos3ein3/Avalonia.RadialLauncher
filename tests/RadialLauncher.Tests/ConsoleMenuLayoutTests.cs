@@ -29,6 +29,14 @@ public class ConsoleMenuLayoutTests
     [InlineData(MenuStyleMode.PlayStation3)]
     [InlineData(MenuStyleMode.XboxOne)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.XboxApp)]
+    [InlineData(MenuStyleMode.SteamBigPicture)]
+    [InlineData(MenuStyleMode.RockstarLauncher)]
+    [InlineData(MenuStyleMode.GogGalaxy)]
+    [InlineData(MenuStyleMode.EpicGames)]
+    [InlineData(MenuStyleMode.UbisoftConnect)]
+    [InlineData(MenuStyleMode.EaApp)]
+    [InlineData(MenuStyleMode.BattleNet)]
     public void TilesAreInsideTheStageAndRenderSomething(MenuStyleMode style)
     {
         var vm = CreateVm();
@@ -39,6 +47,13 @@ public class ConsoleMenuLayoutTests
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
+        for (var i = 0; i < 4; i++)
+        {
+            // Let entry animations (Appear) and the post-resize relayout settle, like a real frame loop would.
+            System.Threading.Thread.Sleep(80);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
 
         var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
         if (!string.IsNullOrEmpty(dir))
@@ -58,7 +73,7 @@ public class ConsoleMenuLayoutTests
             window.CaptureRenderedFrame()?.Save(Path.Combine(topShot, $"{style}-topmenu.png"));
         }
 
-        var stage = window.GetVisualDescendants().OfType<Canvas>().First();
+        var stage = window.GetVisualDescendants().OfType<Canvas>().OrderByDescending(c => c.Children.Count).First();
         Assert.True(stage.Bounds.Height > 200, $"{style}: stage is only {stage.Bounds.Height}px tall");
         var visibleTiles = stage.Children.OfType<Border>().Where(b => b.IsVisible && b.Bounds.Width > 40).ToList();
         Assert.NotEmpty(visibleTiles);
@@ -71,6 +86,14 @@ public class ConsoleMenuLayoutTests
     [InlineData(MenuStyleMode.PlayStation3)]
     [InlineData(MenuStyleMode.XboxOne)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.XboxApp)]
+    [InlineData(MenuStyleMode.SteamBigPicture)]
+    [InlineData(MenuStyleMode.RockstarLauncher)]
+    [InlineData(MenuStyleMode.GogGalaxy)]
+    [InlineData(MenuStyleMode.EpicGames)]
+    [InlineData(MenuStyleMode.UbisoftConnect)]
+    [InlineData(MenuStyleMode.EaApp)]
+    [InlineData(MenuStyleMode.BattleNet)]
     public void NavigationAndFolderChangesDoNotThrow(MenuStyleMode style)
     {
         var vm = CreateVm();

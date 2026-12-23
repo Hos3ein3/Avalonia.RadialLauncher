@@ -22,7 +22,9 @@ public sealed record UpdateCheckResult(
     string CurrentVersion,
     string? LatestVersion,
     string? ReleaseUrl,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? DownloadUrl = null,
+    string? Notes = null);
 
 public enum DiagnosticLogLevel
 {

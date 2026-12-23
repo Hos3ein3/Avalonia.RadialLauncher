@@ -8,7 +8,8 @@ public class ConsoleStylesTests
     [Fact]
     public void EveryConsoleStyleHasAValidDefaultPalette()
     {
-        Assert.Equal(5, ConsoleStyles.All.Count);
+        Assert.Equal(5, ConsoleStyles.Consoles.Count);
+        Assert.Equal(13, ConsoleStyles.All.Count);
         foreach (var style in ConsoleStyles.All)
         {
             var p = ConsoleStyles.Default(style);
@@ -40,5 +41,22 @@ public class ConsoleStylesTests
         Assert.True(ConsoleStyles.IsConsole(MenuStyleMode.PlayStation5));
         Assert.False(ConsoleStyles.IsConsole(MenuStyleMode.Carousel));
         Assert.False(ConsoleStyles.IsConsole(MenuStyleMode.Radial));
+    }
+
+    [Fact]
+    public void ThemeSoundAndVideoCountAsCustomisationAndSurviveClone()
+    {
+        var s = new AppSettings { EnableMenuBackgroundSound = true, MenuBackgroundSoundPath = "/x/a.mp3" };
+        var custom = ConsoleStyles.Default(MenuStyleMode.PlayStation5);
+        custom.BackgroundSoundPath = "/x/ps5.mp3";
+        custom.StartupVideoPath = "/x/ps5.mp4";
+        Assert.False(custom.SameAs(ConsoleStyles.Default(MenuStyleMode.PlayStation5)));
+
+        s.ConsoleStyles[ConsoleStyles.Key(MenuStyleMode.PlayStation5)] = custom;
+        var clone = s.Clone();
+        Assert.Equal("/x/ps5.mp3", clone.ConsoleStyleFor(MenuStyleMode.PlayStation5).BackgroundSoundPath);
+        Assert.Equal("/x/ps5.mp4", clone.ConsoleStyleFor(MenuStyleMode.PlayStation5).StartupVideoPath);
+        Assert.True(clone.EnableMenuBackgroundSound);
+        Assert.Equal("/x/a.mp3", clone.MenuBackgroundSoundPath);
     }
 }

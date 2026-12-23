@@ -94,11 +94,34 @@ public partial class RadialMenuViewModel : ObservableObject
         return _availabilityChecker is null || _availabilityChecker.IsAppAvailable(node.AppDetails);
     }
 
+    /// <summary>Builds the live "Task manager" folder (running programs with CPU / RAM / GPU / network use).</summary>
+    public Func<MenuNode?>? TaskManagerProvider { get; set; }
+
+    private MenuConfig? _lastConfig;
+
+    /// <summary>Re-reads the live task list without leaving the current folder.</summary>
+    public void RefreshTaskManager()
+    {
+        if (_lastConfig is null || !OpenRingCategories.Any(c => c.Id == SystemCategoryCatalog.All.First(e => e.Key == "monitor").Id))
+            return;
+
+        IsLiveRefresh = true;
+        try { LoadConfig(_lastConfig, resetNavigation: false); }
+        finally { IsLiveRefresh = false; }
+    }
+
+    /// <summary>True while a periodic task-list refresh reloads the menu, so views keep the cursor where it is.</summary>
+    public bool IsLiveRefresh { get; private set; }
+
     public void LoadConfig(MenuConfig config, bool resetNavigation = true, MenuNode? effectiveRoot = null)
     {
+        _lastConfig = config;
         _root = (effectiveRoot ?? config.Root).Clone();
         Settings = config.Settings.Clone();
         Settings.Normalize();
+        if (Settings.MenuOrderPerTheme && MenuOrderService.StyleKey(Settings.MenuStyle) is { } orderKey &&
+            config.StyleMenuOrders.TryGetValue(orderKey, out var themeOrder))
+            MenuOrderService.Apply(_root, themeOrder);
 
         // Build the live system categories, then put each one where the user placed its stand-in in the Menu editor
         // (or at the end if there is none). A stand-in with no live content (feature off, nothing running...) disappears.
@@ -106,6 +129,8 @@ public partial class RadialMenuViewModel : ObservableObject
         void AddLive(string key, MenuNode? node)
         {
             if (node is null)
+                return;
+            if (Settings.HiddenSystemCategoriesByStyle.TryGetValue(Settings.MenuStyle.ToString(), out var hiddenHere) && hiddenHere.Contains(key))
                 return;
             var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
             node.Id = entry.Id;
@@ -139,18 +164,8 @@ public partial class RadialMenuViewModel : ObservableObject
         if (Settings.ShowDeviceSwitcherMenu && DevicesCategory is { Children.Count: > 0 })
             AddLive("devices", DevicesCategory.Clone());
 
-        if (Settings.ShowResourceMonitor)
-        {
-            // Like Power: a single entry in the menu that opens the task manager.
-            AddLive("monitor", new MenuNode
-            {
-                Name = "Task manager",
-                IconPath = "builtin:desktop",
-                Type = MenuNodeType.App,
-                IsEnabled = true,
-                AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenResourceMonitor, Command = "monitor" }
-            });
-        }
+        if (Settings.ShowResourceMonitor && TaskManagerProvider is not null)
+            AddLive("monitor", TaskManagerProvider());
 
         if (Settings.ShowGameLibrary)
             AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher));
