@@ -651,6 +651,13 @@ public sealed class AppCoordinator
     {
         var settings = _currentConfig.Settings;
 
+        // Any controller button skips a running startup splash (animation / video / image).
+        if (SplashSkipHub.IsActive)
+        {
+            SplashSkipHub.SkipAll();
+            return;
+        }
+
         // The loading screen goes away with the controller's back button.
         if (_loadingWindow?.IsVisible == true)
         {

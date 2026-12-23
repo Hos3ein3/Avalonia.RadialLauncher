@@ -14,10 +14,11 @@ public partial class StartupSplashWindow : Window
         InitializeComponent();
     }
 
-    public static void ShowIfAvailable(AppSettings settings, IPlatformService? platform = null)
+    /// <summary>Starts the splash; the task completes when the image / animation / video has finished (sound does not hold anything back).</summary>
+    public static Task ShowIfAvailable(AppSettings settings, IPlatformService? platform = null)
     {
         if (!settings.EnableSplashImage && !settings.EnableSplashSound && !settings.EnableSplashAnimation && !settings.EnableSplashVideo)
-            return;
+            return Task.CompletedTask;
 
         if (settings.EnableSplashSound)
         {
@@ -35,24 +36,23 @@ public partial class StartupSplashWindow : Window
             var themeVideo = ConsoleStyles.IsConsole(settings.MenuStyle) ? settings.ConsoleStyleFor(settings.MenuStyle).StartupVideoPath : null;
             var video = !string.IsNullOrWhiteSpace(themeVideo) && File.Exists(themeVideo) ? themeVideo : settings.SplashVideoPath;
             if (SplashVideoWindow.TryPlay(video))
-                return;
+                return SplashVideoWindow.LastPlayback;
         }
 
         if (settings.EnableSplashAnimation)
         {
-            SplashAnimationWindow.Play(settings);
-            return;
+            return SplashAnimationWindow.Play(settings);
         }
 
         if (!settings.EnableSplashImage)
-            return;
+            return Task.CompletedTask;
 
         var images = SplashAssetsService.GetAssets(isImage: true, settings.RemovedSplashAssets, platform);
         if (images.Count == 0)
-            return;
+            return Task.CompletedTask;
 
         var pickedImage = images[Random.Shared.Next(images.Count)];
-        ShowBitmapSplash(pickedImage, settings);
+        return ShowBitmapSplash(pickedImage, settings);
     }
 
     public static void ShowSpecificAsset(
@@ -81,11 +81,11 @@ public partial class StartupSplashWindow : Window
         }
     }
 
-    private static void ShowBitmapSplash(SplashAssetItem imageItem, AppSettings? settings)
+    private static Task ShowBitmapSplash(SplashAssetItem imageItem, AppSettings? settings)
     {
         var bitmap = SplashAssetsService.TryLoadBitmap(imageItem);
         if (bitmap is null)
-            return;
+            return Task.CompletedTask;
 
         var window = new StartupSplashWindow();
         var pxW = Math.Max(1, bitmap.PixelSize.Width);
@@ -103,8 +103,13 @@ public partial class StartupSplashWindow : Window
         }
         window.SplashImage.Source = bitmap;
         window.Closed += (_, _) => bitmap.Dispose();
+        window.KeyDown += (_, _) => window.Close();
+        window.PointerPressed += (_, _) => window.Close();
+        IDisposable? reg = null;
+        window.Opened += (_, _) => reg = SplashSkipHub.Register(() => Dispatcher.UIThread.Post(() => { if (window.IsVisible) window.Close(); }));
+        window.Closed += (_, _) => reg?.Dispose();
         window.Show();
-        _ = window.RunFadeSequenceAsync();
+        return window.RunFadeSequenceAsync();
     }
 
     private async Task RunFadeSequenceAsync()
@@ -114,14 +119,18 @@ public partial class StartupSplashWindow : Window
 
         for (var i = 1; i <= steps; i++)
         {
+            if (!IsVisible) return;
             CardBorder.Opacity = i / (double)steps;
             await Task.Delay(stepMs);
         }
 
-        await Task.Delay(2400);
+        for (var waited = 0; waited < 2400 && IsVisible; waited += 100)
+            await Task.Delay(100);
+        if (!IsVisible) return;
 
         for (var i = steps - 1; i >= 0; i--)
         {
+            if (!IsVisible) return;
             CardBorder.Opacity = i / (double)steps;
             await Task.Delay(stepMs);
         }

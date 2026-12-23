@@ -2435,7 +2435,7 @@
                           <TextBlock Text="{Binding CurrentVersionText}" FontWeight="SemiBold" />
                           <TextBlock Text="{Binding UpdateStatusText}" TextWrapping="Wrap" />
                           <WrapPanel Orientation="Horizontal">
-                            <Button Content="Check now" Command="{Binding CheckUpdatesNowCommand}" MinHeight="40" Margin="0,0,8,0" />
+                            <Button Content="Check now" Command="{Binding CheckUpdatesNowCommand}" IsEnabled="{Binding CanCheckUpdates}" MinHeight="40" Margin="0,0,8,0" />
                             <Button Content="Download &amp; install" Command="{Binding InstallUpdateCommand}" IsVisible="{Binding HasInstallableUpdate}" Classes="accent" MinHeight="40" Margin="0,0,8,0" />
                             <Button Content="Open release page" Click="OnOpenUpdateLinkClicked" IsVisible="{Binding UpdateReleaseUrl, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" MinHeight="40" />
                           </WrapPanel>
