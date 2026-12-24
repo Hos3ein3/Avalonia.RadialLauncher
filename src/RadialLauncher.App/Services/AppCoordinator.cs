@@ -983,6 +983,7 @@ public sealed class AppCoordinator
         SyncFloatingControl(_currentConfig.Settings);
         SyncResourceMonitor(_currentConfig.Settings);
         StartBackgroundSoundWatcher();
+        SyncControllerRemap(_currentConfig.Settings);
         await InitUserProfilesAsync();
         ScheduleMemoryTrim(10);
         StartProfileMonitorTimer();
@@ -1579,6 +1580,7 @@ public sealed class AppCoordinator
         _radialMenuViewModel.LoadConfig(updatedConfig, resetNavigation: false);
         SyncFloatingControl(updatedConfig.Settings);
         SyncResourceMonitor(updatedConfig.Settings);
+        SyncControllerRemap(updatedConfig.Settings);
         ResetCachedMenuWindows();
         _globalHotkey ??= _services.GetService<GlobalHotkeyService>();
         _globalHotkey?.Register(updatedConfig.Settings.OpenMenuShortcut, ShowRadialMenu);
@@ -1696,6 +1698,22 @@ public sealed class AppCoordinator
         _helpWindow.Show();
         WindowFocusHelper.BringToFront(_helpWindow);
     }
+
+    // ── Controller mapper (DS4Windows-style) ──
+    private ControllerRemapService? _remap;
+
+    private void SyncControllerRemap(AppSettings s)
+    {
+        _remap ??= _services.GetService<ControllerRemapService>();
+        if (_remap is null)
+            return;
+        _remap.SetMenuVisibleProbe(() => IsAnyMenuVisible() || _manageWindow?.IsActive == true);
+        _remap.ProfileChanged -= OnRemapProfileChanged;
+        _remap.ProfileChanged += OnRemapProfileChanged;
+        _remap.Configure(s.ControllerRemap);
+    }
+
+    private void OnRemapProfileChanged(string name) => ShowToast("Controller profile", name);
 
     // ── Background sound while a menu is open ──
     private readonly BackgroundSoundService _bgSound = new();

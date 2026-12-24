@@ -118,11 +118,12 @@ public sealed class CornerDockWindow : Window
         {
             try
             {
-                if (!string.IsNullOrWhiteSpace(_node.IconPath) &&
-                    !_node.IconPath.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(_node.IconPath))
+                var artPath = RadialLauncher.App.Services.CoverArt.Has(_node) ? _node.CoverArtPath : _node.IconPath;
+                if (!string.IsNullOrWhiteSpace(artPath) &&
+                    !artPath.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) &&
+                    File.Exists(artPath))
                 {
-                    _bitmap = new Bitmap(_node.IconPath);
+                    _bitmap = new Bitmap(artPath);
                 }
             }
             catch

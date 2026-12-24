@@ -77,6 +77,7 @@ public partial class ManageWindow : Window
         viewModel.PropertyChanged += OnViewModelPreviewPropertyChanged;
         viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
         InitializeControllerMappers();
+        InitializeRemapPanel();
         InitializeManageControllerNavigation();
         RebuildStylePreview();
         SelectTab(initialTabIndex);
@@ -1280,6 +1281,16 @@ public partial class ManageWindow : Window
 
         await _vm.SaveCommand.ExecuteAsync(null);
         _vm.StatusMessage = $"Saved {target} key: {gesture}";
+    }
+
+    private void InitializeRemapPanel()
+    {
+        if (_vm is null)
+            return;
+        void Reload() => RemapPanel.Load(_vm.ControllerRemap, _vm.GamepadService, _vm.RemapService);
+        RemapPanel.Changed += _vm.MarkControllerRemapChanged;
+        _vm.ControllerRemapReloaded += Reload;
+        Reload();
     }
 
     private void InitializeControllerMappers()

@@ -1254,6 +1254,12 @@ public partial class ManageViewModel : ObservableObject
     public event Action? OpenMenuRequested;
     public void RequestOpenMenu() => OpenMenuRequested?.Invoke();
     internal IGamepadInputService? GamepadService => _gamepadService;
+    internal ControllerRemapService? RemapService { get; }
+
+    /// <summary>Working copy of the controller mapper settings (Settings → Controller). The panel edits it in place.</summary>
+    public ControllerRemapSettings ControllerRemap { get; private set; } = new();
+    public event Action? ControllerRemapReloaded;
+    public void MarkControllerRemapChanged() => MarkDirty();
 
     internal ControllerAction ResolveControllerAction(string buttonKey)
     {
@@ -1502,8 +1508,10 @@ public partial class ManageViewModel : ObservableObject
         ISessionTimerService? timerService = null,
         IPresentationModeService? presentationService = null,
         GameLibraryService? gameLibraryService = null,
-        UserProfileService? userProfileService = null)
+        UserProfileService? userProfileService = null,
+        ControllerRemapService? remapService = null)
     {
+        RemapService = remapService;
         InitGameLibrary(gameLibraryService);
         InitUserProfiles(userProfileService);
         _focusManager = focusManager;
@@ -1603,6 +1611,9 @@ public partial class ManageViewModel : ObservableObject
 
         var s = config.Settings;
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        ControllerRemap = (s.ControllerRemap ?? new ControllerRemapSettings()).Clone();
+        ControllerRemap.EnsureDefaults();
+        ControllerRemapReloaded?.Invoke();
         _menuOrderPerTheme = s.MenuOrderPerTheme;
         _orderScopeKey = s.MenuOrderPerTheme ? MenuOrderService.StyleKey(s.MenuStyle) : null;
         if (!_keepOrderOnReload)
@@ -3558,6 +3569,7 @@ public partial class ManageViewModel : ObservableObject
         };
         ApplyExtrasToSettings(settings);
         settings.MenuOrderPerTheme = MenuOrderPerTheme;
+        settings.ControllerRemap = ControllerRemap.Clone();
         settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.Normalize();
 

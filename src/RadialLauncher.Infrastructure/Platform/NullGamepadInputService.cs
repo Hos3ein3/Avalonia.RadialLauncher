@@ -9,6 +9,7 @@ namespace RadialLauncher.Infrastructure.Platform;
 public sealed class NullGamepadInputService : IGamepadInputService
 {
     public bool IsEnabled { get; private set; }
+    public int PollIntervalMs { get; set; } = 33;
 
 #pragma warning disable CS0067
     public event Action<double, double>? StickMoved;
@@ -17,6 +18,7 @@ public sealed class NullGamepadInputService : IGamepadInputService
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
     public event Action<string>? ButtonReleased;
+    public event Action<RadialLauncher.Core.Models.GamepadSnapshot>? SnapshotUpdated;
 #pragma warning restore CS0067
     public string ActiveBackendName => "None";
 

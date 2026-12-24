@@ -665,26 +665,17 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     /// <summary>Tile with an icon (and a label when asked), used for rows, the mosaic and content grids.</summary>
-    private readonly Dictionary<string, Bitmap?> _coverCache = new(StringComparer.Ordinal);
-
-    /// <summary>The item's cover art as a filled image, or null when it has none (or the file is gone).</summary>
+    /// <summary>The item's cover art as a filled image that fades and settles in, or null when it has none.</summary>
     private Image? CoverImage(MenuNode node)
     {
-        var path = node.CoverArtPath;
-        if (string.IsNullOrWhiteSpace(path))
+        if (!CoverArt.Has(node))
             return null;
-        if (!_coverCache.TryGetValue(path, out var bmp))
-        {
-            try
-            {
-                using var fs = File.OpenRead(path);
-                bmp = Bitmap.DecodeToWidth(fs, 720);      // keeps big posters from eating memory
-            }
-            catch { bmp = null; }
-            _coverCache[path] = bmp;
-        }
-
-        return bmp is null ? null : new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+        var bmp = CoverArt.Load(node.CoverArtPath, 720);
+        if (bmp is null)
+            return null;
+        var image = new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+        CoverArt.FadeIn(image);
+        return image;
     }
 
     private Point _lastHover;

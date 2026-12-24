@@ -244,8 +244,13 @@ public partial class CarouselMenuWindow : Window
     {
         Control icon;
         var iconSize = Math.Min(w, h) * 0.38;
-        var bmp = GetCachedBitmap(node.IconPath);
-        if (bmp is not null)
+        var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, Math.Min(w, h) * 0.6, 10);
+        var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
+        if (cover is not null)
+        {
+            icon = cover;
+        }
+        else if (bmp is not null)
         {
             icon = new Image { Source = bmp, Width = iconSize, Height = iconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         }
