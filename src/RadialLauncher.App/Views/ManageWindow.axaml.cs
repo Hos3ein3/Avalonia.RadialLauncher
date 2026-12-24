@@ -970,6 +970,41 @@ public partial class ManageWindow : Window
         return path;
     }
 
+    private async void OnUploadCoverArtClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is not { } node) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose cover art (copied to the app's cover-art folder)",
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Images") { Patterns = SplashAssetsService.ImageFilePatterns },
+                FilePickerFileTypes.All
+            }
+        });
+        if (files.Count == 0) return;
+        try
+        {
+            var dir = Path.Combine(_vm.DataDirectory ?? Path.GetTempPath(), "cover-art");
+            Directory.CreateDirectory(dir);
+            var dest = Path.Combine(dir, $"{node.Id:N}-{Path.GetFileName(files[0].Path.LocalPath)}");
+            File.Copy(files[0].Path.LocalPath, dest, overwrite: true);
+            node.CoverArtPath = dest;
+            _vm.StatusMessage = "Cover art set. Save to apply.";
+        }
+        catch (Exception ex)
+        {
+            _vm.StatusMessage = "Could not copy the image: " + ex.Message;
+        }
+    }
+
+    private void OnClearCoverArtClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.SelectedNode is { } node)
+            node.CoverArtPath = null;
+    }
+
     private async Task<string?> PickAndImportSoundAsync()
     {
         if (_vm is null) return null;
