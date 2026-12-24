@@ -600,9 +600,14 @@ public partial class TileMenuWindow : Window
         var (tileWidth, tileHeight) = ResolveTileDimensions(node, _vm.Settings.EnableCustomLayoutSizing, _vm.Settings.TileScalePercent / 100.0);
         var tileBg = ResolveMetroColor(node, i);
 
-        var bmp = GetCachedBitmap(node.IconPath);
+        var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, Math.Clamp((_vm?.Settings.TileIconSizePx ?? 40) * 1.9, 48, 150), 6);
+        var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
         Control iconControl;
-        if (bmp is not null)
+        if (cover is not null)
+        {
+            iconControl = cover;
+        }
+        else if (bmp is not null)
         {
             iconControl = new Image
             {

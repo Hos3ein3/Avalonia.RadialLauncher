@@ -121,7 +121,9 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
             ["PageDown"] = (0x22, 121, 109), ["Delete"] = (0x2E, 117, 111),
             ["."] = (0xBE, 47, 52), [","] = (0xBC, 43, 51), ["-"] = (0xBD, 27, 12), ["="] = (0xBB, 24, 13), ["/"] = (0xBF, 44, 53),
             [";"] = (0xBA, 41, 39), ["'"] = (0xDE, 39, 40), ["["] = (0xDB, 33, 26), ["]"] = (0xDD, 30, 27), ["\\"] = (0xDC, 42, 43),
-            ["`"] = (0xC0, 50, 41)
+            ["`"] = (0xC0, 50, 41),
+            ["Shift"] = (0x10, 56, 42), ["Ctrl"] = (0x11, 59, 29), ["Alt"] = (0x12, 58, 56), ["Win"] = (0x5B, 55, 125),
+            ["Insert"] = (0x2D, 114, 110), ["CapsLock"] = (0x14, 57, 58)
         };
 
         // Letters: Windows VK = ASCII code; macOS and Linux have their own physical layouts.
@@ -193,6 +195,59 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
                 WriteUinputEvent(EV_KEY, 42, 0);
                 WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
             }
+        }
+    }
+
+    private static bool IsExtendedWinKey(ushort vk) => vk is >= 0x21 and <= 0x28 or 0x2D or 0x2E or 0x5B;
+
+    public void KeyEvent(string keyName, bool isDown)
+    {
+        if (string.IsNullOrWhiteSpace(keyName) || !KeyTable.TryGetValue(keyName.Trim(), out var codes))
+            return;
+
+        if (OperatingSystem.IsWindows())
+        {
+            uint flags = (isDown ? 0u : KEYEVENTF_KEYUP) | (IsExtendedWinKey(codes.Win) ? 0x0001u : 0u);
+            var inp = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = codes.Win, dwFlags = flags } } };
+            SendInput(1, new[] { inp }, Marshal.SizeOf<INPUT>());
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            PostMacKey(codes.Mac, isDown);
+        }
+        else if (OperatingSystem.IsLinux() && EnsureLinuxUinput())
+        {
+            WriteUinputEvent(EV_KEY, codes.Linux, isDown ? 1 : 0);
+            WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
+        }
+    }
+
+    public void MouseButtonEx(int button, bool isDown)
+    {
+        if (button <= 1)
+        {
+            MouseButton(button == 1, isDown);
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var inp = new INPUT { type = INPUT_MOUSE, U = new InputUnion { mi = new MOUSEINPUT { dwFlags = isDown ? 0x0020u : 0x0040u } } };
+            SendInput(1, new[] { inp }, Marshal.SizeOf<INPUT>());
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            var ev = CGEventCreateMouseEvent(nint.Zero, isDown ? 25u : 26u, GetMacCursorPos(), 2);
+            if (ev != nint.Zero)
+            {
+                CGEventPost(kCGHIDEventTap, ev);
+                CFRelease(ev);
+            }
+        }
+        else if (OperatingSystem.IsLinux() && EnsureLinuxUinput())
+        {
+            WriteUinputEvent(EV_KEY, 0x112 /* BTN_MIDDLE */, isDown ? 1 : 0);
+            WriteUinputEvent(EV_SYN, SYN_REPORT, 0);
         }
     }
 
@@ -312,7 +367,8 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
             Ioctl(fd, 0x40045566 /* UI_SET_RELBIT */, REL_WHEEL);
             Ioctl(fd, 0x40045565 /* UI_SET_KEYBIT */, BTN_LEFT);
             Ioctl(fd, 0x40045565 /* UI_SET_KEYBIT */, BTN_RIGHT);
-            foreach (ushort k in new ushort[] { 1, 14, 15, 28, 57, 103, 105, 106, 108 })
+            Ioctl(fd, 0x40045565 /* UI_SET_KEYBIT */, 0x112 /* BTN_MIDDLE */);
+            for (ushort k = 1; k < 255; k++)      // every ordinary key, so held keys from the controller mapper work too
                 Ioctl(fd, 0x40045565, k);
 
             var dev = new UinputUserDev { name = Encoding.ASCII.GetBytes("RadialLauncher Virtual Input\0".PadRight(80, '\0'))[..80] };

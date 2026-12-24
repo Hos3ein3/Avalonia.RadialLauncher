@@ -214,10 +214,15 @@ public partial class ClassicMenuWindow : Window
         foreach (var node in items)
         {
             var available = _vm.IsNodeAvailable(node);
-            var bmp = GetCachedBitmap(node.IconPath);
+            var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, Math.Clamp(_vm.Settings.ClassicIconSizePx, 28, 80), 6);
+            var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
 
             Control iconView;
-            if (bmp is not null)
+            if (cover is not null)
+            {
+                iconView = cover;
+            }
+            else if (bmp is not null)
             {
                 iconView = new Image
                 {

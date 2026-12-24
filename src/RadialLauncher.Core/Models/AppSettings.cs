@@ -207,6 +207,8 @@ public sealed class AppSettings
     public bool EnableSplashImage { get; set; }
     public bool EnableSplashSound { get; set; }
     public bool EnableSplashAnimation { get; set; }
+    /// <summary>DS4Windows-style controller mapper (Settings → Controller).</summary>
+    public ControllerRemapSettings ControllerRemap { get; set; } = new();
     /// <summary>Play a video full screen at startup (a theme's own startup video wins over this one).</summary>
     public bool EnableSplashVideo { get; set; }
     public string SplashVideoPath { get; set; } = string.Empty;
@@ -425,6 +427,8 @@ public sealed class AppSettings
         CornerAssignments ??= new Dictionary<ScreenCorner, Guid?>();
         RemovedSplashAssets ??= new List<string>();
         SplashVideoPath ??= string.Empty;
+        ControllerRemap ??= new ControllerRemapSettings();
+        ControllerRemap.EnsureDefaults();
         if (string.IsNullOrWhiteSpace(LoadingScreenAnimationId))
             LoadingScreenAnimationId = SplashAnimations.ThemeId;
         MenuBackgroundSoundPath ??= string.Empty;
@@ -641,6 +645,7 @@ public sealed class AppSettings
         EnableSplashImage = EnableSplashImage,
         EnableSplashSound = EnableSplashSound,
         EnableSplashAnimation = EnableSplashAnimation,
+        ControllerRemap = (ControllerRemap ?? new()).Clone(),
         EnableSplashVideo = EnableSplashVideo,
         SplashVideoPath = SplashVideoPath,
         EnableMenuBackgroundSound = EnableMenuBackgroundSound,

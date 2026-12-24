@@ -94,6 +94,10 @@ public interface IGamepadInputService : IAsyncDisposable
     event Action? BackPressed;
     event Action<string>? ButtonPressed;
     event Action<string>? ButtonReleased;
+    /// <summary>Raised on every poll while a controller is connected, with the raw (analog) state. Used by the controller mapper.</summary>
+    event Action<GamepadSnapshot>? SnapshotUpdated;
+    /// <summary>How often the controller is read, in ms (default 33). The mapper lowers it for smooth mouse movement.</summary>
+    int PollIntervalMs { get; set; }
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync();
     void Rumble(float strength = 0.4f, int durationMs = 45);
@@ -115,6 +119,10 @@ public interface ISyntheticInputService
     void MouseWheel(int delta);
     void SendKeyTap(string keyName);
     void SendText(string text);
+    /// <summary>Presses or releases one key (no combinations) so it can be held.</summary>
+    void KeyEvent(string keyName, bool isDown);
+    /// <summary>0 = left, 1 = right, 2 = middle.</summary>
+    void MouseButtonEx(int button, bool isDown);
 }
 
 public interface INarrationService

@@ -197,4 +197,21 @@ public class CoverArtTests
         vm.CoverArtPath = null;
         Assert.Null(vm.ToModel().CoverArtPath);
     }
+
+    [AvaloniaFact]
+    public void SharedCoverHelperBuildsAnAnimatedPictureOrNothing()
+    {
+        var cover = MakeCover();
+        var node = new MenuNode { Name = "X", CoverArtPath = cover };
+        var control = RadialLauncher.App.Services.CoverArt.TryCreate(node, 64);
+        Assert.NotNull(control);
+        Assert.Equal(64, control!.Width);
+        Assert.Null(RadialLauncher.App.Services.CoverArt.TryCreate(new MenuNode { Name = "none" }, 64));
+        Assert.Null(RadialLauncher.App.Services.CoverArt.TryCreate(new MenuNode { CoverArtPath = "/nope/missing.png" }, 64));
+        var id = Guid.NewGuid();
+        Assert.InRange(RadialLauncher.App.Services.CoverArt.FadeProgress(id), 0, 0.2);
+        System.Threading.Thread.Sleep(450);
+        Assert.Equal(1.0, RadialLauncher.App.Services.CoverArt.FadeProgress(id), 3);
+        File.Delete(cover);
+    }
 }

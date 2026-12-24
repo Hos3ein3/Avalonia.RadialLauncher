@@ -221,8 +221,11 @@ public partial class DockMenuWindow : Window
         foreach (var node in _vm.CurrentItems)
         {
             var available = _vm.IsNodeAvailable(node);
-            var bmp = GetCachedBitmap(node.IconPath);
-            Control icon = bmp is not null
+            var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, 36, 6);
+            var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
+            Control icon = cover is not null
+                ? cover
+                : bmp is not null
                 ? new Image { Source = bmp, Width = 30, Height = 30 }
                 : new PathIcon
                 {

@@ -199,6 +199,7 @@ internal static class Program
                 sp.GetRequiredService<KWinFocusHelperService>(),
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("FocusManager")));
         collection.AddSingleton<ISyntheticInputService, SyntheticInputService>();
+        collection.AddSingleton<ControllerRemapService>();
         collection.AddSingleton<INarrationService, NarrationService>();
         collection.AddSingleton<IUpdateCheckService, UpdateCheckService>();
         collection.AddSingleton<ICrashLogService, CrashLogService>();

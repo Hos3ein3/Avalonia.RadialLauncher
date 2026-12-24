@@ -1,3 +1,4 @@
+using RadialLauncher.Core.Models;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using RadialLauncher.Core.Interfaces;
@@ -21,6 +22,10 @@ public sealed class GamepadInputService : IGamepadInputService
 
     public event Action<double, double>? StickMoved;
     public event Action<double, double>? RightStickMoved;
+    public event Action<GamepadSnapshot>? SnapshotUpdated;
+    private volatile int _pollIntervalMs = 33;
+    public int PollIntervalMs { get => _pollIntervalMs; set => _pollIntervalMs = Math.Clamp(value, 4, 100); }
+    private void RaiseSnapshot(GamepadSnapshot snap) { var h = SnapshotUpdated; if (h is not null) Guard(() => h(snap)); }
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
@@ -167,6 +172,15 @@ public sealed class GamepadInputService : IGamepadInputService
                     }
                     prevButtons = buttons;
 
+                    if (SnapshotUpdated is not null)
+                    {
+                        var held = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var (mask, key) in xinputMap)
+                            if ((buttons & mask) != 0)
+                                held.Add(key);
+                        RaiseSnapshot(new GamepadSnapshot(held, nx, ny, rx, ry, state.Gamepad.bLeftTrigger / 255.0, state.Gamepad.bRightTrigger / 255.0));
+                    }
+
                     bool lt = state.Gamepad.bLeftTrigger > 128;
                     if (lt && !prevLt) EmitButton("LT");
                     prevLt = lt;
@@ -183,7 +197,7 @@ public sealed class GamepadInputService : IGamepadInputService
                 await Task.Delay(250, ct).ConfigureAwait(false);
             }
 
-            await Task.Delay(33, ct).ConfigureAwait(false);
+            await Task.Delay(_pollIntervalMs, ct).ConfigureAwait(false);
         }
     }
 
@@ -422,9 +436,19 @@ public sealed class GamepadInputService : IGamepadInputService
                     bool rt = _sdlGetAxis(controller, 5) > 16000;
                     if (rt && !prevRt) EmitButton("RT");
                     prevRt = rt;
+
+                    if (SnapshotUpdated is not null)
+                    {
+                        var held = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var (idx, key) in sdlButtons)
+                            if (prevButtons[idx])
+                                held.Add(key);
+                        RaiseSnapshot(new GamepadSnapshot(held, lx, ly, rx, ry,
+                            Math.Clamp(_sdlGetAxis(controller, 4) / 32767.0, 0, 1), Math.Clamp(_sdlGetAxis(controller, 5) / 32767.0, 0, 1)));
+                    }
                 }
 
-                await Task.Delay(33, ct).ConfigureAwait(false);
+                await Task.Delay(_pollIntervalMs, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
