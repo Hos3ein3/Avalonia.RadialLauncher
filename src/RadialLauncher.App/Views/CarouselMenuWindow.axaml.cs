@@ -244,13 +244,9 @@ public partial class CarouselMenuWindow : Window
     {
         Control icon;
         var iconSize = Math.Min(w, h) * 0.38;
-        var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, Math.Min(w, h) * 0.6, 10);
-        var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
-        if (cover is not null)
-        {
-            icon = cover;
-        }
-        else if (bmp is not null)
+        var coverFill = RadialLauncher.App.Services.CoverArt.CreateFill(node, w);
+        var bmp = GetCachedBitmap(node.IconPath);
+        if (bmp is not null)
         {
             icon = new Image { Source = bmp, Width = iconSize, Height = iconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         }
@@ -303,7 +299,7 @@ public partial class CarouselMenuWindow : Window
             : (Application.Current?.FindResource("ThemeCardBrush") as IBrush ?? Brushes.Gray);
 
         var available = _vm?.IsNodeAvailable(node) ?? true;
-        return new Border
+        var card = new Border
         {
             Width = w,
             Height = h,
@@ -317,6 +313,18 @@ public partial class CarouselMenuWindow : Window
             IsEnabled = available,
             Child = content
         };
+        if (coverFill is not null)
+        {
+            // Cover art is the whole card's picture; the icon steps aside and the name stays on top.
+            icon.IsVisible = false;
+            card.Padding = new Thickness(0);
+            card.ClipToBounds = true;
+            content.Margin = new Thickness(14);
+            card.Child = null;                  // a control can only have one parent
+            card.Child = new Grid { Children = { coverFill, content } };
+        }
+
+        return card;
     }
 
     private Color ColorFor(MenuNode node, int index, AppSettings s)

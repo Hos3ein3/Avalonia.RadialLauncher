@@ -56,6 +56,11 @@ public sealed class ConsoleMenuWindow : Window
 
     // layers: background, decoration, stage (everything interactive), overlay (header + hints)
     private readonly Border _bg = new();
+    private readonly Image _backA = CoverArt.Sharp(new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false });
+    private readonly Image _backB = CoverArt.Sharp(new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false });
+    private readonly Border _backShade = new() { IsHitTestVisible = false, Opacity = 0 };
+    private bool _backFlip;
+    private string? _backdropKey;
     private readonly Canvas _decor = new() { IsHitTestVisible = false };
     private readonly Canvas _stage = new() { Background = Brushes.Transparent };
     private readonly Grid _layers = new();
@@ -142,6 +147,19 @@ public sealed class ConsoleMenuWindow : Window
         var hints = new InputHintsBar { Margin = new Thickness(44, 0, 44, 18), VerticalAlignment = VerticalAlignment.Bottom };
 
         _layers.Children.Add(_bg);
+        foreach (var img in new[] { _backA, _backB })
+        {
+            img.Transitions = new Transitions { new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(520), Easing = new CubicEaseOut() } };
+            _layers.Children.Add(img);
+        }
+        _backShade.Transitions = new Transitions { new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(520) } };
+        _backShade.Background = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0.4, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0.6, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.FromArgb(215, 0, 0, 0), 0), new GradientStop(Color.FromArgb(70, 0, 0, 0), 0.65), new GradientStop(Color.FromArgb(120, 0, 0, 0), 1) }
+        };
+        _layers.Children.Add(_backShade);
         _layers.Children.Add(_decor);
         _layers.Children.Add(_stage);
         _layers.Children.Add(header);
@@ -333,6 +351,26 @@ public sealed class ConsoleMenuWindow : Window
                     _waves.Add(path);
                     _decor.Children.Add(path);
                 }
+                break;
+            }
+
+            case MenuStyleMode.PlayStation5:
+            {
+                // Soft light behind the home screen so it is not a flat dark slab.
+                _decor.Children.Add(new Border
+                {
+                    Width = w,
+                    Height = h,
+                    IsHitTestVisible = false,
+                    Background = new RadialGradientBrush
+                    {
+                        Center = new RelativePoint(0.28, 0.12, RelativeUnit.Relative),
+                        GradientOrigin = new RelativePoint(0.28, 0.12, RelativeUnit.Relative),
+                        RadiusX = RelativeScalar.Parse("70%"),
+                        RadiusY = RelativeScalar.Parse("80%"),
+                        GradientStops = { new GradientStop(Color.FromArgb(95, 120, 170, 255), 0), new GradientStop(Color.FromArgb(0, 0, 0, 0), 1) }
+                    }
+                });
                 break;
             }
 
@@ -668,12 +706,12 @@ public sealed class ConsoleMenuWindow : Window
     /// <summary>The item's cover art as a filled image that fades and settles in, or null when it has none.</summary>
     private Image? CoverImage(MenuNode node)
     {
-        if (!CoverArt.Has(node))
+        if (!CoverArt.Supports(Style) || !CoverArt.Has(node))
             return null;
-        var bmp = CoverArt.Load(node.CoverArtPath, 720);
+        var bmp = CoverArt.Load(node.CoverArtPath, 1600);
         if (bmp is null)
             return null;
-        var image = new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+        var image = CoverArt.Sharp(new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false });
         CoverArt.FadeIn(image);
         return image;
     }
@@ -715,9 +753,9 @@ public sealed class ConsoleMenuWindow : Window
         Layout(animate: true);
     }
 
-    private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0)
+    private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0, bool allowCover = true)
     {
-        if (CoverImage(node) is { } cover)
+        if (allowCover && CoverImage(node) is { } cover)
         {
             var layers = new Grid { Children = { cover } };
             if (label)
@@ -787,7 +825,8 @@ public sealed class ConsoleMenuWindow : Window
         };
     }
 
-    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false);
+    // The tiles of the home row (PS5, PS4, Xbox One) always show the icon; the cover goes to the backdrop and the cards.
+    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false, allowCover: false);
 
     private Border BuildBarEntry(MenuNode node)
     {
@@ -1007,6 +1046,7 @@ public sealed class ConsoleMenuWindow : Window
             return;
 
         _animate = animate;
+        UpdateBackdrop();
         switch (_look.Family)
         {
             case Family.Row: LayoutRow(); break;
@@ -1016,6 +1056,44 @@ public sealed class ConsoleMenuWindow : Window
             case Family.Sidebar: LayoutSidebar(); break;
             default: LayoutTopTabs(); break;
         }
+    }
+
+    /// <summary>
+    /// A full-screen picture behind the menu: the cover art of whatever is focused (PS5, Xbox One, Steam, Rockstar, Ubisoft),
+    /// cross-fading when the focus moves. Falls back to the parent folder's cover, and to nothing when there is none.
+    /// </summary>
+    private void UpdateBackdrop()
+    {
+        string? path = null;
+        var uses = CoverArt.Supports(Style) && ((_look.Family is Family.Row && Style == MenuStyleMode.PlayStation5) || _look.Family is Family.Mosaic or Family.TopTabs);
+        if (uses)
+        {
+            var items = ChildrenOfCurrent();
+            var focus = _zone == Zone.Content && _cIndex >= 0 && _cIndex < items.Count ? items[_cIndex] : CurrentNav;
+            if (focus is not null && CoverArt.Has(focus))
+                path = focus.CoverArtPath;
+            else if (CurrentNav is { } nav && CoverArt.Has(nav))
+                path = nav.CoverArtPath;
+        }
+
+        if (path == _backdropKey)
+            return;
+        _backdropKey = path;
+
+        var next = _backFlip ? _backA : _backB;
+        var prev = _backFlip ? _backB : _backA;
+        _backFlip = !_backFlip;
+        prev.Opacity = 0;
+        if (path is null || CoverArt.Load(path, 2560) is not { } bmp)
+        {
+            next.Opacity = 0;
+            _backShade.Opacity = 0;
+            return;
+        }
+
+        next.Source = bmp;
+        next.Opacity = 0.9;
+        _backShade.Opacity = 1;
     }
 
     private List<MenuNode> ChildrenOfCurrent()

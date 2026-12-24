@@ -90,7 +90,7 @@ public static class ConsoleStyles
     /// <summary>The look of the real product, used until the user changes something (and again after "Reset").</summary>
     public static ConsoleStyleSettings Default(MenuStyleMode style) => style switch
     {
-        MenuStyleMode.PlayStation5 => new() { BackgroundTop = "#11151D", BackgroundBottom = "#06080C", Accent = "#FFFFFF", Card = "#2A303B", Text = "#FFFFFF", CornerRadiusPx = 14, TileSizePx = 170 },
+        MenuStyleMode.PlayStation5 => new() { BackgroundTop = "#2B3E63", BackgroundBottom = "#0E1830", Accent = "#FFFFFF", Card = "#3C4F73", Text = "#FFFFFF", CornerRadiusPx = 14, TileSizePx = 170 },
         MenuStyleMode.PlayStation4 => new() { BackgroundTop = "#0F4DB5", BackgroundBottom = "#082C78", Accent = "#FFFFFF", Card = "#1456B8", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 180 },
         MenuStyleMode.PlayStation3 => new() { BackgroundTop = "#4F98A4", BackgroundBottom = "#0E1750", Accent = "#BFE3FF", Card = "#33FFFFFF", Text = "#FFFFFF", CornerRadiusPx = 10, TileSizePx = 96 },
         MenuStyleMode.XboxOne => new() { BackgroundTop = "#17212C", BackgroundBottom = "#05070A", Accent = "#5BC236", Card = "#2A3541", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 190 },

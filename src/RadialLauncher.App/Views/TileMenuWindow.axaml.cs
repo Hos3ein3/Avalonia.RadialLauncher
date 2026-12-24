@@ -600,14 +600,10 @@ public partial class TileMenuWindow : Window
         var (tileWidth, tileHeight) = ResolveTileDimensions(node, _vm.Settings.EnableCustomLayoutSizing, _vm.Settings.TileScalePercent / 100.0);
         var tileBg = ResolveMetroColor(node, i);
 
-        var cover = RadialLauncher.App.Services.CoverArt.TryCreate(node, Math.Clamp((_vm?.Settings.TileIconSizePx ?? 40) * 1.9, 48, 150), 6);
-        var bmp = cover is null ? GetCachedBitmap(node.IconPath) : null;
+        var coverFill = RadialLauncher.App.Services.CoverArt.CreateFill(node, tileWidth);
+        var bmp = GetCachedBitmap(node.IconPath);
         Control iconControl;
-        if (cover is not null)
-        {
-            iconControl = cover;
-        }
-        else if (bmp is not null)
+        if (bmp is not null)
         {
             iconControl = new Image
             {
@@ -684,6 +680,16 @@ public partial class TileMenuWindow : Window
             Background = new SolidColorBrush(tileBg),
             Child = tileGrid
         };
+        if (coverFill is not null)
+        {
+            // Cover art is the picture of the whole tile; the icon steps aside and the name stays on top of it.
+            iconControl.IsVisible = false;
+            tileSurface.Padding = new Thickness(0);
+            tileSurface.ClipToBounds = true;
+            tileGrid.Margin = new Thickness(14);
+            tileSurface.Child = null;           // a control can only have one parent
+            tileSurface.Child = new Grid { Children = { coverFill, tileGrid } };
+        }
 
         var button = new Button
         {
