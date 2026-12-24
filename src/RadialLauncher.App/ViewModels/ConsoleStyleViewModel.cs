@@ -31,6 +31,27 @@ public sealed partial class ConsoleStyleViewModel : ObservableObject
     public bool HasStartupVideo => !string.IsNullOrWhiteSpace(StartupVideoPath);
     public string StartupVideoLabel => HasStartupVideo ? System.IO.Path.GetFileName(StartupVideoPath) : "No startup video";
 
+    public IReadOnlyList<ConsoleStyles.ConsolePreset> Presets => ConsoleStyles.Presets(Style);
+    public bool HasPresets => Presets.Count > 0;
+
+    private ConsoleStyles.ConsolePreset? _selectedPreset;
+
+    /// <summary>Picking a preset fills in the background colours and accent; they can still be tuned afterwards.</summary>
+    public ConsoleStyles.ConsolePreset? SelectedPreset
+    {
+        get => _selectedPreset;
+        set
+        {
+            if (value is null || Equals(_selectedPreset, value))
+                return;
+            _selectedPreset = value;
+            BackgroundTop = value.BackgroundTop;
+            BackgroundBottom = value.BackgroundBottom;
+            Accent = value.Accent;
+            OnPropertyChanged();
+        }
+    }
+
     public bool IsCustomized => !ToSettings().SameAs(ConsoleStyles.Default(Style));
     public string CustomizedLabel => IsCustomized ? "Customised" : "Console default";
 

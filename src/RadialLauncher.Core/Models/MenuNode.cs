@@ -7,6 +7,8 @@ public sealed class MenuNode
     public string? IconPath { get; set; }
     public string? ShortcutKey { get; set; }
     public string? CustomColorHex { get; set; }
+    /// <summary>Picture shown on this item's tile / poster in themes that support cover art (consoles and launchers).</summary>
+    public string? CoverArtPath { get; set; }
     public MenuNodeType Type { get; set; } = MenuNodeType.Category;
     public TileSize TileSize { get; set; } = TileSize.Auto;
     public int? MaxSlicesPerRing { get; set; }
@@ -27,6 +29,7 @@ public sealed class MenuNode
         IconPath = IconPath,
         ShortcutKey = ShortcutKey,
         CustomColorHex = CustomColorHex,
+        CoverArtPath = CoverArtPath,
         Type = Type,
         TileSize = TileSize,
         MaxSlicesPerRing = MaxSlicesPerRing,

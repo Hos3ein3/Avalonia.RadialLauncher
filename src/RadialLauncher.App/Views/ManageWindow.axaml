@@ -540,6 +540,17 @@
                                 HorizontalAlignment="Stretch" />
                     </StackPanel>
 
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="Cover art (console and launcher themes)" FontWeight="Medium" />
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding SelectedNode.CoverArtLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                        <Button Grid.Column="1" Content="Upload image…" Click="OnUploadCoverArtClicked" MinHeight="38" />
+                        <Button Grid.Column="2" Content="Clear" Click="OnClearCoverArtClicked" IsEnabled="{Binding SelectedNode.HasCoverArt}" MinHeight="38" />
+                      </Grid>
+                      <TextBlock TextWrapping="Wrap" Opacity="0.65" FontSize="11.5"
+                                 Text="Shown as the picture of this item's tile, card or poster in PlayStation, Xbox and the launcher themes (Steam, Xbox app, Epic, GOG, ...). Themes without cover art keep using the icon." />
+                    </StackPanel>
+
                     <StackPanel Spacing="8">
                       <TextBlock Text="Tile color (Windows 8 Tiles and Carousel)" FontWeight="Medium" />
                       <ItemsControl ItemsSource="{Binding TileColorPresets}">
@@ -1156,6 +1167,26 @@
                                   <Button Grid.Column="2" Content="Reset to console default" Command="{Binding ResetToConsoleDefaultCommand}" MinHeight="36" VerticalAlignment="Top" />
                                 </Grid>
                                 <TextBlock Text="{Binding CustomizedLabel}" FontSize="11.5" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="170,*" ColumnSpacing="10" IsVisible="{Binding HasPresets}">
+                                  <TextBlock Text="Colour preset" VerticalAlignment="Center" />
+                                  <ComboBox Grid.Column="1" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" PlaceholderText="Choose a colour preset…" MinHeight="36" HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate>
+                                      <DataTemplate x:DataType="models:ConsoleStyles+ConsolePreset">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                          <Border Width="44" Height="18" CornerRadius="3">
+                                            <Border.Background>
+                                              <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                                <GradientStop Offset="0" Color="{Binding BackgroundTop}" />
+                                                <GradientStop Offset="1" Color="{Binding BackgroundBottom}" />
+                                              </LinearGradientBrush>
+                                            </Border.Background>
+                                          </Border>
+                                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                      </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                  </ComboBox>
+                                </Grid>
                                 <Grid ColumnDefinitions="170,40,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="10">
                                   <TextBlock Grid.Row="0" Text="Background (top)" VerticalAlignment="Center" />
                                   <Border Grid.Row="0" Grid.Column="1" Height="30" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{Binding BackgroundTop}" />

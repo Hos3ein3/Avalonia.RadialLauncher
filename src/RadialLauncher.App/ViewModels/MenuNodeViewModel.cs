@@ -24,6 +24,13 @@ public partial class MenuNodeViewModel : ObservableObject
     private string? _customColorHex;
 
     [ObservableProperty]
+    private string? _coverArtPath;
+
+    public bool HasCoverArt => !string.IsNullOrWhiteSpace(CoverArtPath);
+    public string CoverArtLabel => HasCoverArt ? System.IO.Path.GetFileName(CoverArtPath!) : "No cover art";
+    partial void OnCoverArtPathChanged(string? value) { OnPropertyChanged(nameof(HasCoverArt)); OnPropertyChanged(nameof(CoverArtLabel)); }
+
+    [ObservableProperty]
     private TileSize _tileSize = TileSize.Auto;
 
     [ObservableProperty]
@@ -77,6 +84,7 @@ public partial class MenuNodeViewModel : ObservableObject
         _iconPath = model.IconPath;
         _shortcutKey = model.ShortcutKey;
         _customColorHex = model.CustomColorHex;
+        _coverArtPath = model.CoverArtPath;
         _tileSize = model.TileSize;
         _maxSlicesPerRing = model.MaxSlicesPerRing;
         _isEnabled = model.IsEnabled;
@@ -106,6 +114,7 @@ public partial class MenuNodeViewModel : ObservableObject
             IconPath = string.IsNullOrWhiteSpace(IconPath) ? null : IconPath.Trim(),
             ShortcutKey = string.IsNullOrWhiteSpace(ShortcutKey) ? null : ShortcutKey.Trim().ToUpperInvariant(),
             CustomColorHex = string.IsNullOrWhiteSpace(CustomColorHex) ? null : CustomColorHex.Trim(),
+            CoverArtPath = string.IsNullOrWhiteSpace(CoverArtPath) ? null : CoverArtPath.Trim(),
             Type = Type,
             TileSize = TileSize,
             MaxSlicesPerRing = MaxSlicesPerRing,

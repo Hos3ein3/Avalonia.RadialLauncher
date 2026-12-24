@@ -73,6 +73,17 @@ public class ConsoleMenuLayoutTests
             window.CaptureRenderedFrame()?.Save(Path.Combine(topShot, $"{style}-topmenu.png"));
         }
 
+        if (!string.IsNullOrEmpty(dir) && style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4 or MenuStyleMode.PlayStation3 or MenuStyleMode.XboxOne or MenuStyleMode.Xbox360)
+        {
+            // second shot: one step right, then down into the folder's contents
+            foreach (var key in new[] { Avalonia.Input.Key.Right, Avalonia.Input.Key.Down })
+            {
+                window.KeyPress(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+                for (var i = 0; i < 3; i++) { System.Threading.Thread.Sleep(80); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            }
+            window.CaptureRenderedFrame()?.Save(Path.Combine(dir!, $"{style}-content.png"));
+        }
+
         var stage = window.GetVisualDescendants().OfType<Canvas>().OrderByDescending(c => c.Children.Count).First();
         Assert.True(stage.Bounds.Height > 200, $"{style}: stage is only {stage.Bounds.Height}px tall");
         var visibleTiles = stage.Children.OfType<Border>().Where(b => b.IsVisible && b.Bounds.Width > 40).ToList();
@@ -118,5 +129,72 @@ public class ConsoleMenuLayoutTests
         Dispatcher.UIThread.RunJobs();
         Assert.True(window.IsVisible);
         window.Close();
+    }
+}
+
+public class CoverArtTests
+{
+    private static string MakeCover()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cover-test-{Guid.NewGuid():N}.png");
+        var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(300, 450));
+        var art = new Avalonia.Controls.Border
+        {
+            Width = 300,
+            Height = 450,
+            Background = new Avalonia.Media.LinearGradientBrush
+            {
+                StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
+                EndPoint = new Avalonia.RelativePoint(1, 1, Avalonia.RelativeUnit.Relative),
+                GradientStops = { new Avalonia.Media.GradientStop(Avalonia.Media.Colors.OrangeRed, 0), new Avalonia.Media.GradientStop(Avalonia.Media.Colors.MediumPurple, 1) }
+            }
+        };
+        art.Measure(new Avalonia.Size(300, 450));
+        art.Arrange(new Avalonia.Rect(0, 0, 300, 450));
+        rtb.Render(art);
+        rtb.Save(path);
+        return path;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(MenuStyleMode.PlayStation5)]
+    [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.SteamBigPicture)]
+    [InlineData(MenuStyleMode.GogGalaxy)]
+    [InlineData(MenuStyleMode.XboxApp)]
+    public void CoverArtRendersInThemesThatSupportIt(MenuStyleMode style)
+    {
+        var cover = MakeCover();
+        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = style } };
+        foreach (var name in new[] { "Alpha", "Beta", "Gamma" })
+            config.Root.Children.Add(new MenuNode
+            {
+                Name = name,
+                Type = MenuNodeType.Category,
+                CoverArtPath = cover,
+                Children = { new MenuNode { Name = name + " 1", Type = MenuNodeType.App, CoverArtPath = cover, AppDetails = new AppItemDetails { Command = "x" } } }
+            });
+        var vm = new RadialMenuViewModel();
+        vm.LoadConfig(config);
+        var window = new ConsoleMenuWindow(vm, style) { Width = 1600, Height = 900 };
+        window.PrepareAndShow();
+        for (var i = 0; i < 4; i++) { System.Threading.Thread.Sleep(80); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
+        if (!string.IsNullOrEmpty(dir))
+            window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"cover-{style}.png"));
+        window.Close();
+        File.Delete(cover);
+    }
+
+    [Fact]
+    public void CoverArtSurvivesCloneAndViewModelRoundTrip()
+    {
+        var node = new MenuNode { Name = "X", CoverArtPath = "/a/b.png" };
+        Assert.Equal("/a/b.png", node.Clone().CoverArtPath);
+        var vm = new RadialLauncher.App.ViewModels.MenuNodeViewModel(node);
+        Assert.True(vm.HasCoverArt);
+        Assert.Equal("/a/b.png", vm.ToModel().CoverArtPath);
+        vm.CoverArtPath = null;
+        Assert.Null(vm.ToModel().CoverArtPath);
     }
 }

@@ -55,7 +55,7 @@ public static class ConsoleStyles
         MenuStyleMode.PlayStation4 => "PlayStation 4",
         MenuStyleMode.PlayStation3 => "PlayStation 3 (XMB)",
         MenuStyleMode.XboxOne => "Xbox One",
-        MenuStyleMode.Xbox360 => "Xbox 360 (Blades)",
+        MenuStyleMode.Xbox360 => "Xbox 360 (Dashboard)",
         MenuStyleMode.XboxApp => "Xbox app (Windows)",
         MenuStyleMode.SteamBigPicture => "Steam Big Picture",
         MenuStyleMode.RockstarLauncher => "Rockstar Games Launcher",
@@ -71,11 +71,11 @@ public static class ConsoleStyles
 
     public static string Description(MenuStyleMode style) => style switch
     {
-        MenuStyleMode.PlayStation5 => "Dark blue home screen: a row of big rounded tiles in the middle, a top bar above, and Open / Play under the focused tile.",
-        MenuStyleMode.PlayStation4 => "PS4 blue: a function area on top and a row of square tiles with a white selection frame in the middle.",
-        MenuStyleMode.PlayStation3 => "Cross Media Bar: category icons across the screen, a vertical list under the selected icon, wave background.",
-        MenuStyleMode.XboxOne => "Flat dashboard in black and Xbox green: one featured tile and a mosaic of tiles.",
-        MenuStyleMode.Xbox360 => "Blades dashboard: glowing green and white background, a strip of blade titles and a glossy list panel.",
+        MenuStyleMode.PlayStation5 => "PS5 home: small rounded tiles in a row at the top with the focused one enlarged, a big headline underneath and wide cards of the focused folder along the bottom.",
+        MenuStyleMode.PlayStation4 => "PS4 home: blue background with soft swooshes, a status bar on top, a row of square tiles with a white frame on the focused one, its name beside it and the folder contents in a second row.",
+        MenuStyleMode.PlayStation3 => "Cross Media Bar: category icons across the screen with the focused one enlarged and named, a vertical list through it, silky wave background. Pick a colour preset (blue, green, purple, red ...).",
+        MenuStyleMode.XboxOne => "Xbox One home: dark space background, round buttons centred at the top, a row of tiles with a big green-framed focused tile and wide cards of its contents below.",
+        MenuStyleMode.Xbox360 => "Xbox 360 dashboard: grey background, large thin lower-case tabs along the top and a mosaic of tiles (green by default) under the focused tab.",
         MenuStyleMode.XboxApp => "Xbox app for Windows: dark, green accent, a navigation sidebar and a grid of game posters.",
         MenuStyleMode.SteamBigPicture => "Big Picture mode: blue-grey, tabs along the top and a row of big capsules that glow when focused.",
         MenuStyleMode.RockstarLauncher => "Rockstar launcher: black with Rockstar yellow, uppercase tabs and wide banners.",
@@ -90,11 +90,11 @@ public static class ConsoleStyles
     /// <summary>The look of the real product, used until the user changes something (and again after "Reset").</summary>
     public static ConsoleStyleSettings Default(MenuStyleMode style) => style switch
     {
-        MenuStyleMode.PlayStation5 => new() { BackgroundTop = "#05081F", BackgroundBottom = "#16307A", Accent = "#4DA3FF", Card = "#1B2552", Text = "#FFFFFF", CornerRadiusPx = 22, TileSizePx = 170 },
-        MenuStyleMode.PlayStation4 => new() { BackgroundTop = "#00338D", BackgroundBottom = "#001A4D", Accent = "#FFFFFF", Card = "#0B4DB3", Text = "#FFFFFF", CornerRadiusPx = 4, TileSizePx = 180 },
-        MenuStyleMode.PlayStation3 => new() { BackgroundTop = "#0B1235", BackgroundBottom = "#3A2B7A", Accent = "#9DB8FF", Card = "#26FFFFFF", Text = "#FFFFFF", CornerRadiusPx = 10, TileSizePx = 96 },
-        MenuStyleMode.XboxOne => new() { BackgroundTop = "#161616", BackgroundBottom = "#050505", Accent = "#107C10", Card = "#2B2B2B", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 190 },
-        MenuStyleMode.Xbox360 => new() { BackgroundTop = "#E8EFE4", BackgroundBottom = "#7FA66B", Accent = "#7AC143", Card = "#E6FFFFFF", Text = "#1E2A1B", CornerRadiusPx = 14, TileSizePx = 120 },
+        MenuStyleMode.PlayStation5 => new() { BackgroundTop = "#11151D", BackgroundBottom = "#06080C", Accent = "#FFFFFF", Card = "#2A303B", Text = "#FFFFFF", CornerRadiusPx = 14, TileSizePx = 170 },
+        MenuStyleMode.PlayStation4 => new() { BackgroundTop = "#0F4DB5", BackgroundBottom = "#082C78", Accent = "#FFFFFF", Card = "#1456B8", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 180 },
+        MenuStyleMode.PlayStation3 => new() { BackgroundTop = "#4F98A4", BackgroundBottom = "#0E1750", Accent = "#BFE3FF", Card = "#33FFFFFF", Text = "#FFFFFF", CornerRadiusPx = 10, TileSizePx = 96 },
+        MenuStyleMode.XboxOne => new() { BackgroundTop = "#17212C", BackgroundBottom = "#05070A", Accent = "#5BC236", Card = "#2A3541", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 190 },
+        MenuStyleMode.Xbox360 => new() { BackgroundTop = "#6C7073", BackgroundBottom = "#C6C8C9", Accent = "#FFFFFF", Card = "#0E8A14", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 150 },
         MenuStyleMode.XboxApp => new() { BackgroundTop = "#151515", BackgroundBottom = "#0B0B0B", Accent = "#107C10", Card = "#262626", Text = "#FFFFFF", CornerRadiusPx = 8, TileSizePx = 150 },
         MenuStyleMode.SteamBigPicture => new() { BackgroundTop = "#2A475E", BackgroundBottom = "#0E141B", Accent = "#66C0F4", Card = "#16202D", Text = "#E6EEF4", CornerRadiusPx = 3, TileSizePx = 210 },
         MenuStyleMode.RockstarLauncher => new() { BackgroundTop = "#111111", BackgroundBottom = "#000000", Accent = "#FCAF17", Card = "#1C1C1C", Text = "#FFFFFF", CornerRadiusPx = 0, TileSizePx = 230 },
@@ -105,4 +105,25 @@ public static class ConsoleStyles
         MenuStyleMode.BattleNet => new() { BackgroundTop = "#1B2029", BackgroundBottom = "#0A0C10", Accent = "#00AEFF", Card = "#222833", Text = "#E6EEF5", CornerRadiusPx = 3, TileSizePx = 130 },
         _ => new ConsoleStyleSettings()
     };
+
+    /// <summary>Colour presets offered next to a style's own colours (the PS3 XMB came in many background colours).</summary>
+    public sealed record ConsolePreset(string Name, string BackgroundTop, string BackgroundBottom, string Accent);
+
+    public static IReadOnlyList<ConsolePreset> Presets(MenuStyleMode style) => style == MenuStyleMode.PlayStation3
+        ? Ps3Presets
+        : Array.Empty<ConsolePreset>();
+
+    private static readonly IReadOnlyList<ConsolePreset> Ps3Presets =
+    [
+        new("Teal blue (default)", "#4F98A4", "#0E1750", "#BFE3FF"),
+        new("Classic blue", "#2F6FD0", "#07123F", "#CFE2FF"),
+        new("Green", "#4FB07A", "#0A3B22", "#D2FFE3"),
+        new("Purple", "#8F63D6", "#1E0C52", "#E4D2FF"),
+        new("Red", "#D05A5A", "#3E0A0F", "#FFD6D6"),
+        new("Orange", "#E69445", "#4D1C06", "#FFE3C4"),
+        new("Pink", "#E27DB4", "#4D1033", "#FFD6EC"),
+        new("Gold", "#D8B552", "#3A2A06", "#FFF0C2"),
+        new("Silver", "#9AA6B2", "#1B222B", "#EEF3F8"),
+        new("Black", "#454A52", "#040506", "#D8DEE6"),
+    ];
 }
