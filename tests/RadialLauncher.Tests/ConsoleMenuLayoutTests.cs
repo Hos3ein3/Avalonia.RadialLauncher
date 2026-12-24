@@ -214,4 +214,48 @@ public class CoverArtTests
         Assert.Equal(1.0, RadialLauncher.App.Services.CoverArt.FadeProgress(id), 3);
         File.Delete(cover);
     }
+
+    [AvaloniaTheory]
+    [InlineData("tiles")]
+    [InlineData("carousel")]
+    [InlineData("classic")]
+    [InlineData("dock")]
+    [InlineData("spotlight")]
+    public void ClassicMenuWindowsBuildWithCoverArtWithoutThrowing(string which)
+    {
+        var cover = MakeCover();
+        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = MenuStyleMode.Windows8Tiles } };
+        foreach (var name in new[] { "Alpha", "Beta" })
+            config.Root.Children.Add(new MenuNode
+            {
+                Name = name,
+                Type = MenuNodeType.Category,
+                CoverArtPath = cover,
+                Children = { new MenuNode { Name = name + " 1", Type = MenuNodeType.App, CoverArtPath = cover, AppDetails = new AppItemDetails { Command = "x" } } }
+            });
+        config.Root.Children.Add(new MenuNode { Name = "NoCover", Type = MenuNodeType.App, AppDetails = new AppItemDetails { Command = "y" } });
+        var vm = new RadialMenuViewModel();
+        vm.LoadConfig(config);
+
+        Avalonia.Controls.Window window = which switch
+        {
+            "tiles" => Show(new TileMenuWindow(vm), w => w.PrepareAndShow()),
+            "carousel" => Show(new CarouselMenuWindow(vm), w => w.PrepareAndShow()),
+            "classic" => Show(new ClassicMenuWindow(vm), w => w.PrepareAndShow()),
+            "dock" => Show(new DockMenuWindow(vm), w => w.PrepareAndShow()),
+            _ => Show(new SpotlightMenuWindow(vm), w => w.PrepareAndShow())
+        };
+        for (var i = 0; i < 3; i++) { System.Threading.Thread.Sleep(60); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
+        if (!string.IsNullOrEmpty(dir))
+            window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"cover-classic-{which}.png"));
+        window.Close();
+        File.Delete(cover);
+    }
+
+    private static T Show<T>(T window, Action<T> prepare) where T : Avalonia.Controls.Window
+    {
+        prepare(window);
+        return window;
+    }
 }

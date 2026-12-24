@@ -20,8 +20,11 @@ public static class CoverArt
 
     public static bool Has(MenuNode node) => !string.IsNullOrWhiteSpace(node.CoverArtPath) && File.Exists(node.CoverArtPath);
 
-    /// <summary>Decoded at a modest size (keeps big posters from using lots of memory); cached by file and size.</summary>
-    public static Bitmap? Load(string? path, int width = 480)
+    /// <summary>Styles that show cover art. PlayStation 4 and 3 have no place for it and keep their icons.</summary>
+    public static bool Supports(MenuStyleMode style) => style is not (MenuStyleMode.PlayStation4 or MenuStyleMode.PlayStation3);
+
+    /// <summary>Decoded at a generous size (sharp even on 4K) but not full resolution, so a 8000 px poster cannot eat memory; cached by file and size.</summary>
+    public static Bitmap? Load(string? path, int width = 1280)
     {
         if (string.IsNullOrWhiteSpace(path))
             return null;
@@ -34,6 +37,13 @@ public static class CoverArt
             }
             catch { return null; }
         });
+    }
+
+    /// <summary>High-quality scaling, so a large cover stays sharp when it is shown smaller.</summary>
+    public static Image Sharp(Image image)
+    {
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+        return image;
     }
 
     public static void FadeIn(Control c, int ms = 360)
@@ -60,11 +70,11 @@ public static class CoverArt
     {
         if (!Has(node))
             return null;
-        var bmp = Load(node.CoverArtPath, (int)Math.Clamp(size * 2, 96, 720));
+        var bmp = Load(node.CoverArtPath, (int)Math.Clamp(size * 3, 256, 1280));
         if (bmp is null)
             return null;
 
-        var image = new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false };
+        var image = Sharp(new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false });
         var frame = new Border
         {
             Width = size,
@@ -78,6 +88,30 @@ public static class CoverArt
         if (animate)
             FadeIn(image);
         return frame;
+    }
+
+    /// <summary>The cover as a full-size picture for a tile or card: fills the whole surface, fades in, and darkens towards the bottom so the label stays readable.</summary>
+    public static Control? CreateFill(MenuNode node, double approxWidth)
+    {
+        if (!Has(node))
+            return null;
+        var bmp = Load(node.CoverArtPath, (int)Math.Clamp(approxWidth * 3, 640, 1600));
+        if (bmp is null)
+            return null;
+        var image = Sharp(new Image { Source = bmp, Stretch = Stretch.UniformToFill, IsHitTestVisible = false });
+        var shade = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.55), new GradientStop(Color.FromArgb(190, 0, 0, 0), 1) }
+            }
+        };
+        var grid = new Grid { IsHitTestVisible = false, Children = { image, shade } };
+        FadeIn(grid, 420);
+        return grid;
     }
 
     /// <summary>0..1 fade-in progress for code-drawn menus (the radial ring): starts the first time the item is drawn.</summary>

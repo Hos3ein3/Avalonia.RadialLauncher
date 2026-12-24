@@ -92,9 +92,11 @@ public sealed class ControllerRemapPanel : UserControl
         };
         _auto.IsCheckedChanged += (_, _) => { if (!_loading) { _s.AutoSwitch = _auto.IsChecked == true; Touch(); } };
         _pause.IsCheckedChanged += (_, _) => { if (!_loading) { _s.PauseWhileMenuOpen = _pause.IsChecked == true; Touch(); } };
-        _key.GotFocus += (_, _) => { _capturing = true; _key.Text = "Press the key or combination…"; };
+        _key.GotFocus += (_, _) => { _capturing = true; _key.Text = string.IsNullOrEmpty(_selectedId) ? "First click a button on the controller picture" : "Press the key or combination…"; };
         _key.LostFocus += (_, _) => { _capturing = false; LoadEditor(); };
         _key.AddHandler(KeyDownEvent, OnKeyCapture, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _key.Focusable = true;
+        _key.PointerPressed += (_, _) => _key.Focus();
         _map.PropertyChanged += (_, e) =>
         {
             if (!_loading && e.Property == ControllerMapView.SelectedControllerProperty)
@@ -582,7 +584,6 @@ public sealed class ControllerRemapPanel : UserControl
         _selectedLabel.Text = ButtonName(_selectedId) + (_editShift.IsChecked == true ? "  (shift layer)" : string.Empty);
         _output.SelectedItem = ((IEnumerable<OutputItem>)_output.ItemsSource!).First(o => o.Value == b.Output);
         _key.Text = b.Output == RemapOutput.Key ? b.Key : string.Empty;
-        _key.IsEnabled = b.Output == RemapOutput.Key;
         _turbo.IsChecked = b.Turbo;
         _turboRate.Value = b.TurboPerSecond;
         _toggle.IsChecked = b.Toggle;
@@ -604,7 +605,6 @@ public sealed class ControllerRemapPanel : UserControl
             b.Key = string.Empty;
         if (b.IsDefault && !b.Turbo && !b.Toggle)
             layer.Remove(_selectedId);
-        _key.IsEnabled = b.Output == RemapOutput.Key;
         RefreshChips();
         RefreshDiagram();
         Touch();

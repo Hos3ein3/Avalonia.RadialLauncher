@@ -32,3 +32,16 @@ public class ControllerRemapPanelTests
         window.Close();
     }
 }
+
+public class KeyNamesTests
+{
+    [Theory]
+    [InlineData(Avalonia.Input.Key.A, Avalonia.Input.KeyModifiers.None, "A")]
+    [InlineData(Avalonia.Input.Key.T, Avalonia.Input.KeyModifiers.Control | Avalonia.Input.KeyModifiers.Shift, "Ctrl+Shift+T")]
+    [InlineData(Avalonia.Input.Key.D5, Avalonia.Input.KeyModifiers.None, "5")]
+    [InlineData(Avalonia.Input.Key.F5, Avalonia.Input.KeyModifiers.None, "F5")]
+    [InlineData(Avalonia.Input.Key.Space, Avalonia.Input.KeyModifiers.None, "Space")]
+    [InlineData(Avalonia.Input.Key.LeftShift, Avalonia.Input.KeyModifiers.Shift, "Shift")]
+    public void NamesKeysTheWayTheInputServiceExpects(Avalonia.Input.Key key, Avalonia.Input.KeyModifiers mods, string expected) =>
+        Assert.Equal(expected, KeyNames.FromAvalonia(key, mods));
+}
