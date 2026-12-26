@@ -223,3 +223,74 @@ public sealed partial class AppCoordinator
         _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: false);
     }
 }
+
+// X / F3 on a game: "Read more" (API League)
+public sealed partial class AppCoordinator
+{
+    private bool _readMoreOpen;
+
+    private async Task ShowGameDetailsAsync(MenuNode node)
+    {
+        if (_readMoreOpen)
+            return;
+        _readMoreOpen = true;
+        var sheetWindow = _consoleWindow;
+        try
+        {
+            var settings = _currentConfig.Settings;
+            sheetWindow?.ShowReadMoreLoading(node.Name, GameInfoCache.Get(node));        // what RAWG saved shows at once
+            var apiKey = ApiLeagueKey.Resolve(settings.ApiLeagueApiKey, _platform.GetAppDataDirectory());
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                Say("Enter your API League key in Settings → Game library → Game information.");
+                return;
+            }
+
+            // saved first, the API only when the game is not saved yet
+            var key = GameInfoCache.KeyFor(node.Name, ProtonDbCache.SteamAppIdOf(node));
+            var service = new ApiLeagueService();
+            GameDetails? details;
+            using (CardLoading.Begin(CardLoading.KeyOf(node) ?? key))            // the game's card shows a busy ring too
+                details = await service.DetailsForAsync(apiKey, node.Name, key);
+            if (details is null)
+            {
+                Say(service.LastError ?? $"Nothing was found about {node.Name}.");
+                return;
+            }
+
+            GameDetailsCache.SaveDetails(DataFile("gamedetails.json"));
+            if (sheetWindow is not null)
+            {
+                if (!sheetWindow.ReadMoreVisible)
+                    return;                         // closed while loading
+                sheetWindow.ShowReadMoreDetails(details);
+                // covers (SteamGridDB) and facts (RAWG) of the similar games, then draw the page again
+                var sheet = sheetWindow.ReadMoreSheetControl;
+                if (sheet is not null) sheet.SimilarLoading = true;
+                bool refreshed;
+                try { refreshed = await EnrichSimilarAsync(details.Similar, settings, 12); }
+                finally { if (sheet is not null) sheet.SimilarLoading = false; }
+                if (refreshed && sheetWindow.ReadMoreVisible)
+                    sheetWindow.ShowReadMoreDetails(details);
+            }
+            else if (await GameDetailsWindow.ShowAsync(details, settings) is { Length: > 0 } url)
+                await Browser.OpenAsync(url, null);
+
+            void Say(string message)
+            {
+                if (sheetWindow is not null)
+                    sheetWindow.ShowReadMoreMessage(node.Name, message);
+                else
+                    ShowToast("Read more", message);
+            }
+        }
+        catch (Exception ex)
+        {
+            sheetWindow?.ShowReadMoreMessage(node.Name, ex.Message);
+        }
+        finally
+        {
+            _readMoreOpen = false;
+        }
+    }
+}

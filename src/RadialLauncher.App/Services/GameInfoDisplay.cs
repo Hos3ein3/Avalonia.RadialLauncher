@@ -6,6 +6,18 @@ namespace RadialLauncher.App.Services;
 /// <summary>The game information to show for a menu item (nothing when it is no game, has no information, or the setting is off).</summary>
 public static class GameInfoDisplay
 {
+    private static HashSet<string> _libraryNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The names of the games in the library (set when a menu is loaded), so their items count as games.</summary>
+    public static IReadOnlyCollection<string> LibraryNames => _libraryNames;
+
+    public static void SetLibrary(IEnumerable<string> names) => _libraryNames = new HashSet<string>(names.Where(n => !string.IsNullOrWhiteSpace(n)), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True for items that are games: library games, Steam games, Store games and anything with game information. They get "Read more".</summary>
+    public static bool IsGame(MenuNode? node) =>
+        node is { Type: MenuNodeType.App }
+        && (node.StoreGame || ProtonDbCache.SteamAppIdOf(node) is not null || _libraryNames.Contains(node.Name) || GameInfoCache.Get(node) is not null);
+
     private static bool Enabled => InputDeviceTracker.LatestSettings?.ShowGameInfo != false;
 
     public static string? Headline(MenuNode? node)

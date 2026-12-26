@@ -406,6 +406,10 @@ public partial class ManageViewModel
 
     // ── RAWG and Steam: game information ──
     [ObservableProperty] private string _rawgApiKey = string.Empty;
+    [ObservableProperty] private string _apiLeagueApiKey = string.Empty;
+    [ObservableProperty] private bool _storeShowSimilar = true;
+    partial void OnApiLeagueApiKeyChanged(string value) => MarkDirty();
+    partial void OnStoreShowSimilarChanged(bool value) => MarkDirty();
     [ObservableProperty] private string _steamApiKey = string.Empty;
     [ObservableProperty] private string _steamId64 = string.Empty;
     [ObservableProperty] private bool _showGameInfo = true;
@@ -457,6 +461,8 @@ public partial class ManageViewModel
         _gameLibraryFolderPerLauncher = s.GameLibraryFolderPerLauncher;
         _steamGridDbApiKey = s.SteamGridDbApiKey;
         _rawgApiKey = s.RawgApiKey ?? string.Empty;
+        _apiLeagueApiKey = s.ApiLeagueApiKey ?? string.Empty;
+        _storeShowSimilar = s.StoreShowSimilar;
         _steamApiKey = s.SteamApiKey ?? string.Empty;
         _steamId64 = s.SteamId64 ?? string.Empty;
         _showGameInfo = s.ShowGameInfo;
@@ -504,6 +510,8 @@ public partial class ManageViewModel
         OnPropertyChanged(nameof(GameLibraryFolderPerLauncher));
         OnPropertyChanged(nameof(SteamGridDbApiKey));
         OnPropertyChanged(nameof(RawgApiKey));
+        OnPropertyChanged(nameof(ApiLeagueApiKey));
+        OnPropertyChanged(nameof(StoreShowSimilar));
         OnPropertyChanged(nameof(SteamApiKey));
         OnPropertyChanged(nameof(SteamId64));
         OnPropertyChanged(nameof(ShowGameInfo));
@@ -544,6 +552,8 @@ public partial class ManageViewModel
         settings.GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher;
         settings.SteamGridDbApiKey = SteamGridDbApiKey ?? string.Empty;
         settings.RawgApiKey = RawgApiKey ?? string.Empty;
+        settings.ApiLeagueApiKey = ApiLeagueApiKey ?? string.Empty;
+        settings.StoreShowSimilar = StoreShowSimilar;
         settings.SteamApiKey = SteamApiKey ?? string.Empty;
         settings.SteamId64 = SteamId64 ?? string.Empty;
         settings.ShowGameInfo = ShowGameInfo;
@@ -759,11 +769,14 @@ public partial class ManageViewModel
         }
 
         IsFetchingStore = true;
+        var storeActivityOpen = false;
         try
         {
             var service = new RadialLauncher.Infrastructure.GameArt.StoreService();
             var settings = BuildCurrentConfig().Settings;
-            var progress = new Progress<string>(m => StoreStatus = m);
+            var progress = new Progress<string>(m => { StoreStatus = m; RadialLauncher.App.Services.StoreActivity.Report(m); });
+            RadialLauncher.App.Services.StoreActivity.Begin("Loading the Store…");
+            storeActivityOpen = true;
             var result = await service.RefreshAllAsync(settings, key, RadialLauncher.Core.Services.DealCache.ArtFolder, TimeSpan.Zero, progress);
             RadialLauncher.Core.Services.DealCache.Save(StoreCachePath);
             var infoCount = 0;
@@ -772,6 +785,7 @@ public partial class ManageViewModel
             {
                 // gg.deals gives prices only: the description, genres and rating of each game come from RAWG (asked once per game, then kept in gameinfo.json)
                 StoreStatus = "Reading game information from RAWG…";
+                RadialLauncher.App.Services.StoreActivity.Report(StoreStatus);
                 var games = RadialLauncher.Core.Services.DealCache.AllDeals().Where(d => !string.IsNullOrWhiteSpace(d.Title))
                     .Select(d => new RadialLauncher.Infrastructure.GameArt.GameRef(d.Title, d.AppId)).Take(100).ToList();
                 infoCount = await new RadialLauncher.Infrastructure.GameArt.GameInfoService().FetchAsync(games, rawgKey, string.Empty, string.Empty, progress);
@@ -787,6 +801,8 @@ public partial class ManageViewModel
         }
         finally
         {
+            if (storeActivityOpen)
+                RadialLauncher.App.Services.StoreActivity.End();
             IsFetchingStore = false;
         }
     }

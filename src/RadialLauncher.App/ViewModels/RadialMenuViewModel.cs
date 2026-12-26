@@ -138,6 +138,7 @@ public partial class RadialMenuViewModel : ObservableObject
     public void LoadConfig(MenuConfig config, bool resetNavigation = true, MenuNode? effectiveRoot = null)
     {
         _lastConfig = config;
+        GameInfoDisplay.SetLibrary(config.GameLibrary.Where(g => !g.Hidden).Select(g => g.Name));
         _root = (effectiveRoot ?? config.Root).Clone();
         Settings = config.Settings.Clone();
         Settings.Normalize();
@@ -257,7 +258,7 @@ public partial class RadialMenuViewModel : ObservableObject
     /// </summary>
     public static MenuNode BuildStoreCategory(AppSettings settings)
     {
-        var category = new MenuNode { Name = "Store", IconPath = "builtin:store", Type = MenuNodeType.Category, IsEnabled = true };
+        var category = new MenuNode { Name = "Store", IconPath = "builtin:store", Type = MenuNodeType.Category, IsEnabled = true, LoadKey = "store" };
 
         MenuNode Item(DealInfo d, string list) => new()
         {
@@ -271,6 +272,8 @@ public partial class RadialMenuViewModel : ObservableObject
             HistoricalLow = d.AtHistoricalLow,
             InfoText = DealCache.Detail(d),
             SteamAppIdHint = d.AppId,
+            LoadKey = "steam:" + d.AppId,
+            StoreGame = true,
             Type = MenuNodeType.App,
             IsEnabled = true,
             AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = d.Url }
@@ -303,6 +306,9 @@ public partial class RadialMenuViewModel : ObservableObject
         AddList("new", "New releases", "builtin:rocket", DealCache.List("new"), settings.StoreShowNew);
         AddList("low", "Historical low", "builtin:trophy", DealCache.List("low"), settings.StoreShowLow, cheapestFirst: true);
 
+        if (settings.StoreShowSimilar && BuildSimilarGames(settings) is { } similar)
+            category.Children.Add(similar);
+
         if (settings.StoreShowSites)
             category.Children.Add(BuildStoreSites());
 
@@ -316,7 +322,49 @@ public partial class RadialMenuViewModel : ObservableObject
             IsEnabled = true,
             AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = "https://gg.deals/deals/" }
         });
+        MarkStoreSection(category);
         return category;
+    }
+
+    private static void MarkStoreSection(MenuNode node)
+    {
+        node.StoreSection = true;
+        foreach (var c in node.Children)
+            MarkStoreSection(c);
+    }
+
+    /// <summary>"Similar games": games like the ones on the wishlist (API League), each with its picture, year and genre; opens its page.</summary>
+    public static MenuNode? BuildSimilarGames(AppSettings settings)
+    {
+        var wishlistNames = DealCache.WishlistIds(settings).Select(DealCache.Get).Where(d => d is not null).Select(d => d!.Title).ToList();
+        var games = GameDetailsCache.AllSimilar(wishlistNames.Concat(GameInfoDisplay.LibraryNames)).Where(g => !string.IsNullOrWhiteSpace(g.Link)).Take(60).ToList();
+        if (games.Count == 0)
+            return null;
+        string? Cover(SimilarGame g) => GameDetailsCache.CoverFile(DealCache.ArtFolder, g.Id);
+
+        return new MenuNode
+        {
+            Id = GameNodeId("store:similar"),
+            LoadKey = "store:similar",
+            Name = "Similar games",
+            IconPath = "builtin:sparkles",
+            CoverArtPath = games.Select(Cover).FirstOrDefault(c => c is not null),
+            Type = MenuNodeType.Category,
+            IsEnabled = true,
+            Children = games.Select(g => new MenuNode
+            {
+                Id = GameNodeId("store:similar:" + g.Id),
+                Name = g.Name,
+                IconPath = Cover(g) ?? "builtin:store",
+                CoverArtPath = Cover(g),
+                InfoText = string.Join(" · ", new[] { g.Year?.ToString(), g.Genre }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                StoreGame = true,
+                LoadKey = GameInfoCache.KeyFor(g.Name, null),
+                Type = MenuNodeType.App,
+                IsEnabled = true,
+                AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = g.Link }
+            }).ToList()
+        };
     }
 
     /// <summary>"Stores and deals sites": game stores, deal trackers and game-information sites, each with its own icon; they open in the chosen browser.</summary>
@@ -337,6 +385,7 @@ public partial class RadialMenuViewModel : ObservableObject
                     Name = site.Name,
                     IconPath = StoreSites.IconPath(site) ?? StoreSites.GroupIcon(group.Key),
                     InfoText = StoreSites.Domain(site),
+                    LoadKey = "site:" + site.Url,
                     Type = MenuNodeType.App,
                     IsEnabled = true,
                     AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenBrowser, Command = site.Url }

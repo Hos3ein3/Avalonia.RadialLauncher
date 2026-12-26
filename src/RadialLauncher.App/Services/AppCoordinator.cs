@@ -249,6 +249,12 @@ public sealed partial class AppCoordinator
                 return;
             }
 
+            if (OpenReadMoreSheet is { } readSheet)
+            {
+                Dispatcher.UIThread.Post(() => readSheet.ScrollByStick(dy));         // the sticks scroll the Read more page
+                return;
+            }
+
             if (_browserService?.ActiveView is not null || BrowserExternalActive())
             {
                 Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));          // the left stick is the cursor in the browser
@@ -279,6 +285,12 @@ public sealed partial class AppCoordinator
             if (DialogOverlay.Top is not null)
             {
                 Dispatcher.UIThread.Post(() => DialogOverlay.HandleScroll(dy));
+                return;
+            }
+
+            if (OpenReadMoreSheet is { } readSheetR)
+            {
+                Dispatcher.UIThread.Post(() => readSheetR.ScrollByStick(dy));
                 return;
             }
 
@@ -854,9 +866,33 @@ public sealed partial class AppCoordinator
         _pendingChordTimer.Start();
     }
 
+    /// <summary>The Read more sheet of the console menu, while it is open (it owns the controller: sticks, D-pad, bumpers, A and B).</summary>
+    private RadialLauncher.App.Controls.ReadMoreSheet? OpenReadMoreSheet =>
+        _consoleWindow is { IsVisible: true, ReadMoreVisible: true } w ? w.ReadMoreSheetControl : null;
+
+    private bool HandleReadMoreButton(string buttonKey)
+    {
+        if (OpenReadMoreSheet is not { } sheet)
+            return false;
+        switch (buttonKey)
+        {
+            case "DpadUp": sheet.Move(-1); break;
+            case "DpadDown": sheet.Move(1); break;
+            case "LB": sheet.Move(-1, 320); break;
+            case "RB": sheet.Move(1, 320); break;
+            case "FaceBottom": sheet.Activate(); break;
+            case "FaceRight" or "FaceLeft" or "Start" or "Back" or "Select": _consoleWindow?.HideReadMore(); break;
+        }
+
+        return true;                                // nothing else reacts while the page is open
+    }
+
     private void HandleGamepadButtonCore(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        if (HandleReadMoreButton(buttonKey))
+            return;
 
         // Any controller button skips a running startup splash (animation / video / image).
         if (SplashSkipHub.IsActive)
@@ -947,6 +983,14 @@ public sealed partial class AppCoordinator
 
         // Start (or Menu) on an item of a menu: the small options menu (Open file location, Change name, Cover art)
         if (buttonKey == "Start" && ActiveNonRadialMenu() is ConsoleMenuWindow optionsWindow && optionsWindow.RequestNodeOptions())
+            return;
+
+        // Y inside the Store: refresh it
+        if (buttonKey == "FaceTop" && ActiveNonRadialMenu() is ConsoleMenuWindow refreshWindow && refreshWindow.RequestStoreRefresh())
+            return;
+
+        // X on a game: its "Read more" page
+        if (buttonKey == "FaceLeft" && ActiveNonRadialMenu() is ConsoleMenuWindow readWindow && readWindow.RequestReadMore())
             return;
 
         var action = ResolveControllerAction(settings, buttonKey);
@@ -1326,6 +1370,8 @@ public sealed partial class AppCoordinator
         RadialLauncher.Core.Models.StoreSites.IconFolder = System.IO.Path.Combine(_platform.GetAppDataDirectory(), "site-icons");
         RadialLauncher.Core.Services.DealCache.ArtFolder = System.IO.Path.Combine(_platform.GetAppDataDirectory(), "store-art");
         RadialLauncher.Core.Services.DealCache.Load(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "store.json"));
+        RadialLauncher.Core.Services.GameDetailsCache.LoadDetails(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "gamedetails.json"));
+        RadialLauncher.Core.Services.GameDetailsCache.LoadSimilar(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "similar.json"));
         _currentConfig = await _configStore.LoadAsync();
         StartGameDataRefresh(4000);
         AppStrings.SetLanguage(_currentConfig.Settings.LanguageCode);
@@ -1916,6 +1962,9 @@ public sealed partial class AppCoordinator
         window.ManageRequested += () => ShowManageWindow(0);
         window.SettingsRequested += () => ShowManageWindow(1);
         window.NodeOptionsRequested += node => _ = ShowNodeOptionsAsync(node);
+        window.ReadMoreRequested += node => _ = ShowGameDetailsAsync(node);
+        window.StoreRefreshRequested += RefreshStoreNow;
+        window.ReadMoreLinkChosen += url => _ = Browser.OpenAsync(url, window);
         window.BrowserRequested += url => _ = Browser.OpenAsync(url, window);
         AttachFocusLossClose(window);
         window.Closed += (_, _) =>

@@ -76,6 +76,10 @@ public partial class InputHintsBar : UserControl
             AddHint(s.NavTabKey, "Switch");
             if (ShowOptionsHint)
                 AddHint("F2", "Options");
+            if (ShowReadMoreHint)
+                AddHint("F3", "Read more");
+            if (ShowRefreshHint)
+                AddHint("F5", "Refresh");
             return;
         }
 
@@ -96,6 +100,28 @@ public partial class InputHintsBar : UserControl
         AddPad("Page", KeyFor(ControllerAction.PreviousPage, "LB"), KeyFor(ControllerAction.NextPage, "RB"));
         if (ShowOptionsHint)
             AddPad("Options", "Start");        // the small menu: Open file location, Change name, Cover art
+        if (ShowReadMoreHint)
+            AddPad("Read more", "FaceLeft");   // games only
+        if (ShowRefreshHint)
+            AddPad("Refresh", "FaceTop");      // the Store only
+    }
+
+    private bool _showRefreshHint;
+
+    /// <summary>Shown only inside the Store: reloads prices, lists, covers and game information (Y / F5).</summary>
+    public bool ShowRefreshHint
+    {
+        get => _showRefreshHint;
+        set { if (_showRefreshHint != value) { _showRefreshHint = value; if (IsLoaded) RefreshHints(); } }
+    }
+
+    private bool _showReadMoreHint;
+
+    /// <summary>Shown only while a game is selected: opens its "Read more" page (X / F3).</summary>
+    public bool ShowReadMoreHint
+    {
+        get => _showReadMoreHint;
+        set { if (_showReadMoreHint != value) { _showReadMoreHint = value; if (IsLoaded) RefreshHints(); } }
     }
 
     private bool _showOptionsHint;

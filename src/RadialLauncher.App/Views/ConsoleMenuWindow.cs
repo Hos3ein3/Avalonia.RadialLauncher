@@ -115,6 +115,23 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
     public event Action? ManageRequested;
     public event Action? SettingsRequested;
     public event Action<MenuNode>? NodeOptionsRequested;
+    /// <summary>X / F3 on a game: its "Read more" page.</summary>
+    public event Action<MenuNode>? ReadMoreRequested;
+    /// <summary>A link on the Read more sheet was chosen (the game's page, a shop, a similar game).</summary>
+    public event Action<string>? ReadMoreLinkChosen;
+    /// <summary>Y / F5 inside the Store: reload its prices, lists, covers and game information.</summary>
+    public event Action? StoreRefreshRequested;
+    private ReadMoreSheet? _readMore;
+    public bool InfoPanelVisible => _infoPanel.IsVisible;
+    public string? InfoPanelText => _infoPanel.IsVisible ? string.Join("\n", new[] { _infoTitle.Text, _infoHead.Text, _infoDetail.Text, _infoSummary.Text }.Where(t => !string.IsNullOrEmpty(t))) : null;
+    public bool ReadMoreVisible => _readMore is { IsVisible: true };
+    public ReadMoreSheet? ReadMoreSheetControl => _readMore;
+    private InputHintsBar? _hintsBar;
+    private readonly Border _infoPanel = new() { IsVisible = false, IsHitTestVisible = false, CornerRadius = new CornerRadius(14), Padding = new Thickness(20, 14), MaxWidth = 620, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly TextBlock _infoTitle = new() { FontSize = 24, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _infoHead = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _infoDetail = new() { FontSize = 15, Opacity = 0.85, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _infoSummary = new() { FontSize = 14, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis };
     /// <summary>A web address was chosen and the built-in browser is on: it opens as a page over this menu (no second window).</summary>
     public event Action<string>? BrowserRequested;
 
@@ -149,9 +166,152 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
         return CurrentNav;
     }
 
+    /// <summary>X / F3: asks for the "Read more" page of the focused item; false (nothing happens) unless it is a game.</summary>
+    public bool RequestReadMore()
+    {
+        if (ReadMoreVisible)
+        {
+            HideReadMore();                         // X / F3 again closes the page
+            return true;
+        }
+
+        if (FocusedNode() is not { } node || !GameInfoDisplay.IsGame(node))
+            return false;
+        PlayClick();
+        ReadMoreRequested?.Invoke(node);
+        return true;
+    }
+
+    private ReadMoreSheet EnsureReadMore()
+    {
+        if (_readMore is not null)
+            return _readMore;
+        var sheet = new ReadMoreSheet(Parse(_p.BackgroundBottom, Colors.Black), Parse(_p.Text, Colors.White), Parse(_p.Accent, Colors.White));
+        sheet.LinkChosen += url => { HideReadMore(); ReadMoreLinkChosen?.Invoke(url); };
+        sheet.CloseRequested += HideReadMore;
+        _readMore = sheet;
+        _layers.Children.Add(sheet);
+        return sheet;
+    }
+
+    /// <summary>Opens the Read more sheet at the bottom of the screen (beside the sidebar of the launcher styles) with a loading ring.</summary>
+    public void ShowReadMoreLoading(string name, GameInfo? info = null)
+    {
+        var sheet = EnsureReadMore();
+        var left = _look.Family == Family.Sidebar ? _look.SidebarWidth + 20 : 20;
+        sheet.Margin = new Thickness(left, 0, 20, 58);
+        sheet.Height = Math.Max(300, Bounds.Height * 0.52);
+        sheet.ShowLoading(name, info);
+        _infoPanel.IsVisible = false;
+        sheet.IsVisible = true;
+        _ = SlideReadMoreAsync(sheet);
+    }
+
+    private async Task SlideReadMoreAsync(ReadMoreSheet sheet)
+    {
+        if (_vm?.Settings.ReduceAnimation == true)
+            return;
+        var h = sheet.Height;
+        for (var i = 8; i >= 0; i--)
+        {
+            sheet.RenderTransform = new TranslateTransform(0, h * i * i / 64.0);
+            await Task.Delay(14);
+        }
+
+        sheet.RenderTransform = null;
+    }
+
+    public void ShowReadMoreDetails(RadialLauncher.Core.Services.GameDetails details) => _readMore?.ShowDetails(details);
+    public void ShowReadMoreMessage(string name, string message) => _readMore?.ShowMessage(name, message);
+
+    public void HideReadMore()
+    {
+        if (_readMore is null || !_readMore.IsVisible)
+            return;
+        _readMore.IsVisible = false;
+        UpdateInfoPanel();
+        Focus();
+    }
+
+    /// <summary>Keys while the Read more sheet is open: Up/Down read and select, Enter opens the link, Back / Close / X / F3 closes.</summary>
+    private bool HandleReadMoreKey(KeyEventArgs e)
+    {
+        if (_readMore is not { IsVisible: true } sheet)
+            return false;
+        var action = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
+        if (e.Key == Key.PageDown) sheet.Move(1, 320);
+        else if (e.Key == Key.PageUp) sheet.Move(-1, 320);
+        else if (action == MenuNavAction.Down) sheet.Move(1);
+        else if (action == MenuNavAction.Up) sheet.Move(-1);
+        else if (action == MenuNavAction.Confirm) sheet.Activate();
+        else if (e.Key is Key.Escape or Key.F3 || action is MenuNavAction.Back or MenuNavAction.Close) HideReadMore();
+        return true;                                // nothing else moves behind the sheet
+    }
+
+    /// <summary>True while the focus is inside the Store (its folder or anything in it).</summary>
+    public bool InStoreSection => !ReadMoreVisible && (FocusedNode()?.StoreSection == true || CurrentNav?.StoreSection == true);
+
+    /// <summary>Y / F5: refresh the Store. False (nothing happens) outside the Store.</summary>
+    public bool RequestStoreRefresh()
+    {
+        if (!InStoreSection)
+            return false;
+        PlayClick();
+        StoreRefreshRequested?.Invoke();
+        return true;
+    }
+
+    private void UpdateReadMoreHint()
+    {
+        if (_hintsBar is null)
+            return;
+        _hintsBar.ShowReadMoreHint = FocusedNode() is { } n && GameInfoDisplay.IsGame(n);
+        _hintsBar.ShowRefreshHint = InStoreSection;
+        UpdateInfoPanel();
+    }
+
+    /// <summary>Styles that already write a game's facts beside its tile (PS5, PS3, Steam).</summary>
+    private bool StyleShowsFactsItself => Style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation3 or MenuStyleMode.SteamBigPicture;
+
+    /// <summary>The RAWG facts of the focused game (year, genres, developer, Metacritic, rating, time to beat, a short description) on the screen
+    /// itself - not only in a tooltip: bottom right, or top right in Xbox One whose tile row runs along the bottom.</summary>
+    private void UpdateInfoPanel()
+    {
+        var node = ReadMoreVisible || StyleShowsFactsItself ? null : FocusedNode();
+        var head = node is null ? null : GameInfoDisplay.Headline(node);
+        var detail = node is null ? null : GameInfoDisplay.Detail(node);
+        var summary = node is null ? null : GameInfoDisplay.Summary(node);
+        if (node is null || !GameInfoDisplay.IsGame(node) || (head is null && detail is null && summary is null))
+        {
+            _infoPanel.IsVisible = false;
+            return;
+        }
+
+        _infoTitle.Text = node.Name;
+        _infoHead.Text = head ?? string.Empty;
+        _infoHead.IsVisible = head is not null;
+        _infoDetail.Text = detail ?? string.Empty;
+        _infoDetail.IsVisible = detail is not null;
+        _infoSummary.Text = summary ?? string.Empty;
+        _infoSummary.IsVisible = summary is not null;
+        var text = Parse(_p.Text, Colors.White);
+        _infoTitle.Foreground = _infoHead.Foreground = _infoDetail.Foreground = _infoSummary.Foreground = new SolidColorBrush(text);
+        var back = Parse(_p.BackgroundBottom, Colors.Black);
+        _infoPanel.Background = new SolidColorBrush(Color.FromArgb(225, back.R, back.G, back.B));
+        _infoPanel.BorderBrush = new SolidColorBrush(Color.FromArgb(70, text.R, text.G, text.B));
+        _infoPanel.BorderThickness = new Thickness(1);
+        var left = _look.Family == Family.Sidebar ? _look.SidebarWidth + 44 : 44;
+        _infoPanel.Width = Math.Clamp(Bounds.Width * 0.38, 360, 620);
+        _infoPanel.VerticalAlignment = Style == MenuStyleMode.XboxOne ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        _infoPanel.Margin = Style == MenuStyleMode.XboxOne ? new Thickness(left, 110, 56, 0) : new Thickness(left, 0, 56, 70);
+        _infoPanel.IsVisible = true;
+    }
+
     /// <summary>Start / Menu key: asks for the small options menu of the focused item. False when nothing is focused.</summary>
     public bool RequestNodeOptions()
     {
+        if (ReadMoreVisible)
+            return true;                            // the Read more page has the buttons
         if (FocusedNode() is not { } node)
             return false;
         PlayClick();
@@ -205,6 +365,8 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
         header.Children.Add(buttons);
 
         var hints = new InputHintsBar { Margin = new Thickness(44, 0, 44, 18), VerticalAlignment = VerticalAlignment.Bottom, ShowOptionsHint = true };
+        _hintsBar = hints;
+        _infoPanel.Child = new StackPanel { Spacing = 4, Children = { _infoTitle, _infoHead, _infoDetail, _infoSummary } };
 
         _layers.Children.Add(_bg);
         foreach (var img in new[] { _backA, _backB })
@@ -224,6 +386,7 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
         _layers.Children.Add(_stage);
         _layers.Children.Add(header);
         _layers.Children.Add(hints);
+        _layers.Children.Add(_infoPanel);
         _browserLayer.Bind(Border.BackgroundProperty, this.GetResourceObservable("ThemeSurfaceBrush"));
         _layers.Children.Add(_browserLayer);          // the built-in browser covers the menu while it is open
         Content = _layers;
@@ -1339,6 +1502,7 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
 
         _animate = animate;
         UpdateBackdrop();
+        UpdateReadMoreHint();
         switch (_look.Family)
         {
             case Family.Row: LayoutRow(); break;
@@ -3143,7 +3307,25 @@ public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Brow
     {
         if (_browserLayer.IsVisible)
             return;                                  // the browser page has the keyboard
+        if (HandleReadMoreKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key is Key.Apps or Key.F2 && e.KeyModifiers == KeyModifiers.None && RequestNodeOptions())
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F5 && e.KeyModifiers == KeyModifiers.None && RequestStoreRefresh())
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F3 && e.KeyModifiers == KeyModifiers.None && RequestReadMore())
         {
             e.Handled = true;
             return;

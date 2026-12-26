@@ -292,6 +292,10 @@ public sealed class AppSettings
     public string SteamGridDbApiKey { get; set; } = string.Empty;
     /// <summary>RAWG (rawg.io) key: release date, genres, ratings and average playtime of games.</summary>
     public string RawgApiKey { get; set; } = string.Empty;
+    /// <summary>API League (apileague.com) key: the "Read more" page of a game and the Store's similar games.</summary>
+    public string ApiLeagueApiKey { get; set; } = string.Empty;
+    /// <summary>Store: games similar to the ones on the wishlist (API League).</summary>
+    public bool StoreShowSimilar { get; set; } = true;
     /// <summary>Steam Web API key and the account's SteamID64: time played and last played of Steam games.</summary>
     public string SteamApiKey { get; set; } = string.Empty;
     public string SteamId64 { get; set; } = string.Empty;
@@ -564,6 +568,7 @@ public sealed class AppSettings
         GameControllerProfiles ??= new List<GameControllerProfile>();
         SteamGridDbApiKey = SteamGridDbApiKey?.Trim() ?? string.Empty;
         RawgApiKey = RawgApiKey?.Trim() ?? string.Empty;
+        ApiLeagueApiKey = ApiLeagueApiKey?.Trim() ?? string.Empty;
         SteamApiKey = SteamApiKey?.Trim() ?? string.Empty;
         SteamId64 = SteamId64?.Trim() ?? string.Empty;
         GgDealsApiKey = GgDealsApiKey?.Trim() ?? string.Empty;
@@ -818,6 +823,8 @@ public sealed class AppSettings
         GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher,
         SteamGridDbApiKey = SteamGridDbApiKey,
         RawgApiKey = RawgApiKey,
+        ApiLeagueApiKey = ApiLeagueApiKey,
+        StoreShowSimilar = StoreShowSimilar,
         SteamApiKey = SteamApiKey,
         SteamId64 = SteamId64,
         ShowGameInfo = ShowGameInfo,

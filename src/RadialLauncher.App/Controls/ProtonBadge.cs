@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using RadialLauncher.App.Services;
 using RadialLauncher.Core.Models;
 using RadialLauncher.Core.Services;
 
@@ -102,13 +103,15 @@ public static class ProtonBadge
     {
         var badge = For(node, settings, scale);
         var price = PriceTag(node, scale);
-        if ((badge is null && price is null) || tile.Child is null)
+        var loadable = CardLoading.KeyOf(node) is not null || (node.StoreSection && node.Type == MenuNodeType.Category);
+        if ((badge is null && price is null && !loadable) || tile.Child is null)
             return;
         var old = tile.Child;
         tile.Child = null;
         var grid = new Grid { Children = { old } };
         if (badge is not null) grid.Children.Add(badge);
         if (price is not null) grid.Children.Add(price);
+        if (loadable) grid.Children.Add(new CardLoadingOverlay(node));       // a busy ring while this card's information is being fetched
         tile.Child = grid;
     }
 }

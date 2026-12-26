@@ -45,3 +45,8 @@ public static class GgDealsKey
     public static string Resolve(string? configured, string? appDataDir = null, string? baseDir = null) => ApiKeyFile.Resolve(configured, FileName, appDataDir, baseDir);
 }
 
+public static class ApiLeagueKey
+{
+    public const string FileName = "apileague.key";
+    public static string Resolve(string? configured, string? appDataDir = null, string? baseDir = null) => ApiKeyFile.Resolve(configured, FileName, appDataDir, baseDir);
+}
