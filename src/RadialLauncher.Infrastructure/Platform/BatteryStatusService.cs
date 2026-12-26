@@ -65,6 +65,23 @@ public sealed partial class BatteryStatusService : IBatteryStatusService
                 const string powerRoot = "/sys/class/power_supply";
                 if (Directory.Exists(powerRoot))
                 {
+                    // plugged in = any mains adapter reports online (AC, ACAD, ADP1 ... of type Mains / USB-C PD)
+                    bool onMains = false;
+                    foreach (var d in Directory.GetDirectories(powerRoot))
+                    {
+                        try
+                        {
+                            var typeFile = Path.Combine(d, "type");
+                            var type = File.Exists(typeFile) ? File.ReadAllText(typeFile).Trim() : string.Empty;
+                            var n = Path.GetFileName(d);
+                            var isMains = type is "Mains" or "USB_PD" or "USB_DCP" or "USB_C" || n.StartsWith("AC", StringComparison.OrdinalIgnoreCase) || n.StartsWith("ADP", StringComparison.OrdinalIgnoreCase);
+                            var onlineFile = Path.Combine(d, "online");
+                            if (isMains && type != "Battery" && File.Exists(onlineFile) && File.ReadAllText(onlineFile).Trim() == "1")
+                                onMains = true;
+                        }
+                        catch { }
+                    }
+
                     foreach (var dir in Directory.GetDirectories(powerRoot, "BAT*"))
                     {
                         var capFile = Path.Combine(dir, "capacity");
@@ -73,7 +90,8 @@ public sealed partial class BatteryStatusService : IBatteryStatusService
                         {
                             var statusFile = Path.Combine(dir, "status");
                             var statusText = File.Exists(statusFile) ? File.ReadAllText(statusFile).Trim() : string.Empty;
-                            bool charging = string.Equals(statusText, "Charging", StringComparison.OrdinalIgnoreCase) ||
+                            bool charging = onMains ||
+                                            string.Equals(statusText, "Charging", StringComparison.OrdinalIgnoreCase) ||
                                             string.Equals(statusText, "Full", StringComparison.OrdinalIgnoreCase);
                             return (Math.Clamp(cap, 0, 100), charging);
                         }

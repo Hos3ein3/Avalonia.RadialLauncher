@@ -636,6 +636,52 @@ public sealed class GamepadInputService : IGamepadInputService
         }
     }
 
+    /// <summary>
+    /// SDL often cannot read a pad's charge on Linux (Bluetooth, or while charging over USB). The kernel lists those pads as power supplies
+    /// (ps-controller-battery-*, sony_controller_battery_*, xpad, nintendo switch): their percentage and "Charging" state fill the gaps.
+    /// </summary>
+    public static void MergeLinuxPadBatteries(List<ControllerBatteryInfo> list, string powerRoot = "/sys/class/power_supply")
+    {
+        try
+        {
+            if (!Directory.Exists(powerRoot))
+                return;
+            var supplies = new List<(string Kind, int? Cap, bool Charging)>();
+            foreach (var dir in Directory.GetDirectories(powerRoot).OrderBy(d => d, StringComparer.Ordinal))
+            {
+                var dn = Path.GetFileName(dir).ToLowerInvariant();
+                var kind = dn.Contains("ps-controller") || dn.Contains("sony") || dn.Contains("playstation") ? "ps"
+                    : dn.Contains("xpad") || dn.Contains("xone") || dn.Contains("xbox") ? "xbox"
+                    : dn.Contains("switch") || dn.Contains("nintendo") ? "nintendo" : null;
+                if (kind is null)
+                    continue;
+                string Read(string f) { var fp = Path.Combine(dir, f); return File.Exists(fp) ? File.ReadAllText(fp).Trim() : string.Empty; }
+                int? cap = int.TryParse(Read("capacity"), out var c) ? Math.Clamp(c, 0, 100) : null;
+                var st = Read("status");
+                supplies.Add((kind, cap, string.Equals(st, "Charging", StringComparison.OrdinalIgnoreCase)));
+            }
+            if (supplies.Count == 0)
+                return;
+            var used = new HashSet<int>();
+            for (var i = 0; i < list.Count; i++)
+            {
+                var n = list[i].Name;
+                var kind = n.Contains("DualSense", StringComparison.OrdinalIgnoreCase) || n.Contains("DualShock", StringComparison.OrdinalIgnoreCase) || n.Contains("Sony", StringComparison.OrdinalIgnoreCase) || n.Contains("PS", StringComparison.Ordinal) || n.Contains("Wireless Controller", StringComparison.OrdinalIgnoreCase) ? "ps"
+                    : n.Contains("Xbox", StringComparison.OrdinalIgnoreCase) || n.Contains("X-Box", StringComparison.OrdinalIgnoreCase) ? "xbox"
+                    : n.Contains("Nintendo", StringComparison.OrdinalIgnoreCase) || n.Contains("Switch", StringComparison.OrdinalIgnoreCase) ? "nintendo" : null;
+                if (kind is null)
+                    continue;
+                var at = supplies.FindIndex(x => x.Kind == kind && !used.Contains(supplies.IndexOf(x)));
+                if (at < 0)
+                    continue;
+                used.Add(at);
+                var sup = supplies[at];
+                list[i] = list[i] with { BatteryPercent = sup.Cap ?? list[i].BatteryPercent, IsCharging = sup.Charging || list[i].IsCharging };
+            }
+        }
+        catch { }
+    }
+
     public IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers()
     {
         var list = new List<ControllerBatteryInfo>();
@@ -661,7 +707,7 @@ public sealed class GamepadInputService : IGamepadInputService
                             1 => (25, false),   // LOW
                             2 => (60, false),   // MEDIUM
                             3 => (95, false),   // FULL
-                            4 => (100, true),   // WIRED
+                            4 => ((int?)null, true),   // WIRED: cable, level not known (the OS battery entry below fills it in on Linux)
                             _ => ((int?)null, false)
                         };
                     }
@@ -683,6 +729,9 @@ public sealed class GamepadInputService : IGamepadInputService
                 list.Add(new ControllerBatteryInfo(name, pct, charging) { Id = string.IsNullOrWhiteSpace(serial) ? $"slot:{name}:{seen[name]}" : "sn:" + serial });
             }
         }
+
+        if (list.Count > 0 && OperatingSystem.IsLinux())
+            MergeLinuxPadBatteries(list);
 
         if (list.Count == 0 && OperatingSystem.IsWindows())
         {

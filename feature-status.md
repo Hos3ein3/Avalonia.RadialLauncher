@@ -215,6 +215,10 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - **Features & System → Profile at startup**: off = RadialLauncher starts with the profile used last (default); on = the themed profile page opens first (skipped when there is only one profile).
 - **113 built-in profile pictures** in `Assets/Avatars` (every one a different image; a test checks that). Settings → Profiles: *Change picture…* on every user and context-aware profile opens a prompt with all of them plus *Upload a picture…* and *Remove picture* (keyboard, mouse and controller).
 
+## 28. Settings navigation and on-screen keyboard
+- **Settings with a controller**: the D-pad stays on the open page (no wrapping, no jumping to other tabs); Up from the top row reaches the header buttons (Save/Cancel…), Down returns to where you were. LB/RB switch inner tabs, LT/RT the main tabs. The live preview is skipped (`DialogOverlay.SkipNavigation`).
+- **Built-in keyboard**: it no longer takes the focus (non-activating overlay), so keys reach the app you are typing into. When one of our own windows has a text box focused (add profile, Settings…) the keys are typed straight into it. It has a **Close** key (last key of the bottom row), Esc, and Back/Start/Guide or the chord close it.
+
 ## 20. Updater documentation
 - [docs/UPDATER.md](docs/UPDATER.md) explains what the user sees, the check, asset choice, download, helper scripts, what is kept, security notes and troubleshooting.
 

@@ -95,10 +95,111 @@ public static class DialogOverlay
         }
     }
 
+    /// <summary>Marks a part of a window (for example Settings' live preview) that the controller never walks into.</summary>
+    public static readonly AttachedProperty<bool> SkipNavigationProperty = AvaloniaProperty.RegisterAttached<Control, Control, bool>("SkipNavigation");
+    public static void SetSkipNavigation(Control c, bool value) => c.SetValue(SkipNavigationProperty, value);
+    public static bool GetSkipNavigation(Control c) => c.GetValue(SkipNavigationProperty);
+
+    private static bool IsSkipped(Control c) => c.GetSelfAndVisualAncestors().OfType<Control>().Any(a => a.GetValue(SkipNavigationProperty));
+
     // ListBox / TreeView are not focusable themselves (their items are): they count as one stop and the focus goes to the selected item.
     private static bool IsFocusTarget(Control c) =>
         (c.Focusable || c is ListBox or TreeView) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
-        (c is Button or ComboBox or NumericUpDown or Slider or TextBox or ListBox or TreeView);       // tab headers are switched with LB/RB, not walked through
+        (c is Button or ComboBox or NumericUpDown or Slider or TextBox or ListBox or TreeView) && !IsSkipped(c);
+
+    // ── Settings-style windows: a page (the selected tab) plus a header bar. The D-pad stays on the page; Up from its top row reaches the header. ──
+    private static readonly ConditionalWeakTable<Window, Control> LastOnPage = new();
+
+    private static TabControl? PageTabs(Window w) =>
+        w.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.Name == "MainTabControl") ?? w.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => t.FindAncestorOfType<TabControl>() is null);
+
+    /// <summary>The content of the selected top-level tab: everything the D-pad walks through while a page is open.</summary>
+    private static Control? PageRoot(Window w)
+    {
+        var tc = PageTabs(w);
+        if (tc is null)
+            return null;
+        Control? host = tc.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().FirstOrDefault(p => p.Name == "PART_SelectedContentHost");
+        return host ?? tc;
+    }
+
+    /// <summary>The nearest control in a direction among <paramref name="candidates"/>; null when there is none (no wrapping).</summary>
+    private static Control? BestInDirection(Window w, Control cur, IReadOnlyList<Control> candidates, int dx, int dy)
+    {
+        var rc = RectOf(w, cur);
+        Control? best = null;
+        var bestScore = double.MaxValue;
+        foreach (var c in candidates.Where(c => !ReferenceEquals(c, cur)))
+        {
+            var r = RectOf(w, c);
+            var along = dy > 0 ? r.Top - rc.Bottom : dy < 0 ? rc.Top - r.Bottom : dx > 0 ? r.Left - rc.Right : rc.Left - r.Right;
+            if (along < -2)
+                continue;
+            double across;
+            if (dx == 0)
+                across = Math.Max(0, Math.Max(r.Left - rc.Right, rc.Left - r.Right));
+            else
+                across = Math.Max(0, Math.Max(r.Top - rc.Bottom, rc.Top - r.Bottom));
+            if (across > Math.Max(along, 40) * 2.5 && across > 160)
+                continue;                      // far off to the side: not "in that direction"
+            var score = Math.Max(0, along) + (across * 3);
+            if (score < bestScore) { bestScore = score; best = c; }
+        }
+
+        return best;
+    }
+
+    private static bool MovePaged(Window w, Control root, int dx, int dy)
+    {
+        var all = Targets(w);
+        var page = all.Where(c => root.IsVisualAncestorOf(c)).ToList();
+        var header = all.Where(c => !page.Contains(c) && c.FindAncestorOfType<TabControl>() is null).ToList();
+        var cur = Current(w);
+        if (cur is not null && !all.Contains(cur))
+            cur = (Control?)cur.FindAncestorOfType<ListBox>() ?? cur.FindAncestorOfType<TreeView>() ?? cur;
+        var inHeader = cur is not null && header.Contains(cur);
+        var inPage = cur is not null && page.Contains(cur);
+
+        if (!inHeader && !inPage)
+        {
+            var first = page.FirstOrDefault() ?? header.FirstOrDefault();
+            if (first is not null)
+                FocusControl(w, first);
+            return true;
+        }
+
+        if (inHeader)
+        {
+            if (dy > 0 && page.Count > 0)
+            {
+                // back to where you were on the page
+                var back = LastOnPage.TryGetValue(w, out var last) && page.Contains(last) ? last : page[0];
+                FocusControl(w, back);
+                return true;
+            }
+
+            if (BestInDirection(w, cur!, header, dx, dy) is { } sideways)
+                FocusControl(w, sideways);
+            return true;
+        }
+
+        LastOnPage.AddOrUpdate(w, cur!);
+        if (BestInDirection(w, cur!, page, dx, dy) is { } next)
+        {
+            FocusControl(w, next);
+            return true;
+        }
+
+        // Up from the top row of the page: the header buttons (Save, Cancel ...). Everywhere else: stay where you are (no jumping around).
+        if (dy < 0 && header.Count > 0)
+        {
+            var rc = RectOf(w, cur!);
+            var nearest = header.OrderBy(h => Math.Abs(Center(w, h).X - (rc.X + (rc.Width / 2)))).First();
+            FocusControl(w, nearest);
+        }
+
+        return true;
+    }       // tab headers are switched with LB/RB, not walked through
 
     private static List<Control> Targets(Window w) =>
         w.GetVisualDescendants().OfType<Control>().Where(IsFocusTarget).ToList();
@@ -156,6 +257,12 @@ public static class DialogOverlay
 
     private static void Move(Window w, int dx, int dy)
     {
+        if (PageRoot(w) is { } pageRoot)
+        {
+            MovePaged(w, pageRoot, dx, dy);
+            return;
+        }
+
         var all = Targets(w);
         if (all.Count == 0)
             return;
@@ -197,14 +304,31 @@ public static class DialogOverlay
 
     private static void Raise(Control target, Key key)
     {
-        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = target });
-        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, Source = target });
+        InputDeviceTracker.SyntheticDepth++;
+        try
+        {
+            target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = target });
+            target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, Source = target });
+        }
+        finally { InputDeviceTracker.SyntheticDepth--; }
     }
 
     private static void SwitchTab(Window w, Control? from, int direction, bool outer)
     {
-        var tabs = (from ?? w).GetSelfAndVisualAncestors().OfType<TabControl>().ToList();
-        var tc = tabs.Count == 0 ? w.GetVisualDescendants().OfType<TabControl>().FirstOrDefault() : (outer ? tabs.Last() : tabs.First());
+        TabControl? tc;
+        if (PageTabs(w) is { } main)
+        {
+            // outer (LT / RT) = the page list; inner (LB / RB) = the tabs inside the page, the one holding the focus first
+            var inner = from?.GetSelfAndVisualAncestors().OfType<TabControl>().FirstOrDefault(t => !ReferenceEquals(t, main))
+                        ?? (PageRoot(w) as Control)?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => !ReferenceEquals(t, main));
+            tc = outer || inner is null ? main : inner;
+        }
+        else
+        {
+            var tabs = (from ?? w).GetSelfAndVisualAncestors().OfType<TabControl>().ToList();
+            tc = tabs.Count == 0 ? w.GetVisualDescendants().OfType<TabControl>().FirstOrDefault() : (outer ? tabs.Last() : tabs.First());
+        }
+
         if (tc is null || tc.ItemCount == 0)
             return;
         tc.SelectedIndex = Math.Clamp(tc.SelectedIndex + direction, 0, tc.ItemCount - 1);

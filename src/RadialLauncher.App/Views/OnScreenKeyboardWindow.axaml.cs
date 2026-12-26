@@ -37,8 +37,12 @@ public partial class OnScreenKeyboardWindow : Window
         var scale = Math.Clamp(uiScalePercent / 100.0, 0.5, 5.5);
         Width = 780 * scale;
         Height = 410 * scale;
+        // Never takes the focus: the window you are typing into stays active, so the keys land there.
+        RadialLauncher.App.Services.WindowFocusHelper.ApplyOverlayWindowFlags(this, noActivate: true);
+        KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { Close(); e.Handled = true; } };
         Opened += (_, _) =>
         {
+            RadialLauncher.App.Services.WindowFocusHelper.ApplyOverlayWindowFlags(this, noActivate: true);
             if (Screens.Primary is { } sc)
             {
                 var unit = RadialLauncher.App.Services.WindowFocusHelper.UnitsPerDip(sc.Scaling);
@@ -78,10 +82,56 @@ public partial class OnScreenKeyboardWindow : Window
             HandleKeyToken(_keyGrid[_rowIdx][_colIdx].Tag?.ToString() ?? string.Empty);
     }
 
-    public void Backspace() => _syntheticInput.SendKeyTap("Backspace");
-    public void Space() => _syntheticInput.SendKeyTap("Space");
-    public void Enter() => _syntheticInput.SendKeyTap("Enter");
-    public void Cursor(string direction) => _syntheticInput.SendKeyTap(direction);
+    public void Backspace() => Tap("Backspace");
+    public void Space() => Tap("Space");
+    public void Enter() => Tap("Enter");
+    public void Cursor(string direction) => Tap(direction);
+
+    /// <summary>The text box of one of our own windows that currently has the keyboard focus (settings, add profile...), if one of our windows is the active one.</summary>
+    /// <summary>Where to look for our own windows (the app's open windows by default; tests pass their own).</summary>
+    public Func<IEnumerable<Window>>? AppWindowsProvider { get; set; }
+
+    private TextBox? AppTextBox()
+    {
+        var windows = AppWindowsProvider?.Invoke()
+            ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows;
+        if (windows is null)
+            return null;
+        foreach (var w in windows)
+            if (!ReferenceEquals(w, this) && w.IsVisible && w.IsActive && w.FocusManager?.GetFocusedElement() is TextBox tb && tb.IsEffectivelyEnabled)
+                return tb;
+        return null;
+    }
+
+    private static Avalonia.Input.Key? KeyFor(string name) => name switch
+    {
+        "Backspace" => Avalonia.Input.Key.Back, "Enter" => Avalonia.Input.Key.Enter, "Left" => Avalonia.Input.Key.Left,
+        "Right" => Avalonia.Input.Key.Right, "Up" => Avalonia.Input.Key.Up, "Down" => Avalonia.Input.Key.Down,
+        "Tab" => Avalonia.Input.Key.Tab, "Escape" => Avalonia.Input.Key.Escape, _ => null
+    };
+
+    /// <summary>A key press: typed straight into our own text box when one has the focus, otherwise sent to whichever app is in front.</summary>
+    private void Tap(string key)
+    {
+        if (AppTextBox() is { } tb)
+        {
+            if (key == "Space") { tb.SelectedText = " "; return; }
+            if (KeyFor(key) is { } k)
+            {
+                RadialLauncher.App.Services.InputDeviceTracker.SyntheticDepth++;
+                try { tb.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = k, Source = tb }); }
+                finally { RadialLauncher.App.Services.InputDeviceTracker.SyntheticDepth--; }
+                return;
+            }
+        }
+        _syntheticInput.SendKeyTap(key);
+    }
+
+    private void Type(string text)
+    {
+        if (AppTextBox() is { } tb) tb.SelectedText = text;
+        else _syntheticInput.SendText(text);
+    }
     public void ToggleShift() { _shift = !_shift; BuildKeys(); }
     public void ToggleCaps() { _caps = !_caps; BuildKeys(); }
     public void ToggleSymbols() { _symbols = !_symbols; BuildKeys(); }
@@ -118,7 +168,7 @@ public partial class OnScreenKeyboardWindow : Window
             for (int c = 0; c < rowKeys.Length; c++)
             {
                 var token = rowKeys[c];
-                double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" or "CAPS" or "LANG" ? 1.5 : 1.0);
+                double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" or "CAPS" or "LANG" or "CLOSE" ? 1.5 : 1.0);
                 grid.ColumnDefinitions.Add(new ColumnDefinition(weight, GridUnitType.Star));
 
                 object label = token switch
@@ -135,6 +185,7 @@ public partial class OnScreenKeyboardWindow : Window
                         }
                         : KeyIcon("ui:shift"),
                     "SYM" => _symbols ? "ABC" : "123#",
+                    "CLOSE" => "Close",
                     "CAPS" => _caps ? "CAPS ON" : "Caps",
                     "LANG" => _layout,
                     "LEFT" => "←",
@@ -198,22 +249,23 @@ public partial class OnScreenKeyboardWindow : Window
     {
         switch (token)
         {
-            case "BKSP": _syntheticInput.SendKeyTap("Backspace"); break;
-            case "ENTER": _syntheticInput.SendKeyTap("Enter"); break;
-            case "SPACE": _syntheticInput.SendKeyTap("Space"); break;
+            case "BKSP": Tap("Backspace"); break;
+            case "ENTER": Tap("Enter"); break;
+            case "SPACE": Tap("Space"); break;
             case "SHIFT": ToggleShift(); break;
             case "CAPS": ToggleCaps(); break;
             case "SYM": ToggleSymbols(); break;
             case "LANG": CycleLayout(1); break;
-            case "LEFT": _syntheticInput.SendKeyTap("Left"); break;
-            case "RIGHT": _syntheticInput.SendKeyTap("Right"); break;
-            case "UP": _syntheticInput.SendKeyTap("Up"); break;
-            case "DOWN": _syntheticInput.SendKeyTap("Down"); break;
-            case "TAB": _syntheticInput.SendKeyTap("Tab"); break;
-            case "ESC": _syntheticInput.SendKeyTap("Escape"); break;
+            case "CLOSE": Close(); break;
+            case "LEFT": Tap("Left"); break;
+            case "RIGHT": Tap("Right"); break;
+            case "UP": Tap("Up"); break;
+            case "DOWN": Tap("Down"); break;
+            case "TAB": Tap("Tab"); break;
+            case "ESC": Tap("Escape"); break;
             default:
                 var text = Upper ? token.ToUpperInvariant() : token;
-                _syntheticInput.SendText(text);
+                Type(text);
                 if (_shift)
                 {
                     _shift = false;           // shift is for one character; caps lock stays
@@ -223,7 +275,7 @@ public partial class OnScreenKeyboardWindow : Window
         }
     }
 
-    private static readonly string[] UtilityRow = ["CAPS", "ESC", "TAB", "LEFT", "DOWN", "UP", "RIGHT", "LANG"];
+    private static readonly string[] UtilityRow = ["CAPS", "ESC", "TAB", "LEFT", "DOWN", "UP", "RIGHT", "LANG", "CLOSE"];
 
     private string[][] GetRows() => GetLetterRows().Append(UtilityRow).ToArray();
 

@@ -214,8 +214,14 @@ public partial class InputHintsBar : UserControl
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveContextProfileName))
             parts.Add($"Context: {InputDeviceTracker.ActiveContextProfileName}");
 
-        var pads = InputDeviceTracker.ControllerStatuses;
-        if (pads.Count > 0)
+        // the battery pill already lists every connected controller by name: repeating it here would be redundant
+        var batteryShowsPads = InputDeviceTracker.BatteryService is not null && s.BatteryScalePercent > 0;
+        var pads = batteryShowsPads ? Array.Empty<ControllerStatus>() : InputDeviceTracker.ControllerStatuses;
+        if (batteryShowsPads)
+        {
+            // controllers are shown in the battery pill
+        }
+        else if (pads.Count > 0)
         {
             // handled below: one coloured dot, name and status per controller
         }

@@ -4,6 +4,7 @@
         xmlns:res="clr-namespace:RadialLauncher.App.Resources"
         xmlns:vm="using:RadialLauncher.App.ViewModels"
         xmlns:models="using:RadialLauncher.Core.Models"
+        xmlns:services="using:RadialLauncher.App.Services"
         x:Class="RadialLauncher.App.Views.ManageWindow"
         x:DataType="vm:ManageViewModel"
         Title="RadialLauncher — Manage &amp; Settings"
@@ -2990,7 +2991,7 @@
                      HorizontalAlignment="Center"
                      Margin="0,0,0,10" />
 
-          <Border x:Name="PreviewBackdropBorder"
+          <Border x:Name="PreviewBackdropBorder" services:DialogOverlay.SkipNavigation="True"
                   CornerRadius="10"
                   ClipToBounds="True">
             <Grid>

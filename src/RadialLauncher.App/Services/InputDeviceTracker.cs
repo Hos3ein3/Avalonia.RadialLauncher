@@ -48,8 +48,15 @@ public static class InputDeviceTracker
 
     public static event Action<InputDeviceKind>? DeviceChanged;
 
+    /// <summary>Raised around key events the launcher makes itself for the controller (so they do not count as the keyboard).</summary>
+    public static int SyntheticDepth { get; set; }
+    /// <summary>When a controller button was last pressed: keys / clicks right after it come from the controller's own mapping, not from a person at the keyboard.</summary>
+    public static DateTime LastGamepadActivityUtc { get; set; } = DateTime.MinValue;
+
     public static void NotifyKeyboardOrMouse()
     {
+        if (SyntheticDepth > 0 || (DateTime.UtcNow - LastGamepadActivityUtc).TotalMilliseconds < 700)
+            return;
         if (CurrentDevice != InputDeviceKind.KeyboardMouse)
         {
             CurrentDevice = InputDeviceKind.KeyboardMouse;
