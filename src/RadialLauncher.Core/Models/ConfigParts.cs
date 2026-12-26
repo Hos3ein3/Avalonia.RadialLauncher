@@ -25,7 +25,7 @@ public static class ConfigParts
             t.HiddenSystemCategoriesByStyle = f.HiddenSystemCategoriesByStyle.ToDictionary(k => k.Key, k => new List<string>(k.Value));
             t.ShowRecentMenu = f.ShowRecentMenu; t.ShowMediaControls = f.ShowMediaControls; t.ShowRunningApps = f.ShowRunningApps; t.ShowTimerMenu = f.ShowTimerMenu;
             t.ShowFocusMenu = f.ShowFocusMenu; t.ShowDeviceSwitcherMenu = f.ShowDeviceSwitcherMenu; t.ShowPowerMenu = f.ShowPowerMenu; t.ShowResourceMonitor = f.ShowResourceMonitor;
-            t.ShowGalleryMenu = f.ShowGalleryMenu; t.ShowConnectedDevices = f.ShowConnectedDevices; t.ShowProfileMenu = f.ShowProfileMenu; t.ShowGameLibrary = f.ShowGameLibrary;
+            t.ShowGalleryMenu = f.ShowGalleryMenu; t.ShowConnectedDevices = f.ShowConnectedDevices; t.ShowProfileMenu = f.ShowProfileMenu; t.ShowGameLibrary = f.ShowGameLibrary; t.ShowStore = f.ShowStore; t.ShowBrowserMenu = f.ShowBrowserMenu;
             t.ShowDateAndTime = f.ShowDateAndTime; t.ClockFormat = f.ClockFormat; t.ClockScalePercent = f.ClockScalePercent;
             t.ActiveProfileOverrideId = f.ActiveProfileOverrideId;
         }

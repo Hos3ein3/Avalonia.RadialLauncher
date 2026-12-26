@@ -24,10 +24,10 @@ namespace RadialLauncher.App.Views;
 /// Epic Games, Ubisoft Connect, EA app, Battle.net. One full-screen window (background and content cover the whole screen),
 /// six layout families, and a palette per style (Settings → Themes) applied as theme resources so every child control follows it.
 /// </summary>
-public sealed class ConsoleMenuWindow : Window
+public sealed class ConsoleMenuWindow : Window, RadialLauncher.App.Services.Browser.IBrowserHost
 {
     private enum Family { Row, Mosaic, Bar, Blades, Sidebar, TopTabs }
-    private enum Kind { Grid, Capsules, Hero }
+    private enum Kind { Grid, Capsules, Hero, Store }
     private enum Zone { Nav, Hero, Content, Top }
 
     private sealed record Look(Family Family, Kind Content, string Brand, double SidebarWidth, bool SidebarLabels, string PlayText, bool UpperTabs, double Aspect);
@@ -37,15 +37,15 @@ public sealed class ConsoleMenuWindow : Window
         MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4 => new(Family.Row, Kind.Capsules, "", 0, false, "Open", false, 1.0),
         MenuStyleMode.XboxOne => new(Family.Mosaic, Kind.Grid, "", 0, false, "Open", false, 1.0),
         MenuStyleMode.PlayStation3 => new(Family.Bar, Kind.Capsules, "", 0, false, "Open", false, 1.0),
-        MenuStyleMode.Xbox360 => new(Family.Blades, Kind.Capsules, "", 0, false, "Open", false, 1.0),
+        MenuStyleMode.Xbox360 => new(Family.TopTabs, Kind.Grid, "", 0, false, "Open", false, 0.75),
         MenuStyleMode.XboxApp => new(Family.Sidebar, Kind.Grid, "XBOX", 250, true, "Play", false, 1.5),
-        MenuStyleMode.EpicGames => new(Family.Sidebar, Kind.Grid, "EPIC GAMES", 240, true, "Launch", false, 1.35),
+        MenuStyleMode.EpicGames => new(Family.Sidebar, Kind.Store, "EPIC GAMES", 240, true, "Launch", false, 1.4),
         MenuStyleMode.GogGalaxy => new(Family.Sidebar, Kind.Hero, "GOG GALAXY", 300, true, "Play", false, 1.0),
         MenuStyleMode.EaApp => new(Family.Sidebar, Kind.Hero, "EA", 110, false, "Play", false, 1.0),
-        MenuStyleMode.BattleNet => new(Family.Sidebar, Kind.Hero, "BATTLE.NET", 96, false, "Play", false, 1.0),
+        MenuStyleMode.BattleNet => new(Family.TopTabs, Kind.Hero, "BATTLE.NET", 0, false, "Play", false, 1.0),
         MenuStyleMode.SteamBigPicture => new(Family.TopTabs, Kind.Capsules, "STEAM", 0, false, "Play", false, 0.62),
         MenuStyleMode.RockstarLauncher => new(Family.TopTabs, Kind.Capsules, "ROCKSTAR GAMES", 0, false, "Play", true, 0.56),
-        MenuStyleMode.UbisoftConnect => new(Family.TopTabs, Kind.Capsules, "UBISOFT CONNECT", 0, false, "Play", false, 0.7),
+        MenuStyleMode.UbisoftConnect => new(Family.TopTabs, Kind.Grid, "UBISOFT CONNECT", 0, false, "Play", false, 0.56),
         _ => new(Family.Row, Kind.Capsules, "", 0, false, "Open", false, 1.0)
     };
 
@@ -69,6 +69,7 @@ public sealed class ConsoleMenuWindow : Window
     private readonly StackPanel _breadcrumb = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button _backButton;
     private readonly Border _clockBadge = new() { IsVisible = false };
+    private StackPanel? _headerRight;
     private readonly TextBlock _clockText = new() { FontWeight = FontWeight.SemiBold };
     private readonly List<Button> _headerButtons;
     private DispatcherTimer? _clockTimer;
@@ -80,6 +81,14 @@ public sealed class ConsoleMenuWindow : Window
     private readonly List<Rect> _rects = new();          // rectangles of Mosaic tiles or Grid content (stage coordinates)
     private readonly List<Control> _extras = new();      // things rebuilt with the content (titles, hero card ...)
     private StackPanel? _tabStrip;
+    private Canvas? _tabClip;               // the tab strip scrolls inside this clipped box when there are more tabs than fit
+    private double _tabScroll;
+    private Grid? _navHost;                 // the sidebar's clipped list
+    private StackPanel? _navList;
+    private int _navFirst;                  // first sidebar row on screen
+    private Canvas? _viewport;              // clipped box for the content tiles of a sidebar launcher (scrolls when there are many)
+    private double _viewScroll;
+    private int _bladeStart;                // first blade shown (Xbox 360) when there are more categories than fit
     private Border? _side;
     private Border? _panel;
     private readonly List<Control> _listRows = new();
@@ -105,6 +114,51 @@ public sealed class ConsoleMenuWindow : Window
     public event Action<MenuNode>? AppLaunchRequested;
     public event Action? ManageRequested;
     public event Action? SettingsRequested;
+    public event Action<MenuNode>? NodeOptionsRequested;
+    /// <summary>A web address was chosen and the built-in browser is on: it opens as a page over this menu (no second window).</summary>
+    public event Action<string>? BrowserRequested;
+
+    private readonly Border _browserLayer = new() { IsVisible = false };
+    public bool BrowserVisible => _browserLayer.IsVisible;
+
+    public void ShowBrowser(BrowserView view)
+    {
+        _browserLayer.Child = view;
+        _browserLayer.IsVisible = true;
+    }
+
+    public void HideBrowser()
+    {
+        _browserLayer.IsVisible = false;
+        _browserLayer.Child = null;
+        Focus();
+    }
+
+    /// <summary>The item the focus is on (a tile or card), or null on the round buttons.</summary>
+    public MenuNode? FocusedNode()
+    {
+        if (_zone == Zone.Top)
+            return null;
+        if (_zone == Zone.Content || _look.Family == Family.Bar)        // the XMB list runs down from the category without leaving the bar
+        {
+            var items = ChildrenOfCurrent();
+            if (items.Count > 0)
+                return items[Math.Clamp(_cIndex, 0, items.Count - 1)];
+        }
+
+        return CurrentNav;
+    }
+
+    /// <summary>Start / Menu key: asks for the small options menu of the focused item. False when nothing is focused.</summary>
+    public bool RequestNodeOptions()
+    {
+        if (FocusedNode() is not { } node)
+            return false;
+        PlayClick();
+        NodeOptionsRequested?.Invoke(node);
+        return true;
+    }
+
 
     public ConsoleMenuWindow(RadialMenuViewModel viewModel, MenuStyleMode style, ISoundFeedbackService? soundFeedback = null)
     {
@@ -145,11 +199,12 @@ public sealed class ConsoleMenuWindow : Window
         foreach (var hb in _headerButtons)
             buttons.Children.Add(hb);
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(_look.Family == Family.Sidebar ? _look.SidebarWidth + 44 : 44, 22, 44, 0), VerticalAlignment = VerticalAlignment.Top };
+        _headerRight = buttons;
         Grid.SetColumn(buttons, 1);
         header.Children.Add(left);
         header.Children.Add(buttons);
 
-        var hints = new InputHintsBar { Margin = new Thickness(44, 0, 44, 18), VerticalAlignment = VerticalAlignment.Bottom };
+        var hints = new InputHintsBar { Margin = new Thickness(44, 0, 44, 18), VerticalAlignment = VerticalAlignment.Bottom, ShowOptionsHint = true };
 
         _layers.Children.Add(_bg);
         foreach (var img in new[] { _backA, _backB })
@@ -169,6 +224,8 @@ public sealed class ConsoleMenuWindow : Window
         _layers.Children.Add(_stage);
         _layers.Children.Add(header);
         _layers.Children.Add(hints);
+        _browserLayer.Bind(Border.BackgroundProperty, this.GetResourceObservable("ThemeSurfaceBrush"));
+        _layers.Children.Add(_browserLayer);          // the built-in browser covers the menu while it is open
         Content = _layers;
 
         AddHandler(KeyDownEvent, OnWindowKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -270,7 +327,7 @@ public sealed class ConsoleMenuWindow : Window
         _brand.Foreground = new SolidColorBrush(accent);
         _brand.FontSize = 18;
         _brand.Text = _look.Brand;
-        _brand.IsVisible = _look.Brand.Length > 0;
+        _brand.IsVisible = false;           // the launcher's name is not written in front of the menu title
         _title.FontSize = Style == MenuStyleMode.PlayStation5 ? 30 : 24;
     }
 
@@ -449,6 +506,19 @@ public sealed class ConsoleMenuWindow : Window
                 break;
             }
 
+            case MenuStyleMode.RockstarLauncher:
+            {
+                // black stage with a tilted yellow slab and a thin yellow line under the header, as on the launcher's banners
+                var accent = Color.TryParse(_p.Accent, out var ac) ? ac : Color.Parse("#FCAF17");
+                _decor.Children.Add(new Border { Width = w * 0.34, Height = h * 1.6, Background = new SolidColorBrush(Color.FromArgb(26, accent.R, accent.G, accent.B)), RenderTransform = new RotateTransform(14), RenderTransformOrigin = RelativePoint.TopLeft, IsHitTestVisible = false });
+                Canvas.SetLeft(_decor.Children[^1], w * 0.72);
+                Canvas.SetTop(_decor.Children[^1], -h * 0.2);
+                var line = new Border { Width = w, Height = 3, Background = new SolidColorBrush(accent), IsHitTestVisible = false };
+                Canvas.SetTop(line, 88);
+                _decor.Children.Add(line);
+                break;
+            }
+
             case MenuStyleMode.Xbox360:
             {
                 // A soft green glow behind the blades, then a dark vignette round the edges.
@@ -463,7 +533,7 @@ public sealed class ConsoleMenuWindow : Window
                         GradientOrigin = new RelativePoint(0.28, 0.55, RelativeUnit.Relative),
                         RadiusX = RelativeScalar.Parse("60%"),
                         RadiusY = RelativeScalar.Parse("70%"),
-                        GradientStops = { new GradientStop(Color.FromArgb(70, 120, 220, 90), 0), new GradientStop(Color.FromArgb(0, 0, 0, 0), 1) }
+                        GradientStops = { new GradientStop(Color.FromArgb(55, 255, 255, 255), 0), new GradientStop(Color.FromArgb(0, 0, 0, 0), 1) }
                     }
                 });
                 _decor.Children.Add(new Border
@@ -537,8 +607,10 @@ public sealed class ConsoleMenuWindow : Window
         _panel = null;
         _caption = null;
         _captionSub = null;
+        _rockPlay = null;
+        _rockPlayText = null;
         _pill = null;
-        _heroKind = _heroTitle = _heroDesc = null;
+        _heroKind = _heroTitle = _heroDesc = _heroSummary = null;
         _xmbKey = string.Empty;
         _contentKey = string.Empty;
         _nodes.Clear();
@@ -550,8 +622,8 @@ public sealed class ConsoleMenuWindow : Window
         _animate = false;
 
         foreach (var b in _headerButtons)
-            b.IsVisible = !HasTopMenu;
-        _title.IsVisible = _breadcrumb.IsVisible = _look.Family is not (Family.Bar or Family.Blades) && Style != MenuStyleMode.PlayStation4;
+            b.IsVisible = false;            // the round buttons of the top row replace them in every style
+        _title.IsVisible = _breadcrumb.IsVisible = _look.Family is not (Family.Bar or Family.Blades) && Style is not (MenuStyleMode.PlayStation4 or MenuStyleMode.Xbox360);
         // Back first, then the user's picture; there is no Back button on the Home screen
         _backButton.IsVisible = _vm.CanGoBack && !HasTopMenu;
         _cornerSpacer.Width = (ProfileVisible ? 70 : 0) + (HasTopMenu && _vm.CanGoBack ? 62 : 0);
@@ -614,20 +686,21 @@ public sealed class ConsoleMenuWindow : Window
             _tabStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         for (var i = 0; i < _nodes.Count; i++)
         {
-            var name = blade ? _nodes[i].Name.ToLowerInvariant() : (_look.UpperTabs ? _nodes[i].Name.ToUpperInvariant() : _nodes[i].Name);
+            var metro = Style == MenuStyleMode.Xbox360;      // the 2012 dashboard: big light lower-case names across the top
+            var name = blade || metro ? _nodes[i].Name.ToLowerInvariant() : (_look.UpperTabs ? _nodes[i].Name.ToUpperInvariant() : _nodes[i].Name);
             var text = new TextBlock
             {
                 Text = name,
-                FontSize = blade ? 40 : 20,
-                FontWeight = blade ? FontWeight.Light : FontWeight.Medium,
+                FontSize = blade ? 40 : metro ? Math.Clamp(H * 0.058, 30, 62) : 20,
+                FontWeight = blade || metro ? FontWeight.Light : FontWeight.Medium,
                 Foreground = TextBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             var tab = new Border
             {
-                Padding = blade ? new Thickness(0) : new Thickness(14, 8),
-                BorderThickness = blade ? new Thickness(0) : new Thickness(0, 0, 0, 3),
+                Padding = blade ? new Thickness(0) : metro ? new Thickness(18, 4) : new Thickness(14, 8),
+                BorderThickness = blade || metro ? new Thickness(0) : new Thickness(0, 0, 0, 3),
                 BorderBrush = Brushes.Transparent,
                 Background = Brushes.Transparent,
                 Cursor = new Cursor(StandardCursorType.Hand),
@@ -654,14 +727,21 @@ public sealed class ConsoleMenuWindow : Window
         }
 
         if (!blade)
-            _stage.Children.Add(_tabStrip!);
+        {
+            _tabClip = new Canvas { ClipToBounds = true, Height = 54 };
+            _tabClip.Children.Add(_tabStrip!);
+            _tabScroll = 0;
+            _stage.Children.Add(_tabClip);
+        }
     }
 
     private void BuildSidebar()
     {
         _side = new Border { Width = _look.SidebarWidth, Background = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), IsHitTestVisible = true };
-        var list = new StackPanel { Spacing = 4, Margin = new Thickness(0, 120, 0, 0) };
-        for (var i = 0; i < _nodes.Count && i < 14; i++)
+        var list = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
+        _navList = list;
+        _navFirst = 0;
+        for (var i = 0; i < _nodes.Count; i++)
         {
             var node = _nodes[i];
             var icon = IconFor(node, 28);
@@ -703,7 +783,10 @@ public sealed class ConsoleMenuWindow : Window
             list.Children.Add(item);
         }
 
-        _side.Child = list;
+        // the list scrolls inside a clipped box (a few dozen categories do not fit under each other)
+        _navHost = new Grid { Margin = new Thickness(0, 120, 0, 70), ClipToBounds = true };
+        _navHost.Children.Add(list);
+        _side.Child = _navHost;
         _stage.Children.Add(_side);
     }
 
@@ -747,6 +830,10 @@ public sealed class ConsoleMenuWindow : Window
         var bmp = GetCachedBitmap(node.IconPath);
         if (bmp is not null)
             return CoverArt.Sharp(new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+
+        // no icon of its own but a saved cover (SteamGridDB): the cover stands in for the icon
+        if (node.Type == MenuNodeType.App && !string.IsNullOrWhiteSpace(node.CoverArtPath) && File.Exists(node.CoverArtPath) && CoverArt.Load(node.CoverArtPath, 256) is { } coverBmp)
+            return CoverArt.Sharp(new Image { Source = coverBmp, Width = size, Height = size, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
         var key = node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true
             ? node.IconPath
@@ -874,6 +961,25 @@ public sealed class ConsoleMenuWindow : Window
             });
         }
 
+        // a logo picked from SteamGridDB stands in for the name (no logo = the default look)
+        var logoBmp = string.IsNullOrWhiteSpace(node.LogoPath) || !File.Exists(node.LogoPath) ? null : GetCachedBitmap(node.LogoPath);
+        if (logoBmp is not null)
+        {
+            if (cover is null)
+                layers.Children.RemoveAt(layers.Children.Count - 1);          // the plain name text gives way to the logo
+            layers.Children.Add(new Image
+            {
+                Source = logoBmp,
+                Stretch = Stretch.Uniform,
+                MaxWidth = w * 0.78,
+                MaxHeight = h * 0.34,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = cover is null ? VerticalAlignment.Center : VerticalAlignment.Bottom,
+                Margin = new Thickness(10, 10, 10, cover is null ? 10 : 18),
+                IsHitTestVisible = false
+            });
+        }
+
         var badgeSize = Math.Clamp(Math.Min(w, h) * 0.17, 22, 34);
         layers.Children.Add(new Border
         {
@@ -887,7 +993,7 @@ public sealed class ConsoleMenuWindow : Window
             Child = IconFor(node, badgeSize * 0.9)
         });
 
-        if (nameStrip && cover is not null)
+        if (nameStrip && cover is not null && logoBmp is null)
         {
             layers.Children.Add(new Border
             {
@@ -909,6 +1015,15 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0, bool coverSlot = false)
+    {
+        var tile = MakeTileCore(node, w, h, label, fontSize, coverSlot);
+        ProtonBadge.AddTo(tile, node, _vm?.Settings, Math.Clamp(Math.Min(w, h) / 160.0, 0.8, 1.3));
+        if (GameInfoDisplay.Both(node) is { } tip)
+            ToolTip.SetTip(tile, node.Name + "\n" + tip + (GameInfoDisplay.Summary(node) is { } sum ? "\n\n" + sum : string.Empty));
+        return tile;
+    }
+
+    private Border MakeTileCore(MenuNode node, double w, double h, bool label, double fontSize = 0, bool coverSlot = false)
     {
         if (coverSlot && CoverArt.Supports(Style))
         {
@@ -962,7 +1077,7 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     // The tiles of the home row (PS5, PS4, Xbox One) always show the icon; the cover goes to the backdrop and the cards.
-    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false);
+    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false, coverSlot: Style == MenuStyleMode.PlayStation4);
 
     private Border BuildBarEntry(MenuNode node)
     {
@@ -1001,16 +1116,13 @@ public sealed class ConsoleMenuWindow : Window
         if (ProfileVisible)
             _topItems.Add(new TopItem("builtin:user", "Switch profile", () => { PlayClick(); HeaderActions.Invoke?.Invoke(HeaderActionKind.Profile); }, IsProfile: true, IsCorner: true));
 
-        // Sidebar and tab launchers keep their header buttons; only the user's picture joins the controller-navigable top row
-        if (HasTopMenu)
-        {
+        // Manage, Settings, Task manager and Power: a row of round buttons in every style, reachable with mouse, keyboard and controller
         _topItems.Add(new TopItem("builtin:apps", "Manage", () => { PlayClick(); AnimatedClose(() => ManageRequested?.Invoke()); }));
         _topItems.Add(new TopItem("builtin:settings", "Settings", () => { PlayClick(); AnimatedClose(() => SettingsRequested?.Invoke()); }));
         foreach (var kind in VisibleHeaderActions())            // Task manager and Power come after Manage and Settings; no Close button
         {
             var k = kind;
             _topItems.Add(new TopItem(HeaderActions.Icon(k), HeaderActions.Title(k), () => { PlayClick(); HeaderActions.Invoke?.Invoke(k); }));
-        }
         }
 
         if (_topItems.Count == 0)
@@ -1077,8 +1189,11 @@ public sealed class ConsoleMenuWindow : Window
         {
             MenuStyleMode.XboxOne => (w - total) / 2.0,
             MenuStyleMode.PlayStation4 => Math.Max(120, 44 + (corner * (size + gap)) + 30),
-            _ => w - 44 - (_clockBadge.IsVisible ? Math.Max(_clockBadge.Bounds.Width, 150) + 28 : 20) - total
+            // everywhere else: Manage, Settings, Task manager, Power sit at the right edge and the date / time comes before them
+            _ => w - 44 - total
         };
+        if (_headerRight is not null)
+            _headerRight.Margin = Style is not (MenuStyleMode.XboxOne or MenuStyleMode.PlayStation4) && others > 0 ? new Thickness(0, 0, total + 28, 0) : default;
         var y = 44 - (size / 2.0);
         var cornerSlot = 0;
 
@@ -1290,10 +1405,12 @@ public sealed class ConsoleMenuWindow : Window
 
     // ── shared pieces for the console home screens ──────────────────────────
 
+    private Border? _rockPlay;
+    private TextBlock? _rockPlayText;
     private TextBlock? _caption;       // PS5 label under the focused tile / PS4 title next to it
     private TextBlock? _captionSub;
     private Border? _pill;             // Xbox One label strip on the focused tile
-    private TextBlock? _heroKind, _heroTitle, _heroDesc;
+    private TextBlock? _heroKind, _heroTitle, _heroDesc, _heroSummary;
 
     private TextBlock Line(ref TextBlock? field, double size, FontWeight weight, double opacity)
     {
@@ -1330,6 +1447,15 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     private Border MakeCard(MenuNode node, double w, double h)
+    {
+        var card = MakeCardCore(node, w, h);
+        ProtonBadge.AddTo(card, node, _vm?.Settings, Math.Clamp(h / 150.0, 0.8, 1.3));
+        if (GameInfoDisplay.Both(node) is { } tip)
+            ToolTip.SetTip(card, node.Name + "\n" + tip + (GameInfoDisplay.Summary(node) is { } sum ? "\n\n" + sum : string.Empty));
+        return card;
+    }
+
+    private Border MakeCardCore(MenuNode node, double w, double h)
     {
         Control body;
         if (CoverArt.Supports(Style))
@@ -1415,12 +1541,12 @@ public sealed class ConsoleMenuWindow : Window
         }
     }
 
-    private static string KindOf(MenuNode n) => n.Type == MenuNodeType.Category ? $"Folder · {n.Children.Count(c => c.IsEnabled)} item(s)" : "Ready to launch";
+    private static string KindOf(MenuNode n) => n.Type == MenuNodeType.Category ? $"Folder · {n.Children.Count(c => c.IsEnabled)} item(s)" : GameInfoDisplay.Headline(n) ?? (n.PriceBadge is { Length: > 0 } price ? $"Best price now {price}" : "Ready to launch");
 
     private static string DescOf(MenuNode n) =>
         n.Type == MenuNodeType.Category
             ? string.Join(" · ", n.Children.Where(c => c.IsEnabled).Take(4).Select(c => c.Name))
-            : n.AppDetails?.LaunchType == LaunchType.EndTask ? "Close this program" : "Press to open";
+            : n.AppDetails?.LaunchType == LaunchType.EndTask ? "Close this program" : GameInfoDisplay.Detail(n) ?? "Press to open";
 
     // ── PS5 / PS4 ────────────────────────────────────────────────────────────
 
@@ -1476,9 +1602,14 @@ public sealed class ConsoleMenuWindow : Window
             // Name under the focused tile, then the big headline and the cards of the focused folder.
             PutText(Line(ref _caption, 19 * ku, FontWeight.Normal, 1.0), node.Name, anchor - half, rowY + (s * k) + (8 * ku), w * 0.3);
             var hx = w * 0.075;
-            PutText(Line(ref _heroKind, 16 * ku, FontWeight.Normal, 0.8), KindOf(node), hx, h * 0.43, w * 0.7);
-            PutText(Line(ref _heroTitle, 44 * ku, FontWeight.Light, 1.0), node.Name, hx, h * 0.43 + (30 * ku), w * 0.8);
-            PutText(Line(ref _heroDesc, 20 * ku, FontWeight.Light, 0.6), DescOf(node), hx, h * 0.43 + (100 * ku), w * 0.7);
+            var shown = _zone == Zone.Content ? FocusedNode() ?? node : node;       // browsing the cards: the headline is about the focused one
+            PutText(Line(ref _heroKind, 16 * ku, FontWeight.Normal, 0.8), KindOf(shown), hx, h * 0.43, w * 0.7);
+            PutText(Line(ref _heroTitle, 44 * ku, FontWeight.Light, 1.0), shown.Name, hx, h * 0.43 + (30 * ku), w * 0.8);
+            PutText(Line(ref _heroDesc, 20 * ku, FontWeight.Light, 0.6), DescOf(shown), hx, h * 0.43 + (100 * ku), w * 0.7);
+            var summaryLine = Line(ref _heroSummary, 15 * ku, FontWeight.Normal, 0.55);
+            summaryLine.TextWrapping = TextWrapping.Wrap;
+            summaryLine.MaxLines = 2;
+            PutText(summaryLine, GameInfoDisplay.Summary(shown) ?? string.Empty, hx, h * 0.43 + (132 * ku), w * 0.62);
             LayoutCards(w * 0.075, h * 0.71, h * 0.16, w * 0.014, 1.78);
         }
         else
@@ -1626,7 +1757,23 @@ public sealed class ConsoleMenuWindow : Window
                 Foreground = TextBrush,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
-            var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title } };
+            var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { title } };
+            if (ProtonBadge.For(item, _vm?.Settings, 0.8) is { } xmbBadge)
+            {
+                xmbBadge.Margin = new Thickness(0);
+                xmbBadge.VerticalAlignment = VerticalAlignment.Center;
+                titleRow.Children.Add(xmbBadge);
+            }
+
+            if (ProtonBadge.PriceTag(item, 0.85) is { } xmbPrice)
+            {
+                xmbPrice.Margin = new Thickness(0);
+                xmbPrice.VerticalAlignment = VerticalAlignment.Center;
+                xmbPrice.HorizontalAlignment = HorizontalAlignment.Left;
+                titleRow.Children.Add(xmbPrice);
+            }
+
+            var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { titleRow } };
             if (sel)
                 stack.Children.Add(new TextBlock { Text = item.Type == MenuNodeType.Category ? $"{item.Children.Count(c => c.IsEnabled)} item(s)" : DescOf(item), FontSize = 13, Opacity = 0.75, Foreground = TextBrush });
 
@@ -1699,7 +1846,14 @@ public sealed class ConsoleMenuWindow : Window
         var bladeH = h * 0.80;
         var gap = 5.0;
         var activeW = Math.Min(w * 0.46, 780);
-        var slim = Math.Clamp((w - activeW - (w * 0.08) - (n * gap)) / Math.Max(1, n - 1), 42, 108);
+        // more categories than fit: only a window of blades around the open one is shown (the window slides with the selection)
+        var avail = w - activeW - (w * 0.08);
+        var maxBlades = Math.Max(2, 1 + (int)Math.Floor(avail / (42 + gap)));
+        if (_index < _bladeStart) _bladeStart = _index;
+        if (_index >= _bladeStart + maxBlades) _bladeStart = _index - maxBlades + 1;
+        _bladeStart = Math.Max(0, Math.Min(_bladeStart, Math.Max(0, n - maxBlades)));
+        var shown = Math.Min(n, maxBlades);
+        var slim = Math.Clamp((w - activeW - (w * 0.08) - (shown * gap)) / Math.Max(1, shown - 1), 42, 108);
         var green = Parse(_p.Card, Color.Parse("#0E8A14"));
         Color Mix(Color c, double t) => Color.FromRgb((byte)Math.Clamp(c.R + ((255 - c.R) * t), 0, 255), (byte)Math.Clamp(c.G + ((255 - c.G) * t), 0, 255), (byte)Math.Clamp(c.B + ((255 - c.B) * t), 0, 255));
         Color Dark(Color c, double t) => Color.FromRgb((byte)(c.R * (1 - t)), (byte)(c.G * (1 - t)), (byte)(c.B * (1 - t)));
@@ -1709,6 +1863,13 @@ public sealed class ConsoleMenuWindow : Window
         for (var i = 0; i < n; i++)
         {
             var blade = _nav[i];
+            if (i < _bladeStart || i >= _bladeStart + shown)
+            {
+                blade.IsVisible = false;
+                continue;
+            }
+
+            blade.IsVisible = true;
             var active = i == _index;
             var bw = active ? activeW : slim;
             blade.Width = bw;
@@ -1904,6 +2065,17 @@ public sealed class ConsoleMenuWindow : Window
         }
 
         StyleNavItems();
+        if (_navList is not null)
+        {
+            const double rowStep = 58;          // 54 high + 4 spacing
+            var room = Math.Max(rowStep, H - 120 - 70);
+            var visibleRows = Math.Max(1, (int)Math.Floor(room / rowStep));
+            if (_index < _navFirst) _navFirst = _index;
+            if (_index >= _navFirst + visibleRows) _navFirst = _index - visibleRows + 1;
+            _navFirst = Math.Max(0, Math.Min(_navFirst, Math.Max(0, _nav.Count - visibleRows)));
+            _navList.Margin = new Thickness(0, -_navFirst * rowStep, 0, 0);
+        }
+
         var x0 = sideW + 56;
         RebuildSidebarContent(x0);
     }
@@ -1939,22 +2111,7 @@ public sealed class ConsoleMenuWindow : Window
                 var pw = Tile * kh;
                 var ph = Tile * kh * _look.Aspect;
                 var gap = 18.0;
-                var cols = Math.Max(1, (int)Math.Floor((width + gap) / (pw + gap)));
-                _rects.Clear();
-                for (var i = 0; i < items.Count; i++)
-                {
-                    var tile = MakeTile(items[i], pw, ph, label: true, fontSize: 14, coverSlot: true);
-                    var r = new Rect(x0 + ((i % cols) * (pw + gap)), 170 + ((i / cols) * (ph + gap + 6)), pw, ph);
-                    _rects.Add(r);
-                    Canvas.SetLeft(tile, r.X);
-                    Canvas.SetTop(tile, r.Y);
-                    var captured = i;
-                    tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
-                    HoverFocus(tile, () => FocusContent(captured));
-                    _stage.Children.Add(tile);
-                    _content.Add(tile);
-                    Appear(tile, 1.0, 16);
-                }
+                BuildTileGrid(items, x0 - 12, 150, width + 24, Math.Max(120, H - 150 - 70), pw, ph, gap);
             }
 
             for (var i = 0; i < _content.Count; i++)
@@ -1963,6 +2120,39 @@ public sealed class ConsoleMenuWindow : Window
                 Select((Border)_content[i], sel, 3);
                 _content[i].ZIndex = sel ? 5 : 0;
             }
+
+            ScrollViewportToSelection(horizontal: false);
+        }
+        else if (_look.Content == Kind.Store)
+        {
+            // Epic: a wide featured banner for the focused entry, and its apps as portrait posters in rows under it
+            if (!keep)
+            {
+                BuildHero(node, items, x0, width, HeroMode.Banner);
+                var bannerH = Math.Min(H * 0.30, 240);
+                var kh = Math.Clamp(H / 900.0, 0.45, 2.2);
+                var pw = Math.Max(110, Tile * 0.78 * kh);
+                var ph = pw * _look.Aspect;
+                var vpY = 110 + bannerH + 18;
+                BuildTileGrid(items, x0 - 12, vpY, width + 24, Math.Max(120, H - vpY - 66), pw, ph, 16);
+            }
+
+            for (var i = 0; i < _content.Count; i++)
+            {
+                var sel = _zone == Zone.Content && i == _cIndex;
+                Select((Border)_content[i], sel, 3);
+                _content[i].ZIndex = sel ? 5 : 0;
+            }
+
+            if (_heroButton is not null)
+            {
+                var on = _zone == Zone.Hero;
+                _heroButton.BorderBrush = Brushes.White;
+                _heroButton.BorderThickness = new Thickness(on ? 3 : 0);
+                _heroButton.RenderTransform = Scale(on ? 1.06 : 1.0);
+            }
+
+            ScrollViewportToSelection(horizontal: false);
         }
         else
         {
@@ -1983,20 +2173,79 @@ public sealed class ConsoleMenuWindow : Window
                 _heroButton.BorderThickness = new Thickness(on ? 3 : 0);
                 _heroButton.RenderTransform = Scale(on ? 1.06 : 1.0);
             }
+
+            ScrollViewportToSelection(horizontal: true);
+        }
+    }
+
+    /// <summary>A clipped box with the tiles of a folder in rows and columns; it scrolls with the selection (see <see cref="ScrollViewportToSelection"/>).</summary>
+    private void BuildTileGrid(List<MenuNode> items, double vpX, double vpY, double vpW, double vpH, double pw, double ph, double gap, bool wideLabels = false)
+    {
+        var cols = Math.Max(1, (int)Math.Floor((vpW - 24 + gap) / (pw + gap)));
+        _rects.Clear();
+        _viewport = new Canvas { Width = vpW, Height = vpH, ClipToBounds = true };
+        Canvas.SetLeft(_viewport, vpX);
+        Canvas.SetTop(_viewport, vpY);
+        _stage.Children.Add(_viewport);
+        _extras.Add(_viewport);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var tile = MakeTile(items[i], pw, ph, label: true, fontSize: wideLabels ? 16 : 14, coverSlot: true);
+            var r = new Rect(12 + ((i % cols) * (pw + gap)), 20 + ((i / cols) * (ph + gap + 6)), pw, ph);
+            _rects.Add(r);
+            Canvas.SetLeft(tile, r.X);
+            Canvas.SetTop(tile, r.Y);
+            var captured = i;
+            tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+            HoverFocus(tile, () => FocusContent(captured));
+            _viewport.Children.Add(tile);
+            _content.Add(tile);
+            Appear(tile, 1.0, 16);
+        }
+    }
+
+    /// <summary>Slides the content box (vertical grid or horizontal row) so the chosen tile is always fully on screen.</summary>
+    private void ScrollViewportToSelection(bool horizontal)
+    {
+        if (_viewport is null || _rects.Count != _content.Count || _rects.Count == 0)
+            return;
+        var extent = horizontal ? _viewport.Width : _viewport.Height;
+        if (_zone == Zone.Content && _cIndex >= 0 && _cIndex < _rects.Count)
+        {
+            var r = _rects[_cIndex];
+            var lo = horizontal ? r.Left : r.Top;
+            var hi = horizontal ? r.Right : r.Bottom;
+            if (hi - _viewScroll > extent - 12) _viewScroll = hi - extent + 12;
+            if (lo - _viewScroll < 12) _viewScroll = lo - 12;
+        }
+
+        var maxScroll = Math.Max(0, (horizontal ? _rects.Max(r => r.Right) : _rects.Max(r => r.Bottom)) + 12 - extent);
+        _viewScroll = Math.Max(0, Math.Min(_viewScroll, maxScroll));
+        for (var i = 0; i < _content.Count; i++)
+        {
+            Canvas.SetLeft(_content[i], _rects[i].X - (horizontal ? _viewScroll : 0));
+            Canvas.SetTop(_content[i], _rects[i].Y - (horizontal ? 0 : _viewScroll));
         }
     }
 
     private Border? _heroButton;
 
-    private void BuildHero(MenuNode node, List<MenuNode> items, double x0, double width)
+    private enum HeroMode { Card, Banner, FullBleed }
+
+    private void BuildHero(MenuNode node, List<MenuNode> items, double x0, double width, HeroMode mode = HeroMode.Card, double top = 110)
     {
-        var heroH = Math.Min(H * 0.5, 440);
+        var heroH = mode switch
+        {
+            HeroMode.Banner => Math.Min(H * 0.30, 240),
+            HeroMode.FullBleed => Math.Max(240, H - top - 70),
+            _ => Math.Min(H * 0.5, 440)
+        };
         var accent = AccentColor;
         var hero = new Border
         {
             Width = width,
             Height = heroH,
-            CornerRadius = new CornerRadius(Radius + 2),
+            CornerRadius = mode == HeroMode.FullBleed ? new CornerRadius(0) : new CornerRadius(Radius + 2),
             Background = new LinearGradientBrush
             {
                 StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -2052,11 +2301,12 @@ public sealed class ConsoleMenuWindow : Window
         {
             Spacing = 10,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(40, 0, 40, 36),
+            Margin = new Thickness(40, 0, 40, mode == HeroMode.FullBleed ? Math.Min(Tile, 190) + 84 : 36),
             Children =
             {
-                new TextBlock { Text = node.Name, FontSize = 44, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = node.Type == MenuNodeType.Category ? $"{node.Children.Count} item(s)" : "Ready to launch", FontSize = 16, Opacity = 0.85, Foreground = Brushes.White },
+                new TextBlock { Text = node.Name, FontSize = mode == HeroMode.Banner ? 34 : 44, FontWeight = FontWeight.Bold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = node.Type == MenuNodeType.Category ? $"{node.Children.Count} item(s)" : GameInfoDisplay.Both(node) ?? "Ready to launch", FontSize = 16, Opacity = 0.85, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = GameInfoDisplay.Summary(node) ?? string.Empty, IsVisible = GameInfoDisplay.Summary(node) is not null && mode != HeroMode.Banner, FontSize = 14, Opacity = 0.75, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 3, MaxWidth = 760, TextTrimming = TextTrimming.CharacterEllipsis },
                 _heroButton
             }
         };
@@ -2079,11 +2329,43 @@ public sealed class ConsoleMenuWindow : Window
         heroGrid.Children.Add(heroBadge);
         heroGrid.Children.Add(info);
         hero.Child = heroGrid;
+        ProtonBadge.AddTo(hero, node, _vm?.Settings, 1.4);
         Canvas.SetLeft(hero, x0);
-        Canvas.SetTop(hero, 110);
+        Canvas.SetTop(hero, top);
         _stage.Children.Add(hero);
         _extras.Add(hero);
         Appear(hero, 1.0, 12);
+
+        if (mode == HeroMode.Banner)
+            return;                      // the banner stands alone: the apps are a grid under it
+
+        if (mode == HeroMode.FullBleed && node.Type == MenuNodeType.Category && items.Count > 0)
+        {
+            // the apps as a row of tiles lying over the bottom of the picture
+            var tsf = Math.Min(Tile, 190);
+            _rects.Clear();
+            _viewport = new Canvas { Width = width, Height = tsf + 30, ClipToBounds = true };
+            Canvas.SetLeft(_viewport, x0);
+            Canvas.SetTop(_viewport, top + heroH - tsf - 40);
+            _stage.Children.Add(_viewport);
+            _extras.Add(_viewport);
+            for (var i = 0; i < items.Count; i++)
+            {
+                var tile = MakeTile(items[i], tsf, tsf, label: true, fontSize: 13);
+                var r = new Rect(40 + (i * (tsf + 14)), 14, tsf, tsf);
+                _rects.Add(r);
+                Canvas.SetLeft(tile, r.X);
+                Canvas.SetTop(tile, r.Y);
+                var captured = i;
+                tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+                HoverFocus(tile, () => FocusContent(captured));
+                _viewport.Children.Add(tile);
+                _content.Add(tile);
+                Appear(tile, 1.0, 12);
+            }
+
+            return;
+        }
 
         if (node.Type == MenuNodeType.Category && items.Count > 0)
         {
@@ -2096,18 +2378,23 @@ public sealed class ConsoleMenuWindow : Window
             var ts = Math.Min(Tile, Math.Max(80, H - (110 + heroH + 90) - 90));
             var gap = 14.0;
             _rects.Clear();
+            // a clipped row: many apps slide sideways instead of running off the right edge
+            _viewport = new Canvas { Width = width + 24, Height = ts + 30, ClipToBounds = true };
+            Canvas.SetLeft(_viewport, x0 - 12);
+            Canvas.SetTop(_viewport, 110 + heroH + 52 - 14);
+            _stage.Children.Add(_viewport);
+            _extras.Add(_viewport);
             for (var i = 0; i < items.Count; i++)
             {
                 var tile = MakeTile(items[i], ts, ts, label: true, fontSize: 13);
-                var r = new Rect(x0 + (i * (ts + gap)), 110 + heroH + 52, ts, ts);
+                var r = new Rect(12 + (i * (ts + gap)), 14, ts, ts);
                 _rects.Add(r);
                 Canvas.SetLeft(tile, r.X);
                 Canvas.SetTop(tile, r.Y);
                 var captured = i;
                 tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
                 HoverFocus(tile, () => FocusContent(captured));
-                tile.IsVisible = r.X < W;
-                _stage.Children.Add(tile);
+                _viewport.Children.Add(tile);
                 _content.Add(tile);
                 Appear(tile, 1.0, 12);
             }
@@ -2133,36 +2420,197 @@ public sealed class ConsoleMenuWindow : Window
     private void ClearContent()
     {
         foreach (var c in _content.Concat(_extras))
-            _stage.Children.Remove(c);
+            (c.Parent as Panel)?.Children.Remove(c);
+        _viewport = null;
+        _viewScroll = 0;
         _content.Clear();
         _extras.Clear();
         _rects.Clear();
         _heroButton = null;
     }
 
-    // ── Steam / Rockstar / Ubisoft (tabs + capsules) ─────────────────────────
+    // ── Steam / Rockstar / Ubisoft / Battle.net (tabs + capsules / cards / picture) ───────────
+    /// <summary>
+    /// Xbox 360 (2012 dashboard): the category names large across the top, and the open category as a mosaic of flat tiles - small
+    /// ones around a big featured one - that slides sideways. The chosen tile gets a white frame.
+    /// </summary>
+    private void LayoutMetro(double left, double stripY)
+    {
+        var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
+        var keep = key == _contentKey;
+        if (!keep)
+            ClearContent();
+        _contentKey = key;
+
+        var items = ChildrenOfCurrent();
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        if (!keep)
+        {
+            var vpY = stripY + Math.Clamp(H * 0.058, 30, 62) * 1.7 + 10;
+            var vpH = Math.Max(200, H - vpY - 84);
+            var cellH = (vpH - 44) / 3.0;
+            var cellW = cellH * 1.3;
+            BuildMetroMosaic(items, left - 14, vpY, W - left + 14, vpH, cellW, cellH, 8);
+        }
+
+        for (var i = 0; i < _content.Count; i++)
+        {
+            var sel = _zone == Zone.Content && i == _cIndex;
+            Select((Border)_content[i], sel, 4);
+            _content[i].ZIndex = sel ? 5 : 0;
+        }
+
+        ScrollViewportToSelection(horizontal: true);
+    }
+
+    // one "page" of the mosaic: column, row, columns wide, rows high (4 columns x 3 rows, nine tiles)
+    private static readonly (int C, int R, int W, int H)[] MetroPage =
+    {
+        (0, 0, 1, 1), (0, 1, 1, 1), (0, 2, 1, 1),      // left column
+        (1, 0, 2, 2),                                  // the big featured tile
+        (3, 0, 1, 1), (3, 1, 1, 1),                    // right column
+        (1, 2, 1, 1), (2, 2, 1, 1), (3, 2, 1, 1)       // bottom row
+    };
+
+    private void BuildMetroMosaic(List<MenuNode> items, double vpX, double vpY, double vpW, double vpH, double cw, double ch, double gap)
+    {
+        _rects.Clear();
+        _viewport = new Canvas { Width = vpW, Height = vpH, ClipToBounds = true };
+        Canvas.SetLeft(_viewport, vpX);
+        Canvas.SetTop(_viewport, vpY);
+        _stage.Children.Add(_viewport);
+        _extras.Add(_viewport);
+        var pageW = (4 * cw) + (4 * gap) + (cw * 0.15);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var page = i / MetroPage.Length;
+            var (c, r, cs, rs) = MetroPage[i % MetroPage.Length];
+            var rect = new Rect(14 + (page * pageW) + (c * (cw + gap)), 22 + (r * (ch + gap)), (cs * cw) + ((cs - 1) * gap), (rs * ch) + ((rs - 1) * gap));
+            var big = cs > 1;
+            var tile = MakeTile(items[i], rect.Width, rect.Height, label: true, fontSize: big ? 24 : 17, coverSlot: true);
+            _rects.Add(rect);
+            Canvas.SetLeft(tile, rect.X);
+            Canvas.SetTop(tile, rect.Y);
+            var captured = i;
+            tile.PointerPressed += (_, e) => ContentClicked(tile, captured, e);
+            HoverFocus(tile, () => FocusContent(captured));
+            _viewport.Children.Add(tile);
+            _content.Add(tile);
+            Appear(tile, 1.0, 16);
+        }
+    }
+
+    /// <summary>Ubisoft Connect: tabs on top, the apps of the open tab as a wall of wide cards that scrolls down.</summary>
+    private void LayoutTopTabsGrid(double left, double stripY)
+    {
+        var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
+        var keep = key == _contentKey;
+        if (!keep)
+            ClearContent();
+        _contentKey = key;
+
+        var items = ChildrenOfCurrent();
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        if (!keep)
+        {
+            var kh = Math.Clamp(H / 900.0, 0.45, 2.2);
+            var vpY = stripY + 62;
+            var pw = Math.Max(220, Tile * 1.7 * kh);
+            BuildTileGrid(items, left - 12, vpY, W - (2 * left) + 24, Math.Max(120, H - vpY - 66), pw, pw * _look.Aspect, 18, wideLabels: true);
+        }
+
+        for (var i = 0; i < _content.Count; i++)
+        {
+            var sel = _zone == Zone.Content && i == _cIndex;
+            Select((Border)_content[i], sel, 3);
+            _content[i].ZIndex = sel ? 5 : 0;
+        }
+
+        ScrollViewportToSelection(horizontal: false);
+    }
+
+    /// <summary>Battle.net: tabs on top and one picture across the whole screen with the name and a big button, the apps lying over its bottom edge.</summary>
+    private void LayoutTopTabsHero(double stripY)
+    {
+        var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
+        var keep = key == _contentKey;
+        if (!keep)
+            ClearContent();
+        _contentKey = key;
+
+        var node = CurrentNav;
+        if (node is null)
+            return;
+        var items = ChildrenOfCurrent();
+        _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
+        if (!keep)
+            BuildHero(node, items, 0, W, HeroMode.FullBleed, stripY + 54);
+
+        var hasTiles = node.Type == MenuNodeType.Category && _content.Count > 0;
+        for (var i = 0; i < _content.Count; i++)
+        {
+            var sel = _zone == Zone.Content && i == _cIndex && hasTiles;
+            Select((Border)_content[i], sel, 3);
+        }
+
+        if (_heroButton is not null)
+        {
+            var on = _zone == Zone.Hero;
+            _heroButton.BorderBrush = Brushes.White;
+            _heroButton.BorderThickness = new Thickness(on ? 3 : 0);
+            _heroButton.RenderTransform = Scale(on ? 1.06 : 1.0);
+        }
+
+        ScrollViewportToSelection(horizontal: true);
+    }
+
 
     private void LayoutTopTabs()
     {
         var w = W;
-        var left = Math.Max(64, w * 0.05);
-        var stripY = Math.Max(104, H * 0.13);
+        var metro = Style == MenuStyleMode.Xbox360;
+        var left = metro ? Math.Max(110, w * 0.075) : Math.Max(64, w * 0.05);
+        var stripY = metro ? Math.Max(56, H * 0.065) : Math.Max(104, H * 0.13);
 
         for (var i = 0; i < _nav.Count; i++)
         {
             var selected = i == _index;
             var emphasis = selected && _zone == Zone.Nav;
             var tab = _nav[i];
-            tab.BorderBrush = selected ? Accent : Brushes.Transparent;
-            tab.Background = emphasis && Style != MenuStyleMode.RockstarLauncher ? new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)) : Brushes.Transparent;
-            tab.Opacity = selected ? 1.0 : 0.68;
+            tab.BorderBrush = selected && !metro ? Accent : Brushes.Transparent;
+            tab.Background = emphasis && Style != MenuStyleMode.RockstarLauncher && !metro ? new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)) : Brushes.Transparent;
+            tab.Opacity = selected ? 1.0 : metro ? 0.5 : 0.68;
         }
 
-        if (_tabStrip is not null)
+        if (_tabStrip is not null && _tabClip is not null)
         {
-            Canvas.SetLeft(_tabStrip, left);
-            Canvas.SetTop(_tabStrip, stripY);
+            // more tabs than fit: the strip slides so the chosen tab is always on screen
+            var clipW = metro ? Math.Max(200, w - left - 260) : Math.Max(200, w - (2 * left));
+            _tabClip.Width = clipW;
+            Canvas.SetLeft(_tabClip, left);
+            _tabClip.Height = metro ? Math.Clamp(H * 0.058, 30, 62) * 1.7 : 54;
+            Canvas.SetTop(_tabClip, stripY - 4);
+            var tx = 0.0;
+            var selLeft = 0.0;
+            var selRight = 0.0;
+            for (var i = 0; i < _nav.Count; i++)
+            {
+                _nav[i].Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var tw = _nav[i].DesiredSize.Width;
+                if (i == _index) { selLeft = tx; selRight = tx + tw; }
+                tx += tw + 10;
+            }
+
+            if (selRight - _tabScroll > clipW - 8) _tabScroll = selRight - clipW + 8;
+            if (selLeft - _tabScroll < 0) _tabScroll = selLeft;
+            _tabScroll = Math.Max(0, Math.Min(_tabScroll, Math.Max(0, tx - clipW)));
+            Canvas.SetLeft(_tabStrip, -_tabScroll);
+            Canvas.SetTop(_tabStrip, 4);
         }
+
+        if (metro) { LayoutMetro(left, stripY); return; }
+        if (_look.Content == Kind.Grid) { LayoutTopTabsGrid(left, stripY); return; }
+        if (_look.Content == Kind.Hero) { LayoutTopTabsHero(stripY); return; }
 
         var key = $"{_index}|{_vm?.OpenRingCategories.Count}|{_nodes.Count}|{(int)W}x{(int)H}";
         var keep = key == _contentKey;
@@ -2173,10 +2621,12 @@ public sealed class ConsoleMenuWindow : Window
         var items = ChildrenOfCurrent();
         _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
         var kh = Math.Clamp(H / 900.0, 0.45, 2.2);
-        var cw = Tile * 1.62 * kh;
-        var ch = Tile * _look.Aspect * 1.2 * kh;
-        var gap = Style == MenuStyleMode.SteamBigPicture ? 22.0 : 16.0;
-        var rowY = (H * 0.5) - (ch / 2.0) + 10;
+        var rock = Style == MenuStyleMode.RockstarLauncher;
+        // Rockstar: a wall of tall posters (Steam keeps its wide capsules)
+        var cw = rock ? Tile * 0.92 * kh : Tile * 1.62 * kh;
+        var ch = rock ? Tile * 1.42 * kh : Tile * _look.Aspect * 1.2 * kh;
+        var gap = Style == MenuStyleMode.SteamBigPicture ? 22.0 : rock ? 12.0 : 16.0;
+        var rowY = rock ? stripY + 70 : (H * 0.5) - (ch / 2.0) + 10;
 
         if (!keep)
         {
@@ -2228,11 +2678,31 @@ public sealed class ConsoleMenuWindow : Window
             _caption.Text = Style == MenuStyleMode.RockstarLauncher ? focus.Name.ToUpperInvariant() : focus.Name;
             _caption.Foreground = TextBrush;
             _captionSub!.Foreground = TextBrush;
-            _captionSub.Text = focus.Type == MenuNodeType.Category ? $"{focus.Children.Count} item(s)" : ActionText(focus, _look.PlayText);
+            _captionSub.Text = focus.Type == MenuNodeType.Category ? $"{focus.Children.Count} item(s)" : (GameInfoDisplay.Detail(focus) is { } gi ? ActionText(focus, _look.PlayText) + " · " + gi : ActionText(focus, _look.PlayText));
             Canvas.SetLeft(_caption, left);
             Canvas.SetTop(_caption, rowY + (ch * 1.1) + 34);
             Canvas.SetLeft(_captionSub, left);
             Canvas.SetTop(_captionSub, rowY + (ch * 1.1) + 76);
+            if (rock)
+            {
+                // big uppercase name under the posters and a yellow PLAY button, like the Rockstar launcher's game page
+                _caption.FontSize = 40;
+                _caption.FontWeight = FontWeight.Black;
+                _caption.FontStyle = FontStyle.Italic;
+                Canvas.SetTop(_caption, rowY + (ch * 1.04) + 14);
+                _captionSub.IsVisible = false;
+                if (_rockPlay is null || !_stage.Children.Contains(_rockPlay))
+                {
+                    _rockPlayText = new TextBlock { FontWeight = FontWeight.Black, FontSize = 17, Foreground = Brushes.Black, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+                    _rockPlay = new Border { Padding = new Thickness(30, 11), Child = _rockPlayText, IsHitTestVisible = false };
+                    _stage.Children.Add(_rockPlay);
+                }
+
+                _rockPlay.Background = Accent;
+                _rockPlayText!.Text = (focus.Type == MenuNodeType.Category ? "OPEN" : ActionText(focus, _look.PlayText)).ToUpperInvariant();
+                Canvas.SetLeft(_rockPlay, left);
+                Canvas.SetTop(_rockPlay, rowY + (ch * 1.04) + 72);
+            }
             if (changed && _animate)
             {
                 Appear(_caption, 1.0, 8);
@@ -2390,6 +2860,9 @@ public sealed class ConsoleMenuWindow : Window
 
         if (_zone == Zone.Top) { TopNav(horizontal, delta); return; }
 
+        var heroKind = _look.Content == Kind.Hero;
+        var gridKind = _look.Content == Kind.Grid;
+
         if (_zone == Zone.Nav)
         {
             if (!horizontal && delta < 0 && _topItems.Count > 0) { _zone = Zone.Top; _topIndex = 0; Moved(false); return; }
@@ -2403,11 +2876,37 @@ public sealed class ConsoleMenuWindow : Window
                     Moved();
                 }
             }
+            else if (delta > 0 && heroKind)
+            {
+                _zone = Zone.Hero;                   // tabs -> the big picture's button -> the apps
+                Moved(false);
+            }
             else if (delta > 0 && ChildrenOfCurrent().Count > 0)
             {
                 _zone = Zone.Content;
                 Moved(false);
             }
+            return;
+        }
+
+        if (_zone == Zone.Hero)
+        {
+            if (!horizontal && delta < 0) { _zone = Zone.Nav; Moved(false); }
+            else if (!horizontal && delta > 0 && CurrentNav?.Type == MenuNodeType.Category && ChildrenOfCurrent().Count > 0) { _zone = Zone.Content; _cIndex = 0; Moved(false); }
+            return;
+        }
+
+        if (gridKind)
+        {
+            var target = NearestRect(_cIndex, horizontal ? delta : 0, horizontal ? 0 : delta);
+            if (target >= 0) { _cIndex = target; Moved(false); }
+            else if (!horizontal && delta < 0) { _zone = Zone.Nav; Moved(false); }
+            return;
+        }
+
+        if (heroKind && !horizontal)
+        {
+            if (delta < 0) { _zone = Zone.Hero; Moved(false); }
             return;
         }
 
@@ -2437,7 +2936,8 @@ public sealed class ConsoleMenuWindow : Window
         if (_zone == Zone.Top) { TopNav(horizontal, delta); return; }
         if (_zone == Zone.Nav && !horizontal && delta < 0 && _index == 0 && _topItems.Count > 0) { _zone = Zone.Top; _topIndex = 0; Moved(false); return; }
 
-        var hero = _look.Content == Kind.Hero;
+        var hero = _look.Content is Kind.Hero or Kind.Store;          // a banner / card zone between the list and the apps
+        var linear = _look.Content == Kind.Hero;                       // apps in one row (Store: a grid)
         var contentCount = ChildrenOfCurrent().Count;
         var hasChildren = CurrentNav?.Type == MenuNodeType.Category && contentCount > 0;
 
@@ -2467,7 +2967,7 @@ public sealed class ConsoleMenuWindow : Window
                 break;
 
             default: // Content
-                if (hero)
+                if (linear)
                 {
                     if (horizontal)
                     {
@@ -2481,6 +2981,7 @@ public sealed class ConsoleMenuWindow : Window
                     var target = NearestRect(_cIndex, horizontal ? delta : 0, horizontal ? 0 : delta);
                     if (target >= 0) { _cIndex = target; Moved(false); }
                     else if (horizontal && delta < 0) { _zone = Zone.Nav; Moved(false); }
+                    else if (!horizontal && delta < 0 && _look.Content == Kind.Store) { _zone = Zone.Hero; Moved(false); }
                 }
                 break;
         }
@@ -2533,6 +3034,12 @@ public sealed class ConsoleMenuWindow : Window
         if (_vm is null)
             return;
         PlayClick();
+        if (node.Type == MenuNodeType.App && RadialLauncher.App.Services.Browser.BrowserService.WantsEmbedded(node.AppDetails, _vm.Settings))
+        {
+            BrowserRequested?.Invoke(node.AppDetails!.Command);        // opens over the menu, which stays
+            return;
+        }
+
         if (node.Type == MenuNodeType.Category)
             _vm.OpenCategory(node);
         else if (node.KeepsMenuOpen())
@@ -2617,8 +3124,38 @@ public sealed class ConsoleMenuWindow : Window
         }
     }
 
+    /// <summary>LB / RB (L1 / R1) and Page Up / Down: the previous / next category, wherever the focus is.</summary>
+    public void StepCategory(int delta)
+    {
+        if (_nodes.Count == 0)
+            return;
+        var next = Math.Clamp(_index + delta, 0, _nodes.Count - 1);
+        if (next == _index)
+            return;
+        _index = next;
+        _cIndex = 0;
+        if (_zone is Zone.Content or Zone.Hero)
+            _zone = Zone.Nav;
+        Moved();
+    }
+
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_browserLayer.IsVisible)
+            return;                                  // the browser page has the keyboard
+        if (e.Key is Key.Apps or Key.F2 && e.KeyModifiers == KeyModifiers.None && RequestNodeOptions())
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is Key.PageUp or Key.PageDown && e.KeyModifiers == KeyModifiers.None)
+        {
+            StepCategory(e.Key == Key.PageDown ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
         var action = MenuNavigationKeyHelper.ResolveAction(e.Key, e.KeyModifiers, _vm?.Settings);
         if (action == MenuNavAction.Close || e.Key == Key.Escape)
         {

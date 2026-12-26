@@ -133,8 +133,8 @@ public sealed class ControllerRemapPanel : UserControl
         };
 
         Content = BuildLayout();
-        AttachedToVisualTree += (_, _) => StartLive();
-        DetachedFromVisualTree += (_, _) => _liveTimer?.Stop();
+        AttachedToVisualTree += (_, _) => { StartLive(); if (_gamepad is not null) { _gamepad.SnapshotUpdated -= OnLiveSnapshot; _gamepad.SnapshotUpdated += OnLiveSnapshot; } };
+        DetachedFromVisualTree += (_, _) => { _liveTimer?.Stop(); if (_gamepad is not null) _gamepad.SnapshotUpdated -= OnLiveSnapshot; };
     }
 
     private sealed record OutputItem(RemapOutput Value)
@@ -520,7 +520,9 @@ public sealed class ControllerRemapPanel : UserControl
         _loading = true;
         _s = settings;
         _s.EnsureDefaults();
+        if (_gamepad is not null) _gamepad.SnapshotUpdated -= OnLiveSnapshot;
         _gamepad = gamepad;
+        if (_gamepad is not null && Avalonia.VisualTree.VisualExtensions.GetVisualRoot(this) is not null) _gamepad.SnapshotUpdated += OnLiveSnapshot;
         _service = service;
         _enable.IsChecked = _s.Enabled;
         _auto.IsChecked = _s.AutoSwitch;
@@ -611,7 +613,7 @@ public sealed class ControllerRemapPanel : UserControl
     {
         var id = (_s.DiagramController ?? string.Empty).ToLowerInvariant();
         var key = id.Contains("dualsense") ? "PS5" : id.Contains("dualshock") || id.Contains("ps4") ? "PS4" : id.Contains("switch") || id.Contains("joycon") ? "SwitchPro" : id.Contains("steam") ? "SteamDeck" : "Xbox";
-        _preview.Show(Profile, ControllerButtonLabels.FamilyOf(key));
+        _preview.Show(Profile, ControllerButtonLabels.FamilyOf(key), string.IsNullOrWhiteSpace(id) ? null : id);
     }
 
     // ── editing ──────────────────────────────────────────────────────────────
@@ -879,16 +881,25 @@ public sealed class ControllerRemapPanel : UserControl
         DetectController();
     }
 
+    // The live view listens to the controller itself, so it works with the mapper switched off too.
+    private volatile RadialLauncher.Core.Models.GamepadSnapshot? _liveSnapshot;
+    private DateTime _liveSnapshotAt = DateTime.MinValue;
+    private void OnLiveSnapshot(RadialLauncher.Core.Models.GamepadSnapshot s) { _liveSnapshot = s; _liveSnapshotAt = DateTime.UtcNow; }
+
     private void LiveTick(object? sender, EventArgs e)
     {
         _gameStatus.Text = _service is null || !_s.Enabled
             ? "Turn the mapper on (top of this page) to switch profiles by game."
             : $"In front: {(string.IsNullOrWhiteSpace(_service.ForegroundName) ? "unknown" : _service.ForegroundName)}   →   profile in use: {_service.ActiveProfile.Name}";
 
-        var s = _service?.LastSnapshot;
+        var s = (DateTime.UtcNow - _liveSnapshotAt).TotalMilliseconds < 1500 ? _liveSnapshot : _service?.LastSnapshot;
         if (s is null)
         {
-            _live.Text = _gamepad is null ? "No controller service." : "Waiting for a controller… (turn on the controller listener and the mapper, then move a stick)";
+            _live.Text = _gamepad is null
+                ? "No controller service."
+                : $"Waiting for a controller… Press a button or move a stick.\nController backend: {_gamepad.ActiveBackendName}"
+                  + (_gamepad.ActiveBackendName.Contains("js0", StringComparison.OrdinalIgnoreCase) ? " (basic mode: install SDL2 in Settings → Input & Controls for the full live view)" : string.Empty)
+                  + (_gamepad.IsEnabled ? string.Empty : "\nThe controller listener is off: turn on Enable gamepad.");
             return;
         }
 
@@ -934,7 +945,7 @@ public sealed class ControllerRemapPanel : UserControl
 
     private static string MapProfileKeyToNormalized(string k) => MapProfileKeyToNormalizedAll(k).First();
 
-    private static IEnumerable<string> MapProfileKeyToNormalizedAll(string k) => k switch
+    internal static IEnumerable<string> MapProfileKeyToNormalizedAll(string k) => k switch
     {
         "FaceBottom" => ["South"], "FaceRight" => ["East"], "FaceLeft" => ["West"], "FaceTop" => ["North"],
         "LB" => ["LeftBumper"], "RB" => ["RightBumper"], "LT" => ["LeftTrigger"], "RT" => ["RightTrigger"],

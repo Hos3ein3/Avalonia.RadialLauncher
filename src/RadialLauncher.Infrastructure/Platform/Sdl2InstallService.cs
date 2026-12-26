@@ -13,8 +13,11 @@ public sealed class Sdl2InstallService : ISdl2InstallService
     private readonly IPlatformService _platform;
     private readonly ICommandAvailabilityChecker _commands;
 
-    public Sdl2InstallService(IPlatformService platform, ICommandAvailabilityChecker commands)
+    private readonly IHttpClientFactory? _httpFactory;
+
+    public Sdl2InstallService(IPlatformService platform, ICommandAvailabilityChecker commands, IHttpClientFactory? httpFactory = null)
     {
+        _httpFactory = httpFactory;
         _platform = platform;
         _commands = commands;
     }
@@ -98,8 +101,7 @@ public sealed class Sdl2InstallService : ISdl2InstallService
         var url = $"https://github.com/libsdl-org/SDL/releases/download/release-{WindowsVersion}/SDL2-{WindowsVersion}-win32-{arch}.zip";
         progress?.Report($"Downloading {url}");
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("RadialLauncher");
+        using var http = RadialLauncher.Infrastructure.Http.HttpFactory.Create(_httpFactory, TimeSpan.FromMinutes(3));
         await using var zipStream = await http.GetStreamAsync(url, ct).ConfigureAwait(false);
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
         var entry = archive.GetEntry("SDL2.dll");

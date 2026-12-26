@@ -290,6 +290,51 @@ public sealed class AppSettings
     public bool GameLibraryFolderPerLauncher { get; set; }
     /// <summary>Optional SteamGridDB API key (steamgriddb.com/profile/preferences/api) used to download cover art.</summary>
     public string SteamGridDbApiKey { get; set; } = string.Empty;
+    /// <summary>RAWG (rawg.io) key: release date, genres, ratings and average playtime of games.</summary>
+    public string RawgApiKey { get; set; } = string.Empty;
+    /// <summary>Steam Web API key and the account's SteamID64: time played and last played of Steam games.</summary>
+    public string SteamApiKey { get; set; } = string.Empty;
+    public string SteamId64 { get; set; } = string.Empty;
+    /// <summary>Shows the game information (year, genres, ratings, time played ...) on menus.</summary>
+    public bool ShowGameInfo { get; set; } = true;
+    /// <summary>The Store category: current prices of a wishlist from gg.deals (api.gg.deals, needs a free key).</summary>
+    public bool ShowStore { get; set; }
+    public string GgDealsApiKey { get; set; } = string.Empty;
+    /// <summary>gg.deals region code for the prices: us, gb, de, fr, ca, au, es, it, nl, pl, br ...</summary>
+    public string GgDealsRegion { get; set; } = "eu";
+    /// <summary>True once the region was picked by hand (until then "us" from an older version becomes "eu").</summary>
+    public bool GgDealsRegionChosen { get; set; }
+    /// <summary>Steam app ids or Steam store links, one per line.</summary>
+    public string StoreWishlist { get; set; } = string.Empty;
+    /// <summary>Also lists the games on the Steam wishlist of <see cref="SteamId64"/> (public profile).</summary>
+    public bool StoreIncludeSteamWishlist { get; set; } = true;
+    /// <summary>Which lists the Store has: your wishlist, most popular (Steam top sellers), best deals (Steam specials), new releases and games at their historical low.</summary>
+    public bool StoreShowWishlist { get; set; } = true;
+    public bool StoreShowPopular { get; set; } = true;
+    public bool StoreShowBest { get; set; } = true;
+    public bool StoreShowNew { get; set; } = true;
+    public bool StoreShowLow { get; set; } = true;
+    /// <summary>A "Stores and deals sites" sub-category with the web shops (Steam, Epic, GOG, Ubisoft, EA ...), deal trackers and game-info sites as icons.</summary>
+    public bool StoreShowSites { get; set; } = true;
+
+    // ── Browser ──
+    /// <summary>Which browser opens web pages: the built-in one (a real browser inside the app), an app-style window of an installed browser, or the system's default.</summary>
+    public BrowserMode BrowserMode { get; set; } = BrowserMode.Embedded;
+    public string BrowserHomeUrl { get; set; } = "https://duckduckgo.com/";
+    /// <summary>Search address; {0} is replaced by what was typed in the address bar.</summary>
+    public string BrowserSearchUrl { get; set; } = "https://duckduckgo.com/?q={0}";
+    /// <summary>Web links of menu items (the Store, "Open a web address" items) open in the browser chosen here instead of the system's default.</summary>
+    public bool BrowserOpenLinksInside { get; set; } = true;
+    public bool BrowserFullscreen { get; set; } = true;
+    public bool ShowBrowserMenu { get; set; }
+    public List<BrowserBookmark> BrowserBookmarks { get; set; } = new()
+    {
+        new BrowserBookmark("DuckDuckGo", "https://duckduckgo.com/"),
+        new BrowserBookmark("YouTube", "https://www.youtube.com/"),
+        new BrowserBookmark("Wikipedia", "https://www.wikipedia.org/"),
+        new BrowserBookmark("gg.deals", "https://gg.deals/"),
+        new BrowserBookmark("Steam Store", "https://store.steampowered.com/")
+    };
     /// <summary>Size of the battery card (controllers + laptop). 0 hides it. It is always drawn at least 1.3x the hints.</summary>
     public int BatteryScalePercent { get; set; } = 150;
     /// <summary>Size of the one-line status (user, profile, game, mapper) at the bottom of the menu.</summary>
@@ -334,6 +379,8 @@ public sealed class AppSettings
     public bool GamepadMouseDpadArrows { get; set; } = true;
     /// <summary>The stick moves the cursor all the time (while no launcher menu is open), without the toggle chord.</summary>
     public bool GamepadMouseAlwaysOn { get; set; }
+    /// <summary>Shows the ProtonDB rating (Platinum, Gold ...) on the tiles of Steam games.</summary>
+    public bool ShowProtonDbBadges { get; set; } = true;
     /// <summary>PS5 / DualShock 4 touchpad moves the cursor (press = left click, tap = optional click), except in the programs listed in <see cref="GamepadMouseExceptPrograms"/>.</summary>
     public bool EnableTouchpadMouse { get; set; }
     public double TouchpadMouseSensitivity { get; set; } = 1.0;
@@ -516,6 +563,17 @@ public sealed class AppSettings
         FloatingControlChord = FloatingControlChord?.Trim() ?? string.Empty;
         GameControllerProfiles ??= new List<GameControllerProfile>();
         SteamGridDbApiKey = SteamGridDbApiKey?.Trim() ?? string.Empty;
+        RawgApiKey = RawgApiKey?.Trim() ?? string.Empty;
+        SteamApiKey = SteamApiKey?.Trim() ?? string.Empty;
+        SteamId64 = SteamId64?.Trim() ?? string.Empty;
+        GgDealsApiKey = GgDealsApiKey?.Trim() ?? string.Empty;
+        GgDealsRegion = string.IsNullOrWhiteSpace(GgDealsRegion) ? "eu" : GgDealsRegion.Trim().ToLowerInvariant();
+        if (!GgDealsRegionChosen && GgDealsRegion == "us")
+            GgDealsRegion = "eu";              // prices in euro unless a region was chosen by hand
+        StoreWishlist ??= string.Empty;
+        BrowserHomeUrl = string.IsNullOrWhiteSpace(BrowserHomeUrl) ? "https://duckduckgo.com/" : BrowserHomeUrl.Trim();
+        BrowserSearchUrl = string.IsNullOrWhiteSpace(BrowserSearchUrl) || !BrowserSearchUrl.Contains("{0}") ? "https://duckduckgo.com/?q={0}" : BrowserSearchUrl.Trim();
+        BrowserBookmarks ??= new();
         BatteryScalePercent = Math.Clamp(BatteryScalePercent, 0, 300);
         StatusLineScalePercent = Math.Clamp(StatusLineScalePercent <= 0 ? 100 : StatusLineScalePercent, 50, 300);
         ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty;
@@ -759,6 +817,29 @@ public sealed class AppSettings
         ShowGameLibrary = ShowGameLibrary,
         GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher,
         SteamGridDbApiKey = SteamGridDbApiKey,
+        RawgApiKey = RawgApiKey,
+        SteamApiKey = SteamApiKey,
+        SteamId64 = SteamId64,
+        ShowGameInfo = ShowGameInfo,
+        ShowStore = ShowStore,
+        GgDealsApiKey = GgDealsApiKey,
+        GgDealsRegion = GgDealsRegion,
+        GgDealsRegionChosen = GgDealsRegionChosen,
+        StoreWishlist = StoreWishlist,
+        StoreIncludeSteamWishlist = StoreIncludeSteamWishlist,
+        StoreShowWishlist = StoreShowWishlist,
+        StoreShowPopular = StoreShowPopular,
+        StoreShowBest = StoreShowBest,
+        StoreShowNew = StoreShowNew,
+        StoreShowLow = StoreShowLow,
+        StoreShowSites = StoreShowSites,
+        BrowserMode = BrowserMode,
+        BrowserHomeUrl = BrowserHomeUrl,
+        BrowserSearchUrl = BrowserSearchUrl,
+        BrowserOpenLinksInside = BrowserOpenLinksInside,
+        BrowserFullscreen = BrowserFullscreen,
+        ShowBrowserMenu = ShowBrowserMenu,
+        BrowserBookmarks = BrowserBookmarks.Select(b => new BrowserBookmark(b.Title, b.Url)).ToList(),
         BatteryScalePercent = BatteryScalePercent,
         StatusLineScalePercent = StatusLineScalePercent,
         HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
@@ -779,6 +860,7 @@ public sealed class AppSettings
         GamepadMouseInvertY = GamepadMouseInvertY,
         GamepadMouseDpadArrows = GamepadMouseDpadArrows,
         GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+        ShowProtonDbBadges = ShowProtonDbBadges,
         EnableTouchpadMouse = EnableTouchpadMouse,
         TouchpadMouseSensitivity = TouchpadMouseSensitivity,
         TouchpadTapToClick = TouchpadTapToClick,

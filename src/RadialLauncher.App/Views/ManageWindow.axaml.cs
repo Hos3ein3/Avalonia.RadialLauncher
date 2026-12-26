@@ -313,6 +313,19 @@ public partial class ManageWindow : Window
         return await tcs.Task;
     }
 
+    /// <summary>"Select app…" next to the exception list: pick a running program instead of typing its name.</summary>
+    private async void OnPickExceptProgramClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || await ProgramPickerWindow.PickAsync(this) is not { Length: > 0 } picked)
+            return;
+        var name = RadialLauncher.Core.Models.ControllerRemapSettings.NormalizeProgram(picked);
+        var current = _vm.GamepadMouseExceptPrograms ?? string.Empty;
+        var already = current.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => string.Equals(RadialLauncher.Core.Models.ControllerRemapSettings.NormalizeProgram(x), name, StringComparison.OrdinalIgnoreCase));
+        if (!already)
+            _vm.GamepadMouseExceptPrograms = string.IsNullOrWhiteSpace(current) ? name : current.TrimEnd().TrimEnd(',') + ", " + name;
+    }
+
     private async void OnCopyShowCommandClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null || Clipboard is null)
@@ -328,6 +341,52 @@ public partial class ManageWindow : Window
         if (_vm is null || Clipboard is null)
             return;
         await Clipboard.SetTextAsync(_vm.BuildDiagnosticsReport());
+    }
+
+    /// <summary>Features &amp; System → Browser → Open the browser now (uses the choice as it is on screen, even before Save).</summary>
+    private void OnOpenBrowserNowClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null)
+            return;
+        _vm.StatusMessage = "Opening the browser (with the choice that was last saved; press Save after changing it).";
+        OpenBrowserRequested?.Invoke(_vm.BrowserHomeUrl);
+    }
+
+    /// <summary>The window asked to open a page in the browser (the coordinator opens it).</summary>
+    public event Action<string>? OpenBrowserRequested;
+
+    private bool _scanning;
+
+    /// <summary>Features &amp; System → Scan this computer: find programs and games, show them by category, add the chosen ones.</summary>
+    private async void OnScanComputerClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || _scanning)
+            return;
+        _scanning = true;
+        void Say(string text) { ScanStatusText.Text = text; ScanStatusText.IsVisible = true; }
+        try
+        {
+            Say("Scanning… this can take a little while.");
+            var outcome = await _vm.ScanThisComputerAsync();
+            ScanStatusText.IsVisible = false;
+            var chosen = await ScanSuggestionsWindow.ShowAsync(this, _vm.BuildCurrentConfig().Settings, outcome.Suggestions, outcome.AlreadyInMenu);
+            if (chosen is null)
+            {
+                Say("Cancelled. Nothing was added.");
+                return;
+            }
+
+            var added = _vm.AddScanSuggestions(chosen);
+            Say(added == 0 ? "Nothing was added." : $"Added {added} to your menu in {chosen.Select(c => c.Category).Distinct().Count()} folder(s). Review them in the Menu Editor, then press Save.");
+        }
+        catch (Exception ex)
+        {
+            Say("The scan failed: " + ex.Message);
+        }
+        finally
+        {
+            _scanning = false;
+        }
     }
 
     private async void OnAddInstalledAppsClicked(object? sender, RoutedEventArgs e)

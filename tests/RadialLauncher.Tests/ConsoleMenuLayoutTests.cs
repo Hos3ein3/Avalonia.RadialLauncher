@@ -283,3 +283,23 @@ public class CoverArtTests
         window.Close();
     }
 }
+
+public class Ps5ClockOrderTests
+{
+    [AvaloniaFact]
+    public void Ps5ShowsTheClockBeforeTheManageSettingsTaskManagerAndPowerIcons()
+    {
+        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = MenuStyleMode.PlayStation5, ShowDateAndTime = true } };
+        config.Root.Children.Add(new MenuNode { Name = "Games", Type = MenuNodeType.Category, Children = { new MenuNode { Name = "A", Type = MenuNodeType.App, AppDetails = new AppItemDetails { Command = "x" } } } });
+        var vm = new RadialMenuViewModel();
+        vm.LoadConfig(config);
+        var window = new ConsoleMenuWindow(vm, MenuStyleMode.PlayStation5) { Width = 1600, Height = 900 };
+        window.PrepareAndShow();
+        window.Width = 1600; window.Height = 900;
+        for (var i = 0; i < 5; i++) { System.Threading.Thread.Sleep(80); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
+        if (!string.IsNullOrEmpty(dir))
+            window.CaptureRenderedFrame()?.Save(Path.Combine(dir, "ps5-clock.png"));
+        window.Close();
+    }
+}

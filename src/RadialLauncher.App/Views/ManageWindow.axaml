@@ -205,6 +205,12 @@
                     <TextBlock Text="Shortcut" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
+                <Button Command="{Binding AddWebPageCommand}" MinHeight="48" Margin="0,0,6,4" ToolTip.Tip="An item that opens a web page in the built-in browser (or the browser chosen in Features &amp; System)">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{x:Static controls:BuiltInIcons.Add}" Width="14" Height="14" />
+                    <TextBlock Text="Web page (browser)" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Click="OnAddInstalledAppsClicked" MinHeight="48" Margin="0,0,6,4">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
@@ -1841,6 +1847,48 @@
                 </StackPanel>
               </Border>
 
+              <!-- Scan this computer: suggest a menu from what is installed -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Set up my menu automatically" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                             Text="Scans this computer for installed programs, games and game launchers (Steam, Epic, GOG, Heroic, Lutris ...), sorts them into categories (Games, Launchers, Browsers, Media ...) and shows the list. You tick what you want; each kind is added as its own folder in the menu editor. Programs already in your menu are not suggested again, so you can scan again after installing something." />
+                  <Button Content="Scan this computer…" Click="OnScanComputerClicked" MinHeight="48" HorizontalAlignment="Left" Classes="accent" />
+                  <TextBlock x:Name="ScanStatusText" TextWrapping="Wrap" FontSize="12" Opacity="0.85" IsVisible="False" />
+                </StackPanel>
+              </Border>
+
+              <!-- Browser: built-in browser, app window or the system's -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Browser" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                             Text="Choose how web pages open from the menu (the Store, the Browser category, items of type “Open in the built-in browser” and web links). The built-in browser has tabs, an address / search bar, back / forward / reload, bookmarks, history, zoom, find in page, print, developer tools and private windows, and works with a controller (bumpers = tabs, B = back, Y = address with the on-screen keyboard, left stick = cursor, A = click)." />
+                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                    <TextBlock Grid.Column="0" Text="Open pages in" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" SelectedIndex="{Binding BrowserModeIndex, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch">
+                      <ComboBoxItem Content="The built-in browser (a real browser inside the app)" />
+                      <ComboBoxItem Content="An app window of an installed browser (Edge, Chrome, Brave, Chromium, Firefox)" />
+                      <ComboBoxItem Content="The system's default browser" />
+                    </ComboBox>
+                  </Grid>
+                  <TextBlock TextWrapping="Wrap" Opacity="0.65" FontSize="11.5"
+                             Text="The built-in browser uses the computer's own web engine: WebView2 on Windows (part of Windows 10 / 11 and Edge) and WebKitGTK on Linux (it may need installing, for example the webkit2gtk package). When the engine cannot start, pages open in an app window instead." />
+                  <CheckBox Content="Open web links of menu items in this browser (otherwise the system's default browser)" IsChecked="{Binding BrowserOpenLinksInside, Mode=TwoWay}" MinHeight="40" />
+                  <CheckBox Content="Open the browser full screen" IsChecked="{Binding BrowserFullscreen, Mode=TwoWay}" MinHeight="40" />
+                  <CheckBox Content="Show a Browser category in the menu (home page, bookmarks, history)" IsChecked="{Binding ShowBrowserMenu, Mode=TwoWay}" MinHeight="40" />
+                  <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Home page" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding BrowserHomeUrl, Mode=TwoWay}" MinHeight="40" Watermark="https://duckduckgo.com/" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Search address" VerticalAlignment="Center" />
+                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding BrowserSearchUrl, Mode=TwoWay}" MinHeight="40" Watermark="https://duckduckgo.com/?q={0}" />
+                  </Grid>
+                  <TextBlock Text="Bookmarks (one per line: Title | address)" FontSize="12" Opacity="0.8" />
+                  <TextBox Text="{Binding BrowserBookmarksText, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="110" />
+                  <Button Content="Open the browser now" Click="OnOpenBrowserNowClicked" MinHeight="40" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+
               <!-- Navigation sound (on / off here; the sound itself is chosen per theme) -->
               <Border Classes="card">
                 <StackPanel Spacing="12">
@@ -2111,8 +2159,8 @@
                   <CheckBox Content="Show the Games category in the menu (move it in the Menu editor)" IsChecked="{Binding ShowGameLibrary, Mode=TwoWay}" MinHeight="44" />
                   <CheckBox Content="Games per launcher: put each launcher's games in its own folder (Steam, Heroic, Lutris ...)" IsChecked="{Binding GameLibraryFolderPerLauncher, Mode=TwoWay}" IsEnabled="{Binding ShowGameLibrary}" Margin="24,0,0,0" MinHeight="40" />
 
-                  <StackPanel Spacing="10" IsEnabled="{Binding ShowGameLibrary}">
-                    <ItemsControl ItemsSource="{Binding GameSourceButtons}">
+                  <StackPanel Spacing="10">
+                    <ItemsControl ItemsSource="{Binding GameSourceButtons}" IsEnabled="{Binding ShowGameLibrary}">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                           <WrapPanel Orientation="Horizontal" />
@@ -2128,22 +2176,86 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <WrapPanel Orientation="Horizontal">
+                    <WrapPanel Orientation="Horizontal" IsEnabled="{Binding ShowGameLibrary}">
                       <Button Content="Scan all libraries" Command="{Binding ScanAllGamesCommand}" IsEnabled="{Binding !IsScanningGames}" Classes="accent" MinHeight="40" Margin="0,0,8,8" />
                       <Button Content="Add a game by hand" Command="{Binding AddGameCommand}" MinHeight="40" Margin="0,0,8,8" />
-                      <Button Content="Download covers (SteamGridDB)" Command="{Binding FetchGameArtworkCommand}" IsEnabled="{Binding !IsScanningGames}" MinHeight="40" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Content="Download covers, icons and logos (SteamGridDB)" Command="{Binding FetchGameArtworkCommand}" IsEnabled="{Binding !IsScanningGames}" MinHeight="40" Margin="0,0,8,8" />
                     </WrapPanel>
                     <TextBlock Text="{Binding GameLibraryStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding GameLibraryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
                     <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
                       <TextBlock Grid.Column="0" Text="SteamGridDB API key" VerticalAlignment="Center" />
-                      <TextBox Grid.Column="1" Text="{Binding SteamGridDbApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="optional, from steamgriddb.com/profile/preferences/api" />
+                      <TextBox Grid.Column="1" Text="{Binding SteamGridDbApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="optional; empty uses the key in steamgriddb.key if there is one" />
                     </Grid>
                     <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11.5"
                                Text="Steam games automatically use the covers Steam already has, including the ones the SteamGridDB plugin for Decky Loader saves. With an API key, 'Download covers' fetches covers for every game that has none (only the game name or Steam id is sent to steamgriddb.com)." />
 
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Store (gg.deals)" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                                   Text="Adds a Store category to every console and launcher menu with lists as sub-categories: your wishlist, most popular (Steam top sellers), best deals (Steam specials), new releases and games at their historical low. Each game has its cover, price, discount, the lowest price ever and the bundles it is in, and opens its gg.deals page. Needs a free key from gg.deals/api. The API itself only gives prices and bundles by Steam app id, so the popular / deals / new lists come from Steam's public store lists and are priced through gg.deals." />
+                        <CheckBox Content="Show the Store category in the menu (move it in the Menu editor)" IsChecked="{Binding ShowStore, Mode=TwoWay}" MinHeight="44" />
+                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="gg.deals API key" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding GgDealsApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="from gg.deals/api; empty uses the key in ggdeals.key if there is one" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="Region (prices)" VerticalAlignment="Center" />
+                          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding StoreRegions}" SelectedItem="{Binding GgDealsRegion, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Left" MinWidth="120" />
+                        </Grid>
+                        <CheckBox Content="Include my Steam wishlist (needs my SteamID64 below; the profile's game details must be public)" IsChecked="{Binding StoreIncludeSteamWishlist, Mode=TwoWay}" MinHeight="40" />
+                        <TextBlock Text="Lists in the Store" FontSize="12" Opacity="0.8" />
+                        <WrapPanel Orientation="Horizontal">
+                          <CheckBox Content="Your wishlist" IsChecked="{Binding StoreShowWishlist, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="Most popular" IsChecked="{Binding StoreShowPopular, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="Best deals" IsChecked="{Binding StoreShowBest, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="New releases" IsChecked="{Binding StoreShowNew, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="Historical low" IsChecked="{Binding StoreShowLow, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="Stores and sites (Steam, Epic, GOG, Ubisoft, EA ... as icons)" IsChecked="{Binding StoreShowSites, Mode=TwoWay}" MinHeight="36" />
+                        </WrapPanel>
+                        <TextBlock Text="More games for your wishlist (Steam app ids or store links, one per line)" FontSize="12" Opacity="0.8" />
+                        <TextBox Text="{Binding StoreWishlist, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" Watermark="620&#x0a;https://store.steampowered.com/app/1145360/Hades/" />
+                        <Button Content="Fetch prices" Command="{Binding FetchStoreCommand}" IsEnabled="{Binding !IsFetchingStore}" MinHeight="40" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding StoreStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding StoreStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.65" FontSize="11.5" Text="Prices by gg.deals (gg.deals). The free key allows about 100 requests an hour; one request covers up to 100 games, and prices are refreshed in the background every few hours." />
+                      </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Game information (RAWG and Steam)" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                                   Text="Shows facts about each game in the menu: year, genres, developer, Metacritic and user rating, the average time to beat, and (Steam games) your time played and when you last played. RAWG needs a free key from rawg.io/apidocs. The Steam Web API needs a key from steamcommunity.com/dev/apikey and your SteamID64, and your Steam profile's game details must be public. Only game names and Steam ids are sent." />
+                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+                          <TextBlock Grid.Row="0" Grid.Column="0" Text="RAWG API key" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RawgApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="from rawg.io/apidocs; empty uses the key in rawg.key if there is one" />
+                          <TextBlock Grid.Row="1" Grid.Column="0" Text="Steam Web API key" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding SteamApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="from steamcommunity.com/dev/apikey" />
+                          <TextBlock Grid.Row="2" Grid.Column="0" Text="Your SteamID64" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SteamId64, Mode=TwoWay}" MinHeight="40" Watermark="17 digits, e.g. 76561198000000000" />
+                        </Grid>
+                        <CheckBox Content="Show game information on the menus" IsChecked="{Binding ShowGameInfo, Mode=TwoWay}" MinHeight="40" />
+                        <Button Content="Fetch game information" Command="{Binding FetchGameInfoCommand}" IsEnabled="{Binding !IsFetchingInfo}" MinHeight="40" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding GameInfoStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding GameInfoStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.65" FontSize="11.5"
+                                   Text="Data from RAWG (rawg.io). HowLongToBeat has no public API or key, so RAWG's average playtime is used for how long a game takes. Epic Games, GOG, Ubisoft, EA and the other launchers have no public API for time played; Steam is the only one. The free RAWG plan is for non-commercial use with a link back to RAWG." />
+                      </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="ProtonDB ratings" FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                                   Text="ProtonDB tells how well a Windows game runs on Linux with Proton (Native, Platinum, Gold, Silver, Bronze, Borked). The rating is shown as a small label on each Steam game's tile in the menu. Only the Steam id is sent to protondb.com." />
+                        <CheckBox Content="Show the ProtonDB rating on game tiles" IsChecked="{Binding ShowProtonDbBadges, Mode=TwoWay}" MinHeight="40" />
+                        <Button Content="Fetch ProtonDB ratings" Command="{Binding FetchProtonDbCommand}" IsEnabled="{Binding !IsFetchingProton}" MinHeight="40" HorizontalAlignment="Left" />
+                        <TextBlock Text="{Binding ProtonDbStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding ProtonDbStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      </StackPanel>
+                    </Border>
+
                     <TextBlock Text="Your games" FontWeight="SemiBold" Margin="0,6,0,0" IsVisible="{Binding HasGameEntries}" />
-                    <ItemsControl ItemsSource="{Binding GameLibraryEntries}">
+                    <ItemsControl ItemsSource="{Binding GameLibraryEntries}" IsEnabled="{Binding ShowGameLibrary}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:GameEntryViewModel">
                           <Border Padding="10" Margin="0,0,0,8" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
@@ -2852,7 +2964,10 @@
 
                           <TextBlock Grid.Row="11" Grid.Column="0" Text="Leave alone in" VerticalAlignment="Center" />
                           <StackPanel Grid.Row="11" Grid.Column="1" Spacing="6">
-                            <TextBox Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                              <TextBox Grid.Column="0" Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                              <Button Grid.Column="1" Content="Select app…" Click="OnPickExceptProgramClicked" MinHeight="40" />
+                            </Grid>
                             <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                                        Text="Programs where the stick must NOT move the cursor and mouse mode stays off (for example Steam Big Picture, which has its own controller support). Program names separated by commas, as in Task Manager without .exe." />
                           </StackPanel>
@@ -2964,7 +3079,10 @@
                         <CheckBox Content="Press the pad in: left half = left click, right half = right click" IsChecked="{Binding TouchpadPressRightSide, Mode=TwoWay}" MinHeight="40" />
                         <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
                           <TextBlock Grid.Column="0" Text="Leave alone in" VerticalAlignment="Center" />
-                          <TextBox Grid.Column="1" Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                          <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Grid.Column="0" Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                            <Button Grid.Column="1" Content="Select app…" Click="OnPickExceptProgramClicked" MinHeight="40" />
+                          </Grid>
                         </Grid>
                         <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                                    Text="Press the pad in twice quickly (or tap twice) for a double click. Only while no launcher menu is open. In the programs listed (the same list as the Gamepad Mouse page, e.g. Steam Big Picture or a game with its own touchpad support) the touchpad is left alone. Needs SDL2 (Settings → Input &amp; Controls shows whether it is installed)." />

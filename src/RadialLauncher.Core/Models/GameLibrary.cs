@@ -14,6 +14,9 @@ public sealed class GameLibraryEntry
     public string? WorkingDirectory { get; set; }
     /// <summary>Cover / icon image (PNG or JPG).</summary>
     public string? ArtworkPath { get; set; }
+    /// <summary>Small square icon and transparent logo (SteamGridDB), saved next to the cover.</summary>
+    public string? IconPath { get; set; }
+    public string? LogoPath { get; set; }
     /// <summary>The library's own id (Steam app id, Epic app name ...), used to look up artwork.</summary>
     public string? ExternalId { get; set; }
     public bool Hidden { get; set; }
@@ -30,6 +33,8 @@ public sealed class GameLibraryEntry
         Arguments = Arguments,
         WorkingDirectory = WorkingDirectory,
         ArtworkPath = ArtworkPath,
+        IconPath = IconPath,
+        LogoPath = LogoPath,
         ExternalId = ExternalId,
         Hidden = Hidden,
         UserEdited = UserEdited

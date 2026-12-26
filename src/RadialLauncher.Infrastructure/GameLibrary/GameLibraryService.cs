@@ -11,22 +11,14 @@ public sealed record GameScanResult(IReadOnlyList<GameLibraryEntry> Library, int
 /// <summary>Scans the game launchers, merges the result into the editable library, and fetches cover art.</summary>
 public sealed class GameLibraryService
 {
-    private static readonly HttpClient Http = CreateClient();
-
     private readonly IPlatformService _platform;
     private readonly ILogger<GameLibraryService> _logger;
 
-    public GameLibraryService(IPlatformService platform, ILogger<GameLibraryService> logger)
+    public GameLibraryService(IPlatformService platform, ILogger<GameLibraryService> logger, IHttpClientFactory? httpFactory = null)
     {
         _platform = platform;
         _logger = logger;
-    }
-
-    private static HttpClient CreateClient()
-    {
-        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("RadialLauncher");
-        return c;
+        _sgdb = new RadialLauncher.Infrastructure.GameArt.SteamGridDbClient(httpFactory);
     }
 
     /// <summary>Launchers worth showing a scan button for on this computer.</summary>
@@ -80,9 +72,11 @@ public sealed class GameLibraryService
         }, cancellationToken);
     }
 
+    private readonly RadialLauncher.Infrastructure.GameArt.SteamGridDbClient _sgdb;
+
     /// <summary>
-    /// Downloads cover art from SteamGridDB for games that have none (or all of them with <paramref name="replaceExisting"/>).
-    /// Only the game name or Steam app id is sent to steamgriddb.com. Returns how many covers were saved.
+    /// Downloads cover art, a small icon and a logo from SteamGridDB for games that lack them (or all of them with
+    /// <paramref name="replaceExisting"/>). Only the game name or Steam app id is sent to steamgriddb.com. Returns how many games got something new.
     /// </summary>
     public async Task<int> FetchArtworkAsync(IList<GameLibraryEntry> library, string apiKey, bool replaceExisting,
         IProgress<string>? progress, CancellationToken cancellationToken = default)
@@ -92,10 +86,11 @@ public sealed class GameLibraryService
 
         var dir = Path.Combine(_platform.GetAppDataDirectory(), "game-art");
         Directory.CreateDirectory(dir);
+        static bool Missing(string? path) => string.IsNullOrWhiteSpace(path) || !File.Exists(path);
 
         var saved = 0;
         var targets = library
-            .Where(g => !g.Hidden && (replaceExisting || string.IsNullOrWhiteSpace(g.ArtworkPath) || !File.Exists(g.ArtworkPath)))
+            .Where(g => !g.Hidden && (replaceExisting || Missing(g.ArtworkPath) || Missing(g.IconPath) || Missing(g.LogoPath)))
             .ToList();
 
         for (var i = 0; i < targets.Count; i++)
@@ -105,20 +100,26 @@ public sealed class GameLibraryService
             progress?.Report($"SteamGridDB: {i + 1}/{targets.Count} — {game.Name}");
             try
             {
-                var url = await FindGridUrlAsync(game, apiKey, cancellationToken).ConfigureAwait(false);
-                if (url is null)
+                var gameId = await ResolveGameIdAsync(game, apiKey, cancellationToken).ConfigureAwait(false);
+                if (gameId is null)
                     continue;
-
-                var ext = Path.GetExtension(new Uri(url).AbsolutePath);
-                if (!ext.Equals(".png", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase))
-                    ext = ".png";
-
                 var safe = string.Concat(game.Id.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
-                var file = Path.Combine(dir, safe + ext);
-                var bytes = await Http.GetByteArrayAsync(url, cancellationToken).ConfigureAwait(false);
-                await File.WriteAllBytesAsync(file, bytes, cancellationToken).ConfigureAwait(false);
-                game.ArtworkPath = file;
-                saved++;
+                var any = false;
+
+                async Task<string?> Grab(RadialLauncher.Infrastructure.GameArt.SgdbKind kind, string suffix)
+                {
+                    var assets = await _sgdb.AssetsAsync(apiKey, gameId.Value, kind, 1, cancellationToken).ConfigureAwait(false);
+                    return assets.Count == 0 ? null : await _sgdb.SaveAsync(assets[0].Url, dir, safe + suffix, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (replaceExisting || Missing(game.ArtworkPath))
+                    if (await Grab(RadialLauncher.Infrastructure.GameArt.SgdbKind.Cover, string.Empty) is { } cover) { game.ArtworkPath = cover; any = true; }
+                if (replaceExisting || Missing(game.IconPath))
+                    if (await Grab(RadialLauncher.Infrastructure.GameArt.SgdbKind.Icon, "_icon") is { } icon) { game.IconPath = icon; any = true; }
+                if (replaceExisting || Missing(game.LogoPath))
+                    if (await Grab(RadialLauncher.Infrastructure.GameArt.SgdbKind.Logo, "_logo") is { } logo) { game.LogoPath = logo; any = true; }
+                if (any)
+                    saved++;
             }
             catch (OperationCanceledException)
             {
@@ -133,41 +134,11 @@ public sealed class GameLibraryService
         return saved;
     }
 
-    private static async Task<string?> FindGridUrlAsync(GameLibraryEntry game, string apiKey, CancellationToken ct)
+    private async Task<int?> ResolveGameIdAsync(GameLibraryEntry game, string apiKey, CancellationToken ct)
     {
-        const string baseUrl = "https://www.steamgriddb.com/api/v2";
-        const string filter = "dimensions=600x900,342x482&mimes=image/png,image/jpeg&types=static";
-
-        string? route = null;
-        if (game.Source == "steam" && !string.IsNullOrWhiteSpace(game.ExternalId))
-        {
-            route = $"{baseUrl}/grids/steam/{game.ExternalId}?{filter}";
-        }
-        else
-        {
-            using var search = await GetJsonAsync($"{baseUrl}/search/autocomplete/{Uri.EscapeDataString(game.Name)}", apiKey, ct).ConfigureAwait(false);
-            if (search is not null && search.RootElement.TryGetProperty("data", out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0)
-                route = $"{baseUrl}/grids/game/{list[0].GetProperty("id").GetInt32()}?{filter}";
-        }
-
-        if (route is null)
-            return null;
-
-        using var grids = await GetJsonAsync(route, apiKey, ct).ConfigureAwait(false);
-        if (grids is not null && grids.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
-            return data[0].GetProperty("url").GetString();
-
-        return null;
-    }
-
-    private static async Task<JsonDocument?> GetJsonAsync(string url, string apiKey, CancellationToken ct)
-    {
-        using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        using var res = await Http.SendAsync(req, ct).ConfigureAwait(false);
-        if (!res.IsSuccessStatusCode)
-            return null;
-
-        return await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        if (game.Source == "steam" && !string.IsNullOrWhiteSpace(game.ExternalId) && await _sgdb.BySteamIdAsync(apiKey, game.ExternalId, ct).ConfigureAwait(false) is { } bySteam)
+            return bySteam.Id;
+        var found = await _sgdb.SearchAsync(apiKey, game.Name, ct).ConfigureAwait(false);
+        return found.Count > 0 ? found[0].Id : null;
     }
 }

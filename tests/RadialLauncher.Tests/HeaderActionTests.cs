@@ -112,6 +112,51 @@ public class HeaderActionTests
     }
 }
 
+public class HeaderButtonsReachableTests
+{
+    [AvaloniaTheory]
+    [InlineData(MenuStyleMode.PlayStation5)]
+    [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.XboxApp)]
+    [InlineData(MenuStyleMode.SteamBigPicture)]
+    [InlineData(MenuStyleMode.RockstarLauncher)]
+    [InlineData(MenuStyleMode.GogGalaxy)]
+    [InlineData(MenuStyleMode.EpicGames)]
+    [InlineData(MenuStyleMode.UbisoftConnect)]
+    [InlineData(MenuStyleMode.EaApp)]
+    [InlineData(MenuStyleMode.BattleNet)]
+    public void ManageSettingsTaskManagerAndPowerCanBeReachedWithTheKeyboardAndController(MenuStyleMode style)
+    {
+        var s = new AppSettings { MenuStyle = style, ShowResourceMonitor = true, ShowPowerMenu = true, ShowProfileMenu = false };
+        var config = new MenuConfig { Settings = s };
+        foreach (var name in new[] { "Browsers", "Steam", "Spotify" })
+            config.Root.Children.Add(new MenuNode { Name = name, Type = MenuNodeType.Category, Children = { new MenuNode { Name = name + " A", Type = MenuNodeType.App, AppDetails = new AppItemDetails { Command = "x" } } } });
+        var vm = new RadialMenuViewModel();
+        vm.LoadConfig(config);
+        var invoked = new List<HeaderActionKind>();
+        HeaderActions.Settings = () => s;
+        HeaderActions.CurrentStyle = () => style;
+        HeaderActions.Invoke = invoked.Add;
+        var window = new ConsoleMenuWindow(vm, style) { Width = 1600, Height = 900 };
+        var settingsOpened = false;
+        window.SettingsRequested += () => settingsOpened = true;
+        window.PrepareAndShow();
+        for (var i = 0; i < 4; i++) { System.Threading.Thread.Sleep(60); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+
+        void Press(Key k, PhysicalKey p) { window.KeyPress(k, RawInputModifiers.None, p, null); Dispatcher.UIThread.RunJobs(); }
+        Press(Key.Up, PhysicalKey.ArrowUp);                       // up from the first row: the round buttons (Manage first)
+        Press(Key.Right, PhysicalKey.ArrowRight);                 // Settings
+        Press(Key.Right, PhysicalKey.ArrowRight);                 // Task manager
+        Press(Key.Enter, PhysicalKey.Enter);
+        Assert.Equal(new[] { HeaderActionKind.TaskManager }, invoked);
+        Press(Key.Right, PhysicalKey.ArrowRight);                 // Power
+        Press(Key.Enter, PhysicalKey.Enter);
+        Assert.Equal(new[] { HeaderActionKind.TaskManager, HeaderActionKind.Power }, invoked);
+        window.Close();
+        HeaderActions.Invoke = null;
+    }
+}
+
 public class ProfileCornerLayoutTests
 {
     [AvaloniaFact]

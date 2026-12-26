@@ -18,9 +18,8 @@ public static class UpdateInstaller
             Directory.CreateDirectory(work);
             var zipPath = Path.Combine(work, "update.zip");
 
-            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) })
+            using (var http = RadialLauncher.Infrastructure.Http.HttpFactory.Create(timeout: TimeSpan.FromMinutes(20), userAgent: "RadialLauncher-Updater/1.0"))
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("RadialLauncher-Updater/1.0");
                 using var resp = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
                 resp.EnsureSuccessStatusCode();
                 var total = resp.Content.Headers.ContentLength ?? 0;

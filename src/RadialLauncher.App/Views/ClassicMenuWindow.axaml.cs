@@ -307,6 +307,11 @@ public partial class ClassicMenuWindow : Window
             Grid.SetRow(topBadges, 0);
             Grid.SetRow(iconView, 1);
             Grid.SetRow(cardGrid.Children[2], 2);
+            if (RadialLauncher.App.Controls.ProtonBadge.For(node, _vm.Settings, 0.9) is { } proton)
+            {
+                Grid.SetRow(proton, 0);
+                cardGrid.Children.Add(proton);               // ProtonDB rating of Steam games
+            }
 
             var button = new Button
             {
@@ -319,6 +324,8 @@ public partial class ClassicMenuWindow : Window
                 VerticalContentAlignment = VerticalAlignment.Stretch,
                 Content = cardGrid
             };
+            if (RadialLauncher.App.Services.GameInfoDisplay.Both(node) is { } gameTip)
+                ToolTip.SetTip(button, node.Name + "\n" + gameTip + (RadialLauncher.App.Services.GameInfoDisplay.Summary(node) is { } sum ? "\n\n" + sum : string.Empty));
             button.Classes.Add("tile");
             button.BorderThickness = new Thickness(Math.Clamp(_vm.Settings.ClassicCardBorderWidthPx, 0, 5));
             button.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.ClassicCardCornerRadiusPx, 0, 28));

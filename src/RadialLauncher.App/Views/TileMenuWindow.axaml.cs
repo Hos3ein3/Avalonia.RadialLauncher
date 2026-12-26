@@ -707,6 +707,9 @@ public partial class TileMenuWindow : Window
             tileSurface.Child = new Grid { Children = { coverFill, tileGrid, badge } };
         }
 
+        ProtonBadge.AddTo(tileSurface, node, _vm?.Settings);          // ProtonDB rating of Steam games
+        if (RadialLauncher.App.Services.GameInfoDisplay.Both(node) is { } gameTip)
+            ToolTip.SetTip(tileSurface, node.Name + "\n" + gameTip + (RadialLauncher.App.Services.GameInfoDisplay.Summary(node) is { } sum ? "\n\n" + sum : string.Empty));
         var button = new Button
         {
             Width = tileWidth,

@@ -21,7 +21,7 @@ public sealed class CommandAvailabilityChecker : ICommandAvailabilityChecker
             Core.Models.LaunchType.Flatpak => _platform.IsLinux ? IsCommandAvailable("flatpak") : true,
             Core.Models.LaunchType.DesktopOrUrl => true,
             Core.Models.LaunchType.ShellCommand => true,
-            Core.Models.LaunchType.OpenUrl => true,
+            Core.Models.LaunchType.OpenUrl or Core.Models.LaunchType.OpenBrowser => true,
             Core.Models.LaunchType.OpenResourceMonitor => true,
             Core.Models.LaunchType.EndTask => true,
             Core.Models.LaunchType.OpenGallery => true,

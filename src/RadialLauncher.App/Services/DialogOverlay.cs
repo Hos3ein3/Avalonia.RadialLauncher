@@ -600,6 +600,7 @@ public static class DialogOverlay
             string? button = e.Key switch
             {
                 Key.Escape => "FaceRight",
+                Key.Back when !typing => "FaceRight",          // Backspace = back, as on a browser
                 Key.Left when !typing => "DpadLeft",
                 Key.Right when !typing => "DpadRight",
                 Key.Up when !typing => "DpadUp",

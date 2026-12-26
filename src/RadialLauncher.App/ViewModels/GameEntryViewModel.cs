@@ -29,6 +29,9 @@ public sealed partial class GameEntryViewModel : ObservableObject
     [ObservableProperty] private bool _hidden;
     [ObservableProperty] private IImage? _thumbnail;
 
+    private readonly string? _keptIcon;
+    private readonly string? _keptLogo;
+
     public string SourceLabel => GameSources.DisplayName(_source);
 
     public GameEntryViewModel(GameLibraryEntry entry, Action changed)
@@ -44,6 +47,8 @@ public sealed partial class GameEntryViewModel : ObservableObject
         _arguments = entry.Arguments;
         _workingDirectory = entry.WorkingDirectory;
         _artworkPath = entry.ArtworkPath;
+        _keptIcon = entry.IconPath;
+        _keptLogo = entry.LogoPath;
         _hidden = entry.Hidden;
         _thumbnail = LoadThumbnail(entry.ArtworkPath);
         _loading = false;
@@ -60,6 +65,8 @@ public sealed partial class GameEntryViewModel : ObservableObject
         Arguments = string.IsNullOrWhiteSpace(Arguments) ? null : Arguments,
         WorkingDirectory = string.IsNullOrWhiteSpace(WorkingDirectory) ? null : WorkingDirectory.Trim(),
         ArtworkPath = string.IsNullOrWhiteSpace(ArtworkPath) ? null : ArtworkPath.Trim(),
+        IconPath = _keptIcon,
+        LogoPath = _keptLogo,
         Hidden = Hidden,
         UserEdited = _userEdited
     };
