@@ -68,6 +68,9 @@ public sealed partial class AppCoordinator
                 foreach (var c in n.Children) Walk(c);
             }
             Walk(_currentConfig.Root);
+            // the Store's games too: gg.deals gives prices only, so their description, genres, rating... come from RAWG (kept in gameinfo.json)
+            if (settings.ShowStore)
+                refs.InsertRange(0, StoreGameRefs(refs));
             if (refs.Count == 0)
             {
                 if (changed)
@@ -121,6 +124,11 @@ public sealed partial class AppCoordinator
             _gameDataBusy = false;
         }
     }
+
+    /// <summary>The Store's games (up to 150) as game references, so RAWG is asked about them first; games already in <paramref name="known"/> are left out.</summary>
+    public static List<GameRef> StoreGameRefs(IReadOnlyCollection<GameRef> known) =>
+        DealCache.AllDeals().Where(d => !string.IsNullOrWhiteSpace(d.Title) && !known.Any(r => r.SteamAppId == d.AppId))
+            .Take(150).Select(d => new GameRef(d.Title, d.AppId)).ToList();
 
     /// <summary>"Refresh game information" in the item menu: asks ProtonDB, RAWG and Steam again about this one game and shows the new facts.</summary>
     private async Task RefreshGameInformationAsync(MenuNode node)

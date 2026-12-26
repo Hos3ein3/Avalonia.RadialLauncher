@@ -70,6 +70,16 @@ public partial class App : Application
                 var logger = _services.GetRequiredService<ILogger<App>>();
 
                 await coordinator.InitializeAsync();
+                try
+                {
+                    var dir = _services.GetRequiredService<IPlatformService>().GetAppDataDirectory();
+                    if (CrashRecovery.ConsumeBrowserCrash(dir) && coordinator.CurrentSettings.BrowserMode == RadialLauncher.Core.Models.BrowserMode.Embedded)
+                    {
+                        coordinator.CurrentSettings.BrowserMode = RadialLauncher.Core.Models.BrowserMode.AppWindow;     // safe mode: the web engine crashed
+                        crashLog.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Warning, "The built-in web engine crashed; the browser now opens in an app window (Settings → Features & System).");
+                    }
+                }
+                catch { }
                 var splashDone = StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>(), _services.GetService<ICapabilityService>()?.ResolveEffectiveStyle(coordinator.CurrentSettings.MenuStyle));
 
                 var trayInitialized = trayService.TryInitialize(

@@ -70,6 +70,8 @@ public static class ProtonDbCache
     /// <summary>The Steam app id of an item that launches a Steam game (steam://rungameid/620), or null.</summary>
     public static string? SteamAppIdOf(MenuNode? node)
     {
+        if (!string.IsNullOrWhiteSpace(node?.SteamAppIdHint))
+            return node.SteamAppIdHint;
         var cmd = node?.AppDetails?.Command;
         if (string.IsNullOrWhiteSpace(cmd))
             return null;

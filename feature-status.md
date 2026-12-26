@@ -290,8 +290,12 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 
 - **macOS web view crash**: the package's macOS web view runs every page script through an injected helper that returns nothing and then dereferences that result in a native callback, so *any* script crashed the app (`NullReferenceException` in `MacCatalystWebViewCore`). The built-in browser now never runs scripts on macOS (`IWebEngine.SupportsScripts`): the title comes from `WKWebView.Title`, and zoom, find in page, print and scripted scrolling are unavailable there (a notice says so; the page, tabs, bookmarks and the rest work; the gamepad mouse scrolls). Windows (WebView2) runs scripts as before.
 
+- **Safer error handling**: a UI-thread error never closes the app (it shows the error screen and keeps running); unobserved task errors are swallowed after logging; a fatal crash writes the report and **relaunches the app** (`--recovered`, at most 3 times in 2 minutes so a crash at startup cannot loop) and the next start shows what happened. When the crash came from the web engine, the built-in browser switches to an app window (safe mode; change it back in Features & System).
+- **Store game information**: gg.deals only gives prices, so the description, genres, rating and release date of Store games come from RAWG (asked once per game, kept in `gameinfo.json`, up to 150 games per background refresh; also done by "Fetch prices"). Store tiles/details show it like library games (and ProtonDB ratings by Steam id).
+- **Diagnostics → Saved files**: "Scan saved files" lists what the app keeps in its data folder by kind (logs, icon cache, game covers, site icons, art you picked, game information, ProtonDB, Store prices, browser data, recent list) with sizes, and a separate **Clear** button (with confirmation, controller friendly) for each; settings, profiles and sounds are listed but never cleared.
 
 
+- Store games are now read from RAWG **first** in each background run (before library games), and their facts (rating, Metacritic, developer, time to beat) are shown beside the price instead of being hidden by it.
 
 
 
