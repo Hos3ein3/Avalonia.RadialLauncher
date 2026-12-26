@@ -1,5 +1,7 @@
 # Publishing a new version of RadialLauncher on GitHub
 
+> How the in-app updater finds and installs a release: see [UPDATER.md](UPDATER.md).
+
 ## How to bump the version (the short version)
 The app's version lives in one line of `src/RadialLauncher.App/RadialLauncher.App.csproj`:
 

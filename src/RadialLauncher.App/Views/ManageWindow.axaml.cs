@@ -86,6 +86,10 @@ public partial class ManageWindow : Window
             GalleryPanelView.Load(_vm.PlatformService, null);
             MediaFoldersPanelView.Load(_vm.PlatformService);
             MediaFoldersPanelView.Changed += () => { _vm.NotifySplashAssetsModified(); };
+            void LoadThemeMedia() => ThemeMediaPanelView.Load(_vm.ThemeMedia, _vm.PlatformService, () => _vm.BuildCurrentConfig().Settings, _vm.MenuStyle);
+            ThemeMediaPanelView.Changed += _vm.MarkThemeMediaChanged;
+            _vm.ControllerRemapReloaded += LoadThemeMedia;
+            LoadThemeMedia();
             void LoadSaver() => ScreenSaverPanelView.Load(_vm.ScreenSaver, ScreenSaverHost.Current);
             ScreenSaverPanelView.Changed += _vm.MarkScreenSaverChanged;
             ScreenSaverPanelView.FolderProvider = () => SplashAssetsService.MediaFolders.ScreenSaver(_vm.PlatformService);

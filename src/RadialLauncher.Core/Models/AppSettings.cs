@@ -227,6 +227,8 @@ public sealed class AppSettings
     public Dictionary<string, List<string>> HiddenSystemCategoriesByStyle { get; set; } = new();
     /// <summary>Order of the items inside each built-in category (key = category key, value = item names), set in the Menu editor.</summary>
     public Dictionary<string, List<string>> BuiltInItemOrder { get; set; } = new();
+    /// <summary>Per-theme startup splash, sounds and loading screen (key = menu style name). Missing = use the general settings.</summary>
+    public Dictionary<string, ThemeMediaSettings> ThemeMedia { get; set; } = new();
     public string SplashAnimationId { get; set; } = SplashAnimations.AppId;
     public List<string> RemovedSplashAssets { get; set; } = new();
     public string NavRightKey { get; set; } = "Right";
@@ -446,6 +448,8 @@ public sealed class AppSettings
         LoadingScreenSeconds = Math.Clamp(LoadingScreenSeconds <= 0 ? 15 : LoadingScreenSeconds, 3, 120);
         HiddenSystemCategoriesByStyle ??= new Dictionary<string, List<string>>();
         BuiltInItemOrder ??= new Dictionary<string, List<string>>();
+        ThemeMedia ??= new Dictionary<string, ThemeMediaSettings>();
+        foreach (var tm in ThemeMedia.Values) tm?.Normalize();
         if (string.IsNullOrWhiteSpace(SplashAnimationId))
             SplashAnimationId = SplashAnimations.AppId;
         NavRightKey = string.IsNullOrWhiteSpace(NavRightKey) ? "Right" : NavRightKey.Trim();
@@ -670,6 +674,7 @@ public sealed class AppSettings
         MenuOrderPerTheme = MenuOrderPerTheme,
         HiddenSystemCategoriesByStyle = (HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
         BuiltInItemOrder = (BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
+        ThemeMedia = (ThemeMedia ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone()),
         SplashAnimationId = SplashAnimationId,
         RemovedSplashAssets = new List<string>(RemovedSplashAssets),
         NavRightKey = NavRightKey,

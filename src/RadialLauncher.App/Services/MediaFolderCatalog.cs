@@ -20,6 +20,8 @@ public static class MediaFolderCatalog
                 SplashAssetsService.MediaFolders.Gallery(platform), true, true, any),
             new("screensaver", "Screen saver", "Pictures for the screen saver slideshow.",
                 SplashAssetsService.MediaFolders.ScreenSaver(platform), true, true, SplashAssetsService.ImageFilePatterns),
+            new("themes", "Theme media", "Videos, pictures and sounds you chose for a single theme in Settings → Themes (startup, loading and background sound).",
+                SplashAssetsService.MediaFolders.Themes(platform), false, false, any),
             new("menu-sound", "Menu background sound", "Sounds you can loop while the menu is open.",
                 SplashAssetsService.MediaFolders.MenuSound(platform), false, false, SplashAssetsService.AudioFilePatterns),
         };

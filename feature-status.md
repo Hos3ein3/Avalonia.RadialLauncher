@@ -158,6 +158,14 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - **Built-in icons**: 22 new drawn icons for HTPC / gaming hardware (remote, popcorn, clapperboard, projector, soundbar, graphics card, RAM, controller, handheld, VR headset, broadcast, library, vinyl, screenshot, screen record, favourites folder, ultrawide screen, speaker, RGB, leaderboard, living room, D-pad, face buttons, analog stick, streaming stick). Holes use the `F0` (even-odd) fill rule. A test checks every icon parses and stays inside the 24x24 grid.
 - **Menu editor**: Live preview now shows Task manager, Gallery and (with an empty library) Games when enabled. The order of the built-in categories follows their position in the tree for all ten; the **items inside** a built-in category (for example Task manager → Consumption / Applications, Power entries) are ordered with *Move item up / down* when the category is selected (`AppSettings.BuiltInItemOrder`).
 
+## 19. Per-theme startup, loading & sounds
+- **Status**: Implemented; resolver and panel are headless-tested. Video/sound playback on Windows/Linux needs real-device testing.
+- **Where**: Settings → Themes → *Startup, loading & sounds* (`Controls/ThemeMediaPanel.cs`). Pick a theme, then choose: startup (general / nothing / video / picture / built-in animation), startup sound (general / none / random / a file), loading screen (general / off / on, animation, longest wait) and background sound (general / none / a file). Preview and Reset buttons.
+- **How**: `AppSettings.ThemeMedia` (key = menu style) → `ThemeMediaResolver.Resolve` mixes the theme's own choices with the general settings (Features & System) and the older per-console video/sound; a missing file falls back to the general choice. Used by the startup splash, the loading screen and the background-sound watcher. Files chosen for a theme are copied to `myMedia/themes`.
+
+## 20. Updater documentation
+- [docs/UPDATER.md](docs/UPDATER.md) explains what the user sees, the check, asset choice, download, helper scripts, what is kept, security notes and troubleshooting.
+
 ## 15. Localization
 - **Status**: Partially localized
 - **How it works**:

@@ -12,6 +12,7 @@ Everything in the app, including Settings, prompts and the on-screen keyboard, c
 - **13 console and launcher styles** plus the classic ones: PS5, PS4, PS3 (XMB), Xbox One, Xbox 360, Xbox app, Steam, Epic, GOG, EA, Battle.net, Rockstar, Ubisoft, and **Radial, Classic, Windows 8 Tiles, Carousel, Spotlight, Dock bar, Corner dock**.
 - Cover art where the theme supports it (PS5, Xbox One, tiles, carousel, Steam-like themes); icons everywhere else. Each theme has its own animation, optional startup video and sound, and its own menu order.
 - Theme, opacity, blur, UI scale, fonts per language and target screen are all in Settings.
+- **Per-theme startup, loading and sounds** (Settings → Themes → *Startup, loading & sounds*): each theme can have its own startup splash (video, picture or built-in animation) with its own sound, loading screen and looping background sound. Anything left on "Use the general setting" follows Features & System.
 
 ### Controller everywhere
 - D-pad / left stick to move, **A** to press, **B** to go back, **LB/RB** to switch tabs, right stick to scroll.
@@ -39,7 +40,7 @@ Steam, Epic, Rockstar and friends sign you out at random. Settings → Credentia
 If something goes wrong, a controller-friendly screen shows exactly what would be shared and lets you **send it to the developer** (a pre-filled GitHub issue; nothing is sent automatically). Logs are deleted after 10 days and kept under 25 MB.
 
 ### Updates
-Settings → Updates checks GitHub releases, downloads the zip for your OS, installs it, restarts and **opens Settings once** after the update. See [docs/UPDATING.md](docs/UPDATING.md).
+Settings → Updates checks GitHub releases, downloads the zip for your OS, installs it, restarts and **opens Settings once** after the update. How it works: [docs/UPDATER.md](docs/UPDATER.md). How to publish a release: [docs/UPDATING.md](docs/UPDATING.md).
 
 ---
 
@@ -52,6 +53,7 @@ Each feature keeps its own folder under `Assets/myMedia` (in your user data fold
 | `myMedia` | Startup splash images, sounds and videos, confirmation pages |
 | `myMedia/gallery` | Gallery menu category (sub-folders become menu folders) |
 | `myMedia/screensaver` | Screen saver slideshow pictures |
+| `myMedia/themes` | Videos, pictures and sounds chosen for one theme (Settings → Themes) |
 | `myMedia/menu-sound` | Background sound looped while the menu is open |
 
 Uploads are kept outside the program folder, so updating the app never deletes them.

@@ -1314,6 +1314,9 @@
                   </ScrollViewer>
                 </TabItem>
 
+                <TabItem Header="Startup, loading &amp; sounds">
+                  <controls:ThemeMediaPanel x:Name="ThemeMediaPanelView" />
+                </TabItem>
                 <TabItem Header="Corner Docks">
                   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
                     <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">

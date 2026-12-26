@@ -14,45 +14,47 @@ public partial class StartupSplashWindow : Window
         InitializeComponent();
     }
 
-    /// <summary>Starts the splash; the task completes when the image / animation / video has finished (sound does not hold anything back).</summary>
-    public static Task ShowIfAvailable(AppSettings settings, IPlatformService? platform = null)
+    /// <summary>
+    /// Starts the splash for the given theme (default: the menu style in use); the task completes when the image / animation / video has
+    /// finished (sound does not hold anything back). A theme's own choices (Settings → Themes) win, otherwise the general settings apply.
+    /// </summary>
+    public static Task ShowIfAvailable(AppSettings settings, IPlatformService? platform = null, MenuStyleMode? style = null)
     {
-        if (!settings.EnableSplashImage && !settings.EnableSplashSound && !settings.EnableSplashAnimation && !settings.EnableSplashVideo)
+        var fx = ThemeMediaResolver.Resolve(settings, style ?? settings.MenuStyle);
+        if (fx.Startup == EffectiveStartupKind.None && fx.StartupSound == EffectiveSoundKind.None)
             return Task.CompletedTask;
 
-        if (settings.EnableSplashSound)
+        switch (fx.StartupSound)
         {
-            var sounds = SplashAssetsService.GetAssets(isImage: false, settings.RemovedSplashAssets, platform);
-            if (sounds.Count > 0)
-            {
-                var pickedSound = sounds[Random.Shared.Next(sounds.Count)];
-                SplashAssetsService.PlayAssetSoundAsync(pickedSound);
-            }
+            case EffectiveSoundKind.Random:
+                var sounds = SplashAssetsService.GetAssets(isImage: false, settings.RemovedSplashAssets, platform);
+                if (sounds.Count > 0)
+                    SplashAssetsService.PlayAssetSoundAsync(sounds[Random.Shared.Next(sounds.Count)]);
+                break;
+            case EffectiveSoundKind.File:
+                SplashAssetsService.PlayAssetSoundAsync(new SplashAssetItem(Path.GetFileName(fx.StartupSoundPath), false, false, null, fx.StartupSoundPath));
+                break;
         }
 
-        if (settings.EnableSplashVideo)
-        {
-            // A video chosen in the theme's own settings wins over the general one.
-            var themeVideo = ConsoleStyles.IsConsole(settings.MenuStyle) ? settings.ConsoleStyleFor(settings.MenuStyle).StartupVideoPath : null;
-            var video = !string.IsNullOrWhiteSpace(themeVideo) && File.Exists(themeVideo) ? themeVideo : settings.SplashVideoPath;
-            if (SplashVideoWindow.TryPlay(video))
-                return SplashVideoWindow.LastPlayback;
-        }
+        if (fx.Startup == EffectiveStartupKind.Video && SplashVideoWindow.TryPlay(fx.VideoPath))
+            return SplashVideoWindow.LastPlayback;
 
-        if (settings.EnableSplashAnimation)
-        {
-            return SplashAnimationWindow.Play(settings);
-        }
+        if (fx.Startup == EffectiveStartupKind.Animation)
+            return SplashAnimationWindow.Play(settings, fx.AnimationId == SplashAnimations.ThemeId
+                ? (SplashAnimations.All.FirstOrDefault(a => a.Style == (style ?? settings.MenuStyle)) ?? SplashAnimations.All[0]).Id
+                : fx.AnimationId);
 
-        if (!settings.EnableSplashImage)
+        if (fx.Startup is not (EffectiveStartupKind.Image or EffectiveStartupKind.Video))
             return Task.CompletedTask;
+
+        if (!string.IsNullOrWhiteSpace(fx.ImagePath) && File.Exists(fx.ImagePath))
+            return ShowBitmapSplash(new SplashAssetItem(Path.GetFileName(fx.ImagePath), false, true, null, fx.ImagePath), settings);
 
         var images = SplashAssetsService.GetAssets(isImage: true, settings.RemovedSplashAssets, platform);
         if (images.Count == 0)
             return Task.CompletedTask;
 
-        var pickedImage = images[Random.Shared.Next(images.Count)];
-        return ShowBitmapSplash(pickedImage, settings);
+        return ShowBitmapSplash(images[Random.Shared.Next(images.Count)], settings);
     }
 
     public static void ShowSpecificAsset(

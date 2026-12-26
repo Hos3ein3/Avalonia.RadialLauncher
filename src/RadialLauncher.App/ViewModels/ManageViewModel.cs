@@ -909,6 +909,8 @@ public partial class ManageViewModel : ObservableObject
 
     private Dictionary<string, List<string>> _hiddenByStyle = new();
     private Dictionary<string, List<string>> _builtInItemOrder = new();
+    public Dictionary<string, ThemeMediaSettings> ThemeMedia { get; private set; } = new();
+    public void MarkThemeMediaChanged() => MarkDirty();
 
     /// <summary>One row per built-in category in the Menu editor: show it at all, and show it in the selected theme.</summary>
     public ObservableCollection<SystemCategoryToggle> SystemCategoryToggles { get; } = new();
@@ -1653,6 +1655,7 @@ public partial class ManageViewModel : ObservableObject
         var s = config.Settings;
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         _builtInItemOrder = (s.BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        ThemeMedia = (s.ThemeMedia ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone());
         ControllerRemap = (s.ControllerRemap ?? new ControllerRemapSettings()).Clone();
         ControllerRemap.EnsureDefaults();
         ScreenSaver = (s.ScreenSaver ?? new ScreenSaverSettings()).Clone();
@@ -3638,6 +3641,7 @@ public partial class ManageViewModel : ObservableObject
         settings.ScreenSaver = ScreenSaver.Clone();
         settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.BuiltInItemOrder = _builtInItemOrder.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        settings.ThemeMedia = ThemeMedia.Where(k => !k.Value.IsDefault).ToDictionary(k => k.Key, k => k.Value.Clone());
         settings.Normalize();
 
         var styleOrders = MenuOrderService.CloneAll(_styleOrders);

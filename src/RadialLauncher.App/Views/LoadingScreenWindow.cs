@@ -14,7 +14,7 @@ public sealed class LoadingScreenWindow : Window
 {
     public event Action? Dismissed;
 
-    public LoadingScreenWindow(AppSettings settings, string appName)
+    public LoadingScreenWindow(AppSettings settings, string appName, MenuStyleMode? styleOverride = null, string? animationId = null)
     {
         Title = "RadialLauncher — loading";
         SystemDecorations = SystemDecorations.None;
@@ -27,8 +27,8 @@ public sealed class LoadingScreenWindow : Window
         Focusable = true;
 
         // The theme decides the look: consoles and launchers use their own animation and palette, the other menus the app's own.
-        var style = settings.MenuStyle;
-        var chosen = SplashAnimations.FindLoading(settings.LoadingScreenAnimationId);
+        var style = styleOverride ?? settings.MenuStyle;
+        var chosen = SplashAnimations.FindLoading(animationId ?? settings.LoadingScreenAnimationId);
         var info = chosen.Id == SplashAnimations.ThemeId
             ? SplashAnimations.All.FirstOrDefault(a => a.Style == style) ?? SplashAnimations.All[0]
             : chosen;

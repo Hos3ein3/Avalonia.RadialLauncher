@@ -108,6 +108,8 @@ public static class SplashAssetsService
         public const string GalleryName = "gallery";
         public const string ScreenSaverName = "screensaver";
         public const string MenuSoundName = "menu-sound";
+        public const string ThemesName = "themes";
+        public static string Themes(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), ThemesName);
         public static string Gallery(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), GalleryName);
         public static string ScreenSaver(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), ScreenSaverName);
         public static string MenuSound(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), MenuSoundName);

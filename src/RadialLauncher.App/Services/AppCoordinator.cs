@@ -2005,11 +2005,10 @@ public sealed class AppCoordinator
             string? path = null;
             if (IsAnyMenuVisible() && _loadingWindow?.IsVisible != true)
             {
-                var effective = _capabilities.ResolveEffectiveStyle(s.MenuStyle);
-                if (ConsoleStyles.IsConsole(effective) && s.ConsoleStyleFor(effective).BackgroundSoundPath is { Length: > 0 } themed && File.Exists(themed))
-                    path = themed;
-                else if (s.EnableMenuBackgroundSound && SplashAssetsService.ResolveUserFile(s.MenuBackgroundSoundPath, _platform) is { Length: > 0 } mine && File.Exists(mine))
-                    path = mine;
+                // a theme's own sound (Settings → Themes) wins over the general one; a saved path that moved is found again by name
+                var bg = EffectiveThemeMedia(f => File.Exists(SplashAssetsService.ResolveUserFile(f, _platform))).BackgroundSoundPath;
+                if (!string.IsNullOrWhiteSpace(bg))
+                    path = SplashAssetsService.ResolveUserFile(bg, _platform);
             }
 
             if (path is null)
@@ -2026,13 +2025,17 @@ public sealed class AppCoordinator
     }
 
     // ── Loading screen after launching an app ──
+    private EffectiveThemeMedia EffectiveThemeMedia(Func<string, bool>? exists = null) =>
+        ThemeMediaResolver.Resolve(_currentConfig.Settings, _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle), exists);
+
     private LoadingScreenWindow? _loadingWindow;
     private CancellationTokenSource? _loadingCts;
 
     private void ShowLoadingScreen(string appName)
     {
         HideLoadingScreen();
-        var window = new LoadingScreenWindow(_currentConfig.Settings, appName);
+        var fx = EffectiveThemeMedia();
+        var window = new LoadingScreenWindow(_currentConfig.Settings, appName, _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle), fx.LoadingAnimationId);
         _loadingWindow = window;
         _loadingCts = new CancellationTokenSource();
         var cts = _loadingCts;
@@ -2061,7 +2064,7 @@ public sealed class AppCoordinator
             return;
 
         var started = DateTime.UtcNow;
-        var seconds = Math.Clamp(_currentConfig.Settings.LoadingScreenSeconds, 3, 120);
+        var seconds = EffectiveThemeMedia().LoadingSeconds;
         await AppAppearanceWatcher.WaitAsync(baseline, exeName, TimeSpan.FromSeconds(seconds), cts.Token);
 
         // keep the page up a moment so it never just flashes
@@ -2436,7 +2439,7 @@ public sealed class AppCoordinator
         }
         else
         {
-            var wantLoading = _currentConfig.Settings.ShowLoadingScreen &&
+            var wantLoading = EffectiveThemeMedia().LoadingEnabled &&
                               node.AppDetails.LaunchType is LaunchType.Executable or LaunchType.Flatpak or LaunchType.DesktopOrUrl or LaunchType.ShellCommand;
             HashSet<int>? baseline = null;
             if (wantLoading)
