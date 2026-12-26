@@ -1143,6 +1143,8 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private int _gamepadMouseScrollSpeed = 3;
     [ObservableProperty] private bool _gamepadMouseInvertY;
     [ObservableProperty] private bool _gamepadMouseDpadArrows = true;
+    [ObservableProperty] private bool _gamepadMouseAlwaysOn;
+    [ObservableProperty] private string _gamepadMouseExceptPrograms = "steam, steamwebhelper";
     [ObservableProperty] private string _oskLayout = "EN";
     public IReadOnlyList<GamepadStickChoice> GamepadMouseStickOptions { get; } = Enum.GetValues<GamepadStickChoice>();
     public IReadOnlyList<string> OskLayoutOptions { get; } = ["EN", "NL", "IT", "FA"];
@@ -1473,7 +1475,9 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private bool _hideTaskbarWhileMenuOpen = true;
     [ObservableProperty] private int _inputHintsScalePercent = 100;
     [ObservableProperty] private int _batteryScalePercent = 150;
+    [ObservableProperty] private int _statusLineScalePercent = 100;
     partial void OnBatteryScalePercentChanged(int value) => MarkDirty();
+    partial void OnStatusLineScalePercentChanged(int value) => MarkDirty();
     partial void OnHideTaskbarWhileMenuOpenChanged(bool value) => MarkDirty();
     partial void OnInputHintsScalePercentChanged(int value) => MarkDirty();
 
@@ -1958,6 +1962,8 @@ public partial class ManageViewModel : ObservableObject
         _gamepadMouseScrollSpeed = s.GamepadMouseScrollSpeed;
         _gamepadMouseInvertY = s.GamepadMouseInvertY;
         _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
+        _gamepadMouseAlwaysOn = s.GamepadMouseAlwaysOn;
+        _gamepadMouseExceptPrograms = s.GamepadMouseExceptPrograms ?? string.Empty;
         _oskLayout = s.OskLayout;
         OskToggleChord = s.OskToggleChord ?? string.Empty;
         _highContrastTheme = s.HighContrastTheme;
@@ -1985,6 +1991,7 @@ public partial class ManageViewModel : ObservableObject
         _hideTaskbarWhileMenuOpen = s.HideTaskbarWhileMenuOpen;
         _inputHintsScalePercent = s.InputHintsScalePercent;
         _batteryScalePercent = s.BatteryScalePercent;
+        _statusLineScalePercent = s.StatusLineScalePercent;
         GameSafeExecutables.Clear();
         foreach (var exe in s.GameSafeExecutables)
         {
@@ -2867,6 +2874,8 @@ public partial class ManageViewModel : ObservableObject
     partial void OnGamepadMouseScrollSpeedChanged(int value) => MarkDirty();
     partial void OnGamepadMouseInvertYChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseDpadArrowsChanged(bool value) => MarkDirty();
+    partial void OnGamepadMouseAlwaysOnChanged(bool value) => MarkDirty();
+    partial void OnGamepadMouseExceptProgramsChanged(string value) => MarkDirty();
     partial void OnOskLayoutChanged(string value) => MarkDirty();
     partial void OnHighContrastThemeChanged(bool value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
     partial void OnColorBlindAccentChanged(ColorBlindAccentPreset value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
@@ -3747,6 +3756,8 @@ public partial class ManageViewModel : ObservableObject
             GamepadMouseScrollSpeed = GamepadMouseScrollSpeed,
             GamepadMouseInvertY = GamepadMouseInvertY,
             GamepadMouseDpadArrows = GamepadMouseDpadArrows,
+            GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+            GamepadMouseExceptPrograms = GamepadMouseExceptPrograms ?? string.Empty,
             OskLayout = OskLayout,
             OskToggleChord = OskToggleChord,
             HighContrastTheme = HighContrastTheme,
@@ -3773,6 +3784,7 @@ public partial class ManageViewModel : ObservableObject
             HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
             InputHintsScalePercent = InputHintsScalePercent,
             BatteryScalePercent = BatteryScalePercent,
+            StatusLineScalePercent = StatusLineScalePercent,
             GameSafeExecutables = GameSafeExecutables.ToList()
         };
         ApplyExtrasToSettings(settings);

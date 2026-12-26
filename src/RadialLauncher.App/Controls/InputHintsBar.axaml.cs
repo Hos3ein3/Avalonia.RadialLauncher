@@ -187,16 +187,16 @@ public partial class InputHintsBar : UserControl
         {
             var f = hints / 100.0;
             HintsHost.LayoutTransform = new ScaleTransform(f, f);
-            ProfileChipHost.LayoutTransform = new ScaleTransform(Math.Min(f, 1.2), Math.Min(f, 1.2));
         }
+        var chip = Math.Clamp(s.StatusLineScalePercent <= 0 ? 100 : s.StatusLineScalePercent, 50, 300) / 100.0;
+        ProfileChipHost.LayoutTransform = new ScaleTransform(chip, chip);
 
         RefreshProfileChip(s, hints > 0);
 
         BatteryHost.IsVisible = battery > 0;
         if (battery > 0)
         {
-            // Never smaller than 1.3x the hints, even when the sliders say otherwise.
-            var f = Math.Max(battery / 100.0, hints > 0 ? (hints / 100.0) * 1.3 : 0);
+            var f = battery / 100.0;
             BatteryHost.LayoutTransform = new ScaleTransform(f, f);
         }
     }

@@ -292,6 +292,8 @@ public sealed class AppSettings
     public string SteamGridDbApiKey { get; set; } = string.Empty;
     /// <summary>Size of the battery card (controllers + laptop). 0 hides it. It is always drawn at least 1.3x the hints.</summary>
     public int BatteryScalePercent { get; set; } = 150;
+    /// <summary>Size of the one-line status (user, profile, game, mapper) at the bottom of the menu.</summary>
+    public int StatusLineScalePercent { get; set; } = 100;
     /// <summary>Hide the OS taskbar / panel while a full-screen menu is open (Windows and Linux).</summary>
     public bool HideTaskbarWhileMenuOpen { get; set; } = true;
     public string ActiveControllerProfileKey { get; set; } = "Xbox";
@@ -330,6 +332,19 @@ public sealed class AppSettings
     public int GamepadMouseScrollSpeed { get; set; } = 3;
     public bool GamepadMouseInvertY { get; set; }
     public bool GamepadMouseDpadArrows { get; set; } = true;
+    /// <summary>The stick moves the cursor all the time (while no launcher menu is open), without the toggle chord.</summary>
+    public bool GamepadMouseAlwaysOn { get; set; }
+    /// <summary>Programs where the controller is left alone (comma or line separated, e.g. "steam, steamwebhelper"): no cursor, no mouse mode.</summary>
+    public string GamepadMouseExceptPrograms { get; set; } = "steam, steamwebhelper";
+    public bool IsGamepadMouseExcepted(string? program)
+    {
+        if (string.IsNullOrWhiteSpace(program) || string.IsNullOrWhiteSpace(GamepadMouseExceptPrograms))
+            return false;
+        var fg = ControllerRemapSettings.NormalizeProgram(program);
+        return GamepadMouseExceptPrograms.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(ControllerRemapSettings.NormalizeProgram)
+            .Any(x => string.Equals(x, fg, StringComparison.OrdinalIgnoreCase));
+    }
     public string OskLayout { get; set; } = "EN";
     /// <summary>Controller buttons held together to open / close the virtual keyboard (empty = only from gamepad mouse mode).</summary>
     public string OskToggleChord { get; set; } = string.Empty;
@@ -494,6 +509,7 @@ public sealed class AppSettings
         GameControllerProfiles ??= new List<GameControllerProfile>();
         SteamGridDbApiKey = SteamGridDbApiKey?.Trim() ?? string.Empty;
         BatteryScalePercent = Math.Clamp(BatteryScalePercent, 0, 300);
+        StatusLineScalePercent = Math.Clamp(StatusLineScalePercent <= 0 ? 100 : StatusLineScalePercent, 50, 300);
         ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty;
         ControllerChords ??= new Dictionary<string, ControllerChordSettings>();
         Controllers ??= new List<ControllerIdentity>();
@@ -735,6 +751,7 @@ public sealed class AppSettings
         GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher,
         SteamGridDbApiKey = SteamGridDbApiKey,
         BatteryScalePercent = BatteryScalePercent,
+        StatusLineScalePercent = StatusLineScalePercent,
         HideTaskbarWhileMenuOpen = HideTaskbarWhileMenuOpen,
         ActiveControllerProfileKey = ActiveControllerProfileKey,
         ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles),
@@ -752,6 +769,8 @@ public sealed class AppSettings
         GamepadMouseScrollSpeed = GamepadMouseScrollSpeed,
         GamepadMouseInvertY = GamepadMouseInvertY,
         GamepadMouseDpadArrows = GamepadMouseDpadArrows,
+        GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+        GamepadMouseExceptPrograms = GamepadMouseExceptPrograms,
         OskLayout = OskLayout,
         OskToggleChord = OskToggleChord,
         EnableOnScreenKeyboard = EnableOnScreenKeyboard,
