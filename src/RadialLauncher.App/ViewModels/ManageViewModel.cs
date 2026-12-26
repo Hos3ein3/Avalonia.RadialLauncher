@@ -1144,6 +1144,11 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private bool _gamepadMouseInvertY;
     [ObservableProperty] private bool _gamepadMouseDpadArrows = true;
     [ObservableProperty] private bool _gamepadMouseAlwaysOn;
+    [ObservableProperty] private bool _enableTouchpadMouse;
+    [ObservableProperty] private double _touchpadMouseSensitivity = 1.0;
+    [ObservableProperty] private bool _touchpadTapToClick = true;
+    [ObservableProperty] private bool _touchpadTwoFingerRightClick = true;
+    [ObservableProperty] private bool _touchpadPressRightSide = true;
     [ObservableProperty] private string _gamepadMouseExceptPrograms = "steam, steamwebhelper";
     [ObservableProperty] private string _oskLayout = "EN";
     public IReadOnlyList<GamepadStickChoice> GamepadMouseStickOptions { get; } = Enum.GetValues<GamepadStickChoice>();
@@ -1963,6 +1968,11 @@ public partial class ManageViewModel : ObservableObject
         _gamepadMouseInvertY = s.GamepadMouseInvertY;
         _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
         _gamepadMouseAlwaysOn = s.GamepadMouseAlwaysOn;
+        _enableTouchpadMouse = s.EnableTouchpadMouse;
+        _touchpadMouseSensitivity = s.TouchpadMouseSensitivity;
+        _touchpadTapToClick = s.TouchpadTapToClick;
+        _touchpadTwoFingerRightClick = s.TouchpadTwoFingerRightClick;
+        _touchpadPressRightSide = s.TouchpadPressRightSide;
         _gamepadMouseExceptPrograms = s.GamepadMouseExceptPrograms ?? string.Empty;
         _oskLayout = s.OskLayout;
         OskToggleChord = s.OskToggleChord ?? string.Empty;
@@ -2875,6 +2885,11 @@ public partial class ManageViewModel : ObservableObject
     partial void OnGamepadMouseInvertYChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseDpadArrowsChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseAlwaysOnChanged(bool value) => MarkDirty();
+    partial void OnEnableTouchpadMouseChanged(bool value) => MarkDirty();
+    partial void OnTouchpadMouseSensitivityChanged(double value) => MarkDirty();
+    partial void OnTouchpadTapToClickChanged(bool value) => MarkDirty();
+    partial void OnTouchpadTwoFingerRightClickChanged(bool value) => MarkDirty();
+    partial void OnTouchpadPressRightSideChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseExceptProgramsChanged(string value) => MarkDirty();
     partial void OnOskLayoutChanged(string value) => MarkDirty();
     partial void OnHighContrastThemeChanged(bool value) { MarkDirty(); ApplyLiveAccessibilityAndFonts(); }
@@ -3757,6 +3772,11 @@ public partial class ManageViewModel : ObservableObject
             GamepadMouseInvertY = GamepadMouseInvertY,
             GamepadMouseDpadArrows = GamepadMouseDpadArrows,
             GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+            EnableTouchpadMouse = EnableTouchpadMouse,
+            TouchpadMouseSensitivity = TouchpadMouseSensitivity,
+            TouchpadTapToClick = TouchpadTapToClick,
+            TouchpadTwoFingerRightClick = TouchpadTwoFingerRightClick,
+            TouchpadPressRightSide = TouchpadPressRightSide,
             GamepadMouseExceptPrograms = GamepadMouseExceptPrograms ?? string.Empty,
             OskLayout = OskLayout,
             OskToggleChord = OskToggleChord,

@@ -31,6 +31,8 @@ public sealed class GamepadInputService : IGamepadInputService
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
+    public event Action<double, double>? TouchpadMoved;
+    public event Action<int>? TouchpadTapped;
     public event Action<string>? ButtonReleased;
     public string ActiveBackendName { get; private set; } = "None";
 
@@ -324,6 +326,7 @@ public sealed class GamepadInputService : IGamepadInputService
     private delegate int SdlGameControllerRumbleFn(nint ctrl, ushort lowFreq, ushort highFreq, uint durationMs);
     private delegate void SdlPumpEventsFn();
     private delegate int SdlGetAttachedFn(nint ctrl);
+    private delegate int SdlGetTouchpadFingerFn(nint ctrl, int touchpad, int finger, out byte state, out float x, out float y, out float pressure);
     private delegate int SdlSetHintFn([MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.LPStr)] string value);
 
     private SdlUpdateFn? _sdlUpdate;
@@ -341,6 +344,7 @@ public sealed class GamepadInputService : IGamepadInputService
     private SdlGameControllerRumbleFn? _sdlRumble;
     private SdlPumpEventsFn? _sdlPump;
     private SdlGetAttachedFn? _sdlGetAttached;
+    private SdlGetTouchpadFingerFn? _sdlGetFinger;
 
     private bool TryInitSdl2()
     {
@@ -384,6 +388,7 @@ public sealed class GamepadInputService : IGamepadInputService
 
             TryGetOptionalSdlProc("SDL_PumpEvents", out _sdlPump);
             TryGetOptionalSdlProc("SDL_GameControllerGetAttached", out _sdlGetAttached);
+            TryGetOptionalSdlProc("SDL_GameControllerGetTouchpadFinger", out _sdlGetFinger);
             // Controllers must keep working while the launcher has no window in front, and be noticed when they are plugged in later.
             if (NativeLibrary.TryGetExport(_sdlHandle, "SDL_SetHint", out var hintPtr))
             {
@@ -416,11 +421,55 @@ public sealed class GamepadInputService : IGamepadInputService
         return Marshal.GetDelegateForFunctionPointer<T>(ptr);
     }
 
+    private double _touchX = 0.5;
+    private int _touchMaxFingers;
+    public double TouchpadX => _touchX;
+
+    /// <summary>Reads the first two fingers of the first touchpad (PS4 / PS5) and raises movement and tap events.</summary>
+    private void PollTouchpad(nint controller, ref bool touching, ref DateTime touchStart, ref float lastX, ref float lastY, ref float travel)
+    {
+        if (_sdlGetFinger is null || (TouchpadMoved is null && TouchpadTapped is null))
+            return;
+        try
+        {
+            if (_sdlGetFinger(controller, 0, 0, out var state, out var x, out var y, out _) != 0)
+                return;             // this pad has no touchpad
+            var fingers = state != 0 ? 1 : 0;
+            if (fingers == 1 && _sdlGetFinger(controller, 0, 1, out var state2, out _, out _, out _) == 0 && state2 != 0)
+                fingers = 2;
+            if (fingers > 0)
+            {
+                _touchX = x;
+                if (!touching) { touching = true; touchStart = DateTime.UtcNow; travel = 0; _touchMaxFingers = fingers; }
+                else
+                {
+                    _touchMaxFingers = Math.Max(_touchMaxFingers, fingers);
+                    var dx = x - lastX; var dy = y - lastY;
+                    travel += Math.Abs(dx) + Math.Abs(dy);
+                    if (fingers == 1 && _touchMaxFingers == 1 && (dx != 0 || dy != 0))
+                        Guard(() => TouchpadMoved?.Invoke(dx * 1920.0, dy * 1080.0));
+                }
+                lastX = x; lastY = y;
+            }
+            else if (touching)
+            {
+                touching = false;
+                if (travel < 0.03f && (DateTime.UtcNow - touchStart).TotalMilliseconds < 250)
+                {
+                    var count = _touchMaxFingers;
+                    Guard(() => TouchpadTapped?.Invoke(count));
+                }
+            }
+        }
+        catch { }
+    }
+
     private async Task PollSdl2LoopAsync(CancellationToken ct)
     {
         nint controller = nint.Zero;
         var prevButtons = new bool[24];
         bool prevLt = false, prevRt = false;
+        bool touching = false; DateTime touchStart = DateTime.MinValue; float lastX = 0, lastY = 0, touchTravel = 0;
 
         var sdlButtons = new (int Index, string Key)[]
         {
@@ -428,7 +477,8 @@ public sealed class GamepadInputService : IGamepadInputService
             (4, "Back"), (5, "Guide"), (6, "Start"),
             (7, "L3"), (8, "R3"), (9, "LB"), (10, "RB"),
             (11, "DpadUp"), (12, "DpadDown"), (13, "DpadLeft"), (14, "DpadRight"),
-            (15, "Touchpad") // SDL_CONTROLLER_BUTTON_TOUCHPAD (PS4 / PS5 pads)
+            (15, "Misc1"),   // SDL_CONTROLLER_BUTTON_MISC1: PS5 mic-mute, Xbox Share
+            (20, "Touchpad") // SDL_CONTROLLER_BUTTON_TOUCHPAD (PS4 / PS5 pads)
         };
 
         while (!ct.IsCancellationRequested)
@@ -491,6 +541,8 @@ public sealed class GamepadInputService : IGamepadInputService
                             RaiseReleased(key);
                         prevButtons[idx] = pressed;
                     }
+
+                    PollTouchpad(controller, ref touching, ref touchStart, ref lastX, ref lastY, ref touchTravel);
 
                     bool lt = _sdlGetAxis(controller, 4) > 16000;
                     if (lt && !prevLt) EmitButton("LT");

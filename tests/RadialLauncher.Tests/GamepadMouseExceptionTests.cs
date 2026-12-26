@@ -26,3 +26,21 @@ public class GamepadMouseExceptionTests
         Assert.Equal(160, new AppSettings { StatusLineScalePercent = 160 }.Clone().StatusLineScalePercent);
     }
 }
+
+public class TouchpadMouseSettingsTests
+{
+    [Fact]
+    public void TouchpadMouseSettingsAreOffByDefaultKeptInRangeAndCopied()
+    {
+        var s = new AppSettings();
+        Assert.False(s.EnableTouchpadMouse);
+        s.TouchpadMouseSensitivity = 99; s.EnableTouchpadMouse = true;
+        s.Normalize();
+        Assert.Equal(5.0, s.TouchpadMouseSensitivity);
+        var c = s.Clone();
+        Assert.True(c.EnableTouchpadMouse);
+        Assert.True(c.TouchpadTapToClick);
+        Assert.True(c.TouchpadTwoFingerRightClick && c.TouchpadPressRightSide);
+        Assert.Equal(5.0, c.TouchpadMouseSensitivity);
+    }
+}
