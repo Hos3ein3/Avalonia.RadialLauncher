@@ -33,6 +33,8 @@ public sealed class ThemeMediaPanel : UserControl
     public ComboBox LoadingAnimationBox { get; } = new() { MinWidth = 320, MinHeight = 40 };
     public NumericUpDown LoadingSeconds { get; } = new() { Minimum = 0, Maximum = 120, Increment = 1, Value = 0, Width = 140, FormatString = "0" };
     public ComboBox BackgroundBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Default (Features & System)", "No background sound", "Choose a sound file" } };
+    public ComboBox NavSoundBox { get; } = new() { MinWidth = 280, MinHeight = 40 };
+    public Button NavPreviewButton { get; } = new() { Content = "Preview", MinHeight = 40, MinWidth = 110, Margin = new Thickness(8, 0, 0, 0) };
     public Button PreviewButton { get; } = new() { Content = "Preview this theme's startup", MinHeight = 42, Margin = new Thickness(0, 0, 8, 6) };
     public Button ResetButton { get; } = new() { Content = "Reset this theme to the general settings", MinHeight = 42, Margin = new Thickness(0, 0, 8, 6) };
 
@@ -40,6 +42,7 @@ public sealed class ThemeMediaPanel : UserControl
     private readonly FileRow _picture = new("Picture (empty = a random splash picture)", "Choose a picture…", true);
     private readonly FileRow _sound = new("Startup sound file", "Choose a sound…", false);
     private readonly FileRow _bgSound = new("Background sound file", "Choose a sound…", false);
+    private readonly Control _navRow;
     private readonly Control _themeRow, _animRow, _loadingAnimRow, _loadingSecRow;
     private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.9 };
     private readonly TextBlock _title;
@@ -74,6 +77,7 @@ public sealed class ThemeMediaPanel : UserControl
         LoadingAnimationBox.ItemsSource = new[] { "Default (Features & System)" }.Concat(SplashAnimations.LoadingChoices.Select(a => a.Name)).ToList();
 
         _themeRow = Row("Theme", ThemeBox);
+        _navRow = Row("Navigation sound", new StackPanel { Orientation = Orientation.Horizontal, Children = { NavSoundBox, NavPreviewButton } });
         _animRow = Row("Animation", AnimationBox);
         _loadingAnimRow = Row("Loading animation", LoadingAnimationBox);
         _loadingSecRow = Row("Longest wait (seconds, 0 = the general time)", LoadingSeconds);
@@ -100,6 +104,9 @@ public sealed class ThemeMediaPanel : UserControl
                 Row("Startup sound (played together with the above)", SoundBox), _sound,
                 new TextBlock { Text = "Loading screen after launching an app", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                 Row("Loading screen", LoadingBox), _loadingAnimRow, _loadingSecRow,
+                new TextBlock { Text = "Sound when moving between icons", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
+                new TextBlock { Text = "Switch it on or off in Settings → Features & System. Pick which sound this theme uses here.", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap },
+                _navRow,
                 new TextBlock { Text = "While this theme's menu is open", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                 Row("Background sound (loops, stops when the menu closes)", BackgroundBox), _bgSound,
                 new WrapPanel { Children = { PreviewButton, ResetButton } }
@@ -115,6 +122,9 @@ public sealed class ThemeMediaPanel : UserControl
         LoadingBox.SelectionChanged += (_, _) => Edit(t => t.Loading = (ThemeToggle)Math.Max(0, LoadingBox.SelectedIndex));
         LoadingAnimationBox.SelectionChanged += (_, _) => Edit(t => t.LoadingAnimationId = LoadingAnimationBox.SelectedIndex <= 0 ? Own : SplashAnimations.LoadingChoices[LoadingAnimationBox.SelectedIndex - 1].Id);
         LoadingSeconds.ValueChanged += (_, _) => Edit(t => t.LoadingSeconds = (int)(LoadingSeconds.Value ?? 0));
+        NavSoundBox.SelectionChanged += (_, _) => Edit(t => t.NavigationSound = NavSoundBox.SelectedIndex <= 0 ? Own : NavigationSounds.All[NavSoundBox.SelectedIndex - 1].Id);
+        NavPreviewButton.Click += (_, _) => SoundPreviewHost.Current?.Preview(
+            NavSoundBox.SelectedIndex <= 0 ? NavigationSounds.DefaultFor(Current) : NavigationSounds.All[NavSoundBox.SelectedIndex - 1].Id);
         BackgroundBox.SelectionChanged += (_, _) => Edit(t => t.BackgroundSound = BackgroundBox.SelectedIndex switch { 1 => ThemeSoundKind.None, 2 => ThemeSoundKind.File, _ => ThemeSoundKind.UseGeneral });
 
         Wire(_video, (t, p) => t.StartupVideoPath = p, t => t.StartupVideoPath, VideoPatterns());
@@ -215,6 +225,10 @@ public sealed class ThemeMediaPanel : UserControl
         LoadingAnimationBox.SelectedIndex = string.IsNullOrEmpty(t.LoadingAnimationId) || la < 0 ? 0 : la + 1;
         LoadingSeconds.Value = t.LoadingSeconds;
         BackgroundBox.SelectedIndex = t.BackgroundSound switch { ThemeSoundKind.None => 1, ThemeSoundKind.File => 2, _ => 0 };
+        var defaultSound = NavigationSounds.Find(NavigationSounds.DefaultFor(Current)).Name;
+        NavSoundBox.ItemsSource = new[] { $"Default ({defaultSound})" }.Concat(NavigationSounds.All.Select(p => p.Name)).ToList();
+        var navIdx = NavigationSounds.All.ToList().FindIndex(p => string.Equals(p.Id, t.NavigationSound, StringComparison.OrdinalIgnoreCase));
+        NavSoundBox.SelectedIndex = navIdx < 0 ? 0 : navIdx + 1;
         _video.Show(t.StartupVideoPath);
         _picture.Show(t.StartupImagePath);
         _sound.Show(t.StartupSoundPath);
@@ -250,7 +264,8 @@ public sealed class ThemeMediaPanel : UserControl
             ? "on (" + SplashAnimations.FindLoading(ThemeMediaResolver.ConcreteAnimation(fx.LoadingAnimationId, style)).Name + ", up to " + fx.LoadingSeconds + " s)"
             : "off";
         var bg = string.IsNullOrEmpty(fx.BackgroundSoundPath) ? "none" : System.IO.Path.GetFileName(fx.BackgroundSoundPath);
-        return $"Right now {PrettyName(style)} uses:  startup: {startup}  ·  startup sound: {sound}  ·  loading screen: {loading}  ·  background sound: {bg}.";
+        var nav = _settings().EnableSoundFeedback ? NavigationSounds.Find(fx.NavigationSoundId).Name : "off in Features & System";
+        return $"Right now {PrettyName(style)} uses:  startup: {startup}  ·  startup sound: {sound}  ·  loading screen: {loading}  ·  navigation sound: {nav}  ·  background sound: {bg}.";
     }
 
     /// <summary>Only the rows that matter for the current choice are shown.</summary>

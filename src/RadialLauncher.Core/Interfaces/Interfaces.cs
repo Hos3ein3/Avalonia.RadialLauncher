@@ -165,6 +165,10 @@ public interface ISoundFeedbackService
     void PlayHover();
     void PlayClick();
     void PlayAlarm();
+    /// <summary>The navigation sound profile in use (a NavigationSounds id); set to the current theme's choice whenever a menu opens.</summary>
+    string Profile { get; set; }
+    /// <summary>Plays the hover and then the click sound of a profile, even when sound feedback is switched off (for the preview button).</summary>
+    void Preview(string profileId);
 }
 
 public interface ILaunchHistoryService

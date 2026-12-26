@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Core.Models;
 
 namespace RadialLauncher.Infrastructure.Platform;
 
@@ -8,12 +9,11 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
 {
     private readonly IPlatformService _platform;
     private readonly ICommandAvailabilityChecker _commandChecker;
-    private readonly byte[] _hoverWav;
-    private readonly byte[] _clickWav;
     private readonly byte[] _alarmWav;
-    private string? _hoverPath;
-    private string? _clickPath;
     private string? _alarmPath;
+    private readonly Dictionary<string, string> _paths = new();
+    private readonly Dictionary<string, byte[]?> _cache = new();
+    private volatile string _profile = "soft";
     private string? _linuxPlayer;
     private DateTime _lastHoverUtc = DateTime.MinValue;
 
@@ -21,8 +21,6 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
     {
         _platform = platform;
         _commandChecker = commandChecker;
-        _hoverWav = GenerateToneWav(frequencyHz: 780, durationMs: 16, amplitude: 0.14);
-        _clickWav = GenerateToneWav(frequencyHz: 560, durationMs: 28, amplitude: 0.22);
         _alarmWav = GenerateChimeWav();
     }
 
@@ -33,12 +31,43 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
             return;
         _lastHoverUtc = now;
 
-        PlayInternal(_hoverWav, "hover.wav", ref _hoverPath);
+        PlayProfile(_profile, click: false);
     }
 
-    public void PlayClick() => PlayInternal(_clickWav, "click.wav", ref _clickPath);
+    public void PlayClick() => PlayProfile(_profile, click: true);
 
     public void PlayAlarm() => PlayInternal(_alarmWav, "alarm.wav", ref _alarmPath);
+
+    public string Profile
+    {
+        get => _profile;
+        set => _profile = NavigationSounds.IsKnown(value) ? NavigationSounds.Find(value).Id : "soft";
+    }
+
+    public void Preview(string profileId)
+    {
+        var id = NavigationSounds.IsKnown(profileId) ? NavigationSounds.Find(profileId).Id : "soft";
+        PlayProfile(id, click: false);
+        _ = Task.Delay(320).ContinueWith(_ => PlayProfile(id, click: true));
+    }
+
+    private void PlayProfile(string id, bool click)
+    {
+        byte[]? wav;
+        lock (_cache)
+        {
+            var key = id + (click ? ":click" : ":hover");
+            if (!_cache.TryGetValue(key, out wav))
+                _cache[key] = wav = NavigationSoundSynth.Wav(id, click);
+        }
+
+        if (wav is null)
+            return;       // the silent profile
+        var name = $"{id}-{(click ? "click" : "hover")}.wav";
+        string? cached;
+        lock (_paths) _paths.TryGetValue(name, out cached);
+        PlayInternal(wav, name, ref cached);
+    }
 
     private void PlayInternal(byte[] wavBytes, string fileName, ref string? cachedPath)
     {
@@ -110,9 +139,8 @@ public sealed class SoundFeedbackService : ISoundFeedbackService
         if (!File.Exists(path))
             File.WriteAllBytes(path, wavBytes);
 
-        if (fileName == "hover.wav") _hoverPath = path;
-        else if (fileName == "click.wav") _clickPath = path;
-        else _alarmPath = path;
+        if (fileName == "alarm.wav") _alarmPath = path;
+        else lock (_paths) _paths[fileName] = path;
         return path;
     }
 
