@@ -686,7 +686,85 @@ public sealed class AppCoordinator
         }
     }
 
+    // ── Button combinations (chords): the first button waits for the second ──
+    private string? _pendingChordButton;
+    private DispatcherTimer? _pendingChordTimer;
+
+    /// <summary>The combinations (two buttons or more) that are switched on, as lists of button keys; the first one is the "anchor" (e.g. Share in Share + X).</summary>
+    private List<string[]> ActiveChords()
+    {
+        var s = _currentConfig.Settings;
+        var result = new List<string[]>();
+        void Add(string? chord)
+        {
+            if (string.IsNullOrWhiteSpace(chord)) return;
+            var parts = chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length >= 2) result.Add(parts);
+        }
+        if (s.EnableOnScreenKeyboard) Add(s.OskChordFor(s.ActiveControllerProfileKey));
+        if (s.OpenMenuWithController) Add(s.MenuChordFor(s.ActiveControllerProfileKey));
+        if (s.EnableGamepadMouse) Add(s.GamepadMouseToggleChord);
+        if (s.EnableFloatingControl) Add(s.FloatingControlChord);
+        return result;
+    }
+
+    private bool CompletesChord(List<string[]> chords, string key) =>
+        chords.Any(c => c.Contains(key, StringComparer.OrdinalIgnoreCase) && c.All(p => _heldGamepadButtons.Contains(p)));
+
+    private void CancelPendingChord()
+    {
+        _pendingChordTimer?.Stop();
+        _pendingChordTimer = null;
+        _pendingChordButton = null;
+    }
+
+    private void FlushPendingChord()
+    {
+        var key = _pendingChordButton;
+        CancelPendingChord();
+        if (key is not null)
+            HandleGamepadButtonCore(key);
+    }
+
+    /// <summary>
+    /// A button that starts a combination does not act on its own straight away: it waits a moment for the others (Share, then X).
+    /// Pressed together, in either order, the combination fires and neither button does its normal job.
+    /// </summary>
     private void HandleGamepadButton(string buttonKey)
+    {
+        if (SplashSkipHub.IsActive || _oskWindow is { IsVisible: true })
+        {
+            CancelPendingChord();
+            HandleGamepadButtonCore(buttonKey);
+            return;
+        }
+
+        var chords = ActiveChords();
+        if (CompletesChord(chords, buttonKey))
+        {
+            CancelPendingChord();
+            HandleGamepadButtonCore(buttonKey);
+            return;
+        }
+
+        if (_pendingChordButton is not null)
+            FlushPendingChord();         // something else was pressed: the waiting button acts now, in order
+
+        var isAnchor = chords.Any(c => string.Equals(c[0], buttonKey, StringComparison.OrdinalIgnoreCase));
+        var isPart = isAnchor || chords.Any(c => c.Contains(buttonKey, StringComparer.OrdinalIgnoreCase));
+        if (!isPart)
+        {
+            HandleGamepadButtonCore(buttonKey);
+            return;
+        }
+
+        _pendingChordButton = buttonKey;
+        _pendingChordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(isAnchor ? 400 : 90) };
+        _pendingChordTimer.Tick += (_, _) => FlushPendingChord();
+        _pendingChordTimer.Start();
+    }
+
+    private void HandleGamepadButtonCore(string buttonKey)
     {
         var settings = _currentConfig.Settings;
 

@@ -66,6 +66,7 @@ public sealed class ProfilePickerWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual;
         Focusable = true;
         WindowFocusHelper.PositionFullScreen(this, settings);
+        WindowFocusHelper.ApplyFullScreenPage(this);
         Content = _root;
         Build();
 

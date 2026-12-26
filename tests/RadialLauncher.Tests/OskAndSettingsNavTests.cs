@@ -118,4 +118,39 @@ public class SettingsPagedNavigationTests
         Assert.Same(a1, Focused());                    // and Down comes back to the page
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void BumpersWalkTheInnerTabsThenCarryOnToTheNextPage()
+    {
+        var inner = new TabControl
+        {
+            ItemsSource = new[]
+            {
+                new TabItem { Header = "T1", Content = new Button { Content = "t1" } },
+                new TabItem { Header = "T2", Content = new Button { Content = "t2" } }
+            }
+        };
+        var tabs = new TabControl
+        {
+            Name = "MainTabControl",
+            ItemsSource = new[]
+            {
+                new TabItem { Header = "A", Content = new Button { Content = "a" } },
+                new TabItem { Header = "Themes", Content = inner },
+                new TabItem { Header = "C", Content = new Button { Content = "c" } }
+            }
+        };
+        var window = new Window { Width = 600, Height = 400, Content = tabs };
+        DialogOverlay.Register(window, always: true);
+        window.Show();
+        tabs.SelectedIndex = 1;
+        for (var i = 0; i < 4; i++) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+
+        DialogOverlay.HandleButton("RB"); Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, inner.SelectedIndex);
+        Assert.Equal(1, tabs.SelectedIndex);
+        DialogOverlay.HandleButton("RB"); Dispatcher.UIThread.RunJobs();   // last theme: on to the next page
+        Assert.Equal(2, tabs.SelectedIndex);
+        window.Close();
+    }
 }

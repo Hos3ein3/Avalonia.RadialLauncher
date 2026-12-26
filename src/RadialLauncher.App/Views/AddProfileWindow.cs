@@ -55,6 +55,7 @@ public sealed class AddProfileWindow : Window
         // controls (text boxes, buttons) follow the palette: dark pages get the dark control theme, light ones the light theme
         RequestedThemeVariant = ProfilePalette.InkOn(_p.Card) == Colors.White ? Avalonia.Styling.ThemeVariant.Dark : Avalonia.Styling.ThemeVariant.Light;
         WindowFocusHelper.PositionFullScreen(this, settings);
+        WindowFocusHelper.ApplyFullScreenPage(this);
 
         _own.Content = new StackPanel { Children = { Strong("Its own setup"), Soft("A copy of my menu and settings that it can then change on its own.") } };
         _look.Content = new StackPanel { Children = { Strong("Same menu, its own look"), Soft("Shares my menu and settings; only the menu style and colours are its own.") } };

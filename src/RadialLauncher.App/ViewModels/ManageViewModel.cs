@@ -1687,6 +1687,7 @@ public partial class ManageViewModel : ObservableObject
         _loadedConfig = await _configStore.LoadAsync();
         LoadFromConfig(_loadedConfig);
         HasUnsavedChanges = false;
+        TakeSavedSnapshot();
         CheckSdl2();
         _ = RefreshDevicesAsync();
         StatusMessage = null;
@@ -3476,6 +3477,28 @@ public partial class ManageViewModel : ObservableObject
         RefreshValidationAndPreview();
     }
 
+    private string? _savedSnapshot;
+
+    private string? SnapshotNow()
+    {
+        try { return System.Text.Json.JsonSerializer.Serialize(BuildCurrentConfig()); }
+        catch { return null; }
+    }
+
+    private void TakeSavedSnapshot() => _savedSnapshot = SnapshotNow();
+
+    /// <summary>
+    /// True only when what is on screen differs from what was last saved. Controls that tidy their own value after the page opens
+    /// (clamping a slider, filling a list) flag a change without the person editing anything; those do not count.
+    /// </summary>
+    public bool HasRealUnsavedChanges()
+    {
+        if (!HasUnsavedChanges)
+            return false;
+        var now = SnapshotNow();
+        return now is null || _savedSnapshot is null || !string.Equals(now, _savedSnapshot, StringComparison.Ordinal);
+    }
+
     private void MarkDirty()
     {
         HasUnsavedChanges = true;
@@ -4428,6 +4451,7 @@ public partial class ManageViewModel : ObservableObject
         _loadedConfig = config;
         LoadFromConfig(config);
         HasUnsavedChanges = false;
+        TakeSavedSnapshot();
         IsStatusError = autostartError is not null;
         StatusMessage = autostartError is null
             ? "Saved. Menu and settings updated."
