@@ -200,6 +200,8 @@ internal static class Program
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("FocusManager")));
         collection.AddSingleton<ISyntheticInputService, SyntheticInputService>();
         collection.AddSingleton<ControllerRemapService>();
+        collection.AddSingleton(sp => new RadialLauncher.Infrastructure.Security.CredentialVault(sp.GetRequiredService<IPlatformService>().GetAppDataDirectory()));
+        collection.AddSingleton<CredentialAutoFillService>();
         collection.AddSingleton<INarrationService, NarrationService>();
         collection.AddSingleton<IUpdateCheckService, UpdateCheckService>();
         collection.AddSingleton<ICrashLogService, CrashLogService>();

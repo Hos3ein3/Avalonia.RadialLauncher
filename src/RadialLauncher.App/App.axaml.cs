@@ -89,6 +89,8 @@ public partial class App : Application
                     }
                 });
 
+                coordinator.ShowSettingsAfterUpdateIfNeeded();
+
                 if (!trayInitialized)
                 {
                     logger.LogWarning("Tray icon is not supported on this desktop. Opening Manage window on launch.");

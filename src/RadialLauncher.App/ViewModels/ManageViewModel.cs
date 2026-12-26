@@ -1259,6 +1259,7 @@ public partial class ManageViewModel : ObservableObject
     public void RequestOpenMenu() => OpenMenuRequested?.Invoke();
     internal IGamepadInputService? GamepadService => _gamepadService;
     internal ControllerRemapService? RemapService { get; }
+    internal CredentialAutoFillService? CredentialService { get; }
 
     /// <summary>Working copy of the controller mapper settings (Settings → Controller). The panel edits it in place.</summary>
     public ControllerRemapSettings ControllerRemap { get; private set; } = new();
@@ -1513,9 +1514,11 @@ public partial class ManageViewModel : ObservableObject
         IPresentationModeService? presentationService = null,
         GameLibraryService? gameLibraryService = null,
         UserProfileService? userProfileService = null,
-        ControllerRemapService? remapService = null)
+        ControllerRemapService? remapService = null,
+        CredentialAutoFillService? credentialService = null)
     {
         RemapService = remapService;
+        CredentialService = credentialService;
         InitGameLibrary(gameLibraryService);
         InitUserProfiles(userProfileService);
         _focusManager = focusManager;

@@ -79,6 +79,8 @@ public partial class ManageWindow : Window
         viewModel.PreviewViewModel.PropertyChanged += OnPreviewViewModelPropertyChanged;
         InitializeControllerMappers();
         InitializeRemapPanel();
+        if (_vm?.CredentialService is { } cs)
+            CredentialsPanelView.Load(cs.Vault, cs);
         InitializeManageControllerNavigation();
         RebuildStylePreview();
         SelectTab(initialTabIndex);
