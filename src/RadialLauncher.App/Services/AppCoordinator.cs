@@ -1182,7 +1182,11 @@ public sealed class AppCoordinator
         if (_crashLog.HasPendingCrashReport)
         {
             _crashLog.ClearPendingCrashFlag();
-            ShowToast("Previous Crash Detected", "Open Settings -> Updates & Logs to Export diagnostics.");
+            Dispatcher.UIThread.Post(() =>
+            {
+                try { ErrorReportWindow.ShowPreviousCrash(_crashLog, _currentConfig.Settings, _platform); }
+                catch { ShowToast("Previous Crash Detected", "Open Settings -> Updates & Logs to Export diagnostics."); }
+            }, DispatcherPriority.Background);
         }
 
         var missingPerms = _permissions.CheckAll().Where(p => p.Status == PermissionState.Missing).ToList();

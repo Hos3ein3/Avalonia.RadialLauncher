@@ -2354,6 +2354,19 @@ public partial class ManageWindow : Window
         catch { }
     }
 
+    private void OnSendDiagnosticsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.CrashLogService is { } log)
+            ErrorReportWindow.ShowManual(log, _vm.BuildCurrentConfig().Settings, _vm.PlatformService);
+    }
+
+    private void OnPruneLogsClicked(object? sender, RoutedEventArgs e)
+    {
+        var n = _vm?.CrashLogService?.PruneOldLogs() ?? 0;
+        if (_vm is not null)
+            _vm.StatusMessage = n == 0 ? "No old logs to delete." : $"Deleted {n} old log file(s).";
+    }
+
     private async void OnExportDiagnosticsClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null) return;

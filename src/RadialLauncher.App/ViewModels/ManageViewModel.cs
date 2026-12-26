@@ -3097,6 +3097,7 @@ public partial class ManageViewModel : ObservableObject
     }
 
     public string? ExportDiagnostics(string zipPath) => _crashLog?.ExportDiagnosticsZip(zipPath);
+    public ICrashLogService? CrashLogService => _crashLog;
     partial void OnRingThicknessScalePercentChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnRingGapPxChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }
     partial void OnSliceSpacingDegreesChanged(int value) { MarkDirty(); RefreshValidationAndPreview(); }

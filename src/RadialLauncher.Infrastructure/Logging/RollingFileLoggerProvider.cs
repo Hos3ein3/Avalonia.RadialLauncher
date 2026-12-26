@@ -13,12 +13,13 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
     private readonly ConcurrentDictionary<string, RollingFileLogger> _loggers = new(StringComparer.Ordinal);
     private DateOnly _lastCleanupDate = DateOnly.MinValue;
 
-    public RollingFileLoggerProvider(string logsDirectory, LogLevel minLevel = LogLevel.Information, int retainedDays = 7)
+    public RollingFileLoggerProvider(string logsDirectory, LogLevel minLevel = LogLevel.Information, int retainedDays = LogRetention.DefaultDays)
     {
         _logsDirectory = logsDirectory;
         _minLevel = minLevel;
         _retainedDays = Math.Max(1, retainedDays);
         Directory.CreateDirectory(_logsDirectory);
+        LogRetention.Prune(_logsDirectory, _retainedDays);
     }
 
     public ILogger CreateLogger(string categoryName) =>
@@ -56,40 +57,19 @@ public sealed class RollingFileLoggerProvider : ILoggerProvider
             try
             {
                 Directory.CreateDirectory(_logsDirectory);
+                if (File.Exists(filePath) && new FileInfo(filePath).Length > LogRetention.MaxDailyLogBytes)
+                    return;                // one day's log is capped so a noisy error cannot fill the disk
                 File.AppendAllText(filePath, sb.AppendLine().ToString(), Encoding.UTF8);
 
                 if (_lastCleanupDate != today)
                 {
                     _lastCleanupDate = today;
-                    CleanupOldLogs(today);
+                    LogRetention.Prune(_logsDirectory, _retainedDays);
                 }
             }
             catch
             {
                 // Avoid crashing the application if logging fails.
-            }
-        }
-    }
-
-    private void CleanupOldLogs(DateOnly today)
-    {
-        var cutoff = today.AddDays(-_retainedDays);
-        foreach (var file in Directory.EnumerateFiles(_logsDirectory, "radiallauncher-*.log"))
-        {
-            var name = Path.GetFileNameWithoutExtension(file);
-            const string prefix = "radiallauncher-";
-            if (name.Length == prefix.Length + 8 &&
-                DateOnly.TryParseExact(name.AsSpan(prefix.Length), "yyyyMMdd", out var fileDate) &&
-                fileDate < cutoff)
-            {
-                try
-                {
-                    File.Delete(file);
-                }
-                catch
-                {
-                    // Ignore cleanup failures.
-                }
             }
         }
     }

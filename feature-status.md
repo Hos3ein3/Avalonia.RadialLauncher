@@ -147,6 +147,12 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - **Screen saver** (Settings → Screen saver): `ScreenSaverService` starts `ScreenSaverWindow` when the OS idle time (Windows `GetLastInputInfo`, macOS `ioreg`, Linux `xprintidle`/GNOME) and the controller/launcher idle time both exceed the chosen minutes. Modes: built-in animation (starfield, bubbles, big clock, all splash animations) or slideshow of `myMedia/screensaver` (or a chosen folder) with shuffle, slow zoom, clock, darkening; skipped while a game-safe executable runs; any key, click, mouse move, controller button or stick ends it. Preview button included.
 - **Menu background sound**: loops while a menu is open, stops when it closes (200 ms watcher, restart on end, player process killed on stop).
 
+## 17. Log retention & error reports
+- **Status**: Implemented; headless-tested.
+- **Retention** (`Infrastructure/Logging/LogRetention.cs`): logs older than 10 days are deleted at start and daily, only the newest 10 `crash-*.log` are kept, one day's log is capped at 5 MB and the whole log folder at 25 MB (oldest first). Settings → Diagnostics has *Clean up old logs*.
+- **Error screen** (`Views/ErrorReportWindow.cs`): an unhandled UI-thread exception no longer ends the tray app; a controller-usable screen shows the exact report (paths redacted) with *Send to developer*, *Save diagnostics (zip)*, *Copy details* and *Close*. After a hard crash the same screen is shown on the next start. Settings → Diagnostics → *Send diagnostics to the developer* opens it manually.
+- **Sending**: nothing is sent automatically. *Send to developer* copies the full report to the clipboard, saves a diagnostics zip on the Desktop and opens a pre-filled GitHub issue (`CrashReportBuilder.IssueUrl`); the user presses Submit and can attach the zip. No server, key or email address is built into the app.
+
 ## 15. Localization
 - **Status**: Partially localized
 - **How it works**:
