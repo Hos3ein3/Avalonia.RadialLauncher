@@ -18,12 +18,10 @@ public static class GameInfoDisplay
 
     public static string? Detail(MenuNode? node)
     {
+        var facts = Enabled && GameInfoCache.Get(node) is { } info && GameInfoText.Detail(info) is { Length: > 0 } t ? t : null;
         if (node is { InfoText.Length: > 0 })
-            return node.InfoText;                                   // Store prices
-        if (!Enabled || GameInfoCache.Get(node) is not { } info)
-            return null;
-        var text = GameInfoText.Detail(info);
-        return text.Length == 0 ? null : text;
+            return facts is null ? node.InfoText : node.InfoText + "\n" + facts;       // Store prices, then what RAWG knows
+        return facts;
     }
 
     /// <summary>The short description of the game (RAWG), or null.</summary>

@@ -22,6 +22,9 @@ public sealed class MenuNode
     public string? DiscountBadge { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HistoricalLow { get; set; }
+    /// <summary>The Steam app id of a Store game (its command is a gg.deals page, so the id cannot be read from it); set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SteamAppIdHint { get; set; }
     public MenuNodeType Type { get; set; } = MenuNodeType.Category;
     public TileSize TileSize { get; set; } = TileSize.Auto;
     public int? MaxSlicesPerRing { get; set; }
@@ -48,6 +51,7 @@ public sealed class MenuNode
         InfoText = InfoText,
         DiscountBadge = DiscountBadge,
         HistoricalLow = HistoricalLow,
+        SteamAppIdHint = SteamAppIdHint,
         Type = Type,
         TileSize = TileSize,
         MaxSlicesPerRing = MaxSlicesPerRing,

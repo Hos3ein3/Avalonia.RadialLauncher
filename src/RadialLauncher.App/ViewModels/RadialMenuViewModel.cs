@@ -270,6 +270,7 @@ public partial class RadialMenuViewModel : ObservableObject
             DiscountBadge = d.DiscountPercent > 0 ? $"-{d.DiscountPercent}%" : null,
             HistoricalLow = d.AtHistoricalLow,
             InfoText = DealCache.Detail(d),
+            SteamAppIdHint = d.AppId,
             Type = MenuNodeType.App,
             IsEnabled = true,
             AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = d.Url }

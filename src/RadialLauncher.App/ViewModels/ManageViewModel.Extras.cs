@@ -766,7 +766,20 @@ public partial class ManageViewModel
             var progress = new Progress<string>(m => StoreStatus = m);
             var result = await service.RefreshAllAsync(settings, key, RadialLauncher.Core.Services.DealCache.ArtFolder, TimeSpan.Zero, progress);
             RadialLauncher.Core.Services.DealCache.Save(StoreCachePath);
-            StoreStatus = $"gg.deals: prices for {result.Priced} game(s) ({result.Wishlist} on your wishlist, {result.Listed} from Steam's lists), {result.Covers} new cover(s). The Store shows them the next time the menu opens.";
+            var infoCount = 0;
+            var rawgKey = RadialLauncher.Core.Services.RawgKey.Resolve(RawgApiKey, PlatformService?.GetAppDataDirectory());
+            if (!string.IsNullOrWhiteSpace(rawgKey))
+            {
+                // gg.deals gives prices only: the description, genres and rating of each game come from RAWG (asked once per game, then kept in gameinfo.json)
+                StoreStatus = "Reading game information from RAWG…";
+                var games = RadialLauncher.Core.Services.DealCache.AllDeals().Where(d => !string.IsNullOrWhiteSpace(d.Title))
+                    .Select(d => new RadialLauncher.Infrastructure.GameArt.GameRef(d.Title, d.AppId)).Take(100).ToList();
+                infoCount = await new RadialLauncher.Infrastructure.GameArt.GameInfoService().FetchAsync(games, rawgKey, string.Empty, string.Empty, progress);
+                RadialLauncher.Core.Services.GameInfoCache.Save(GameInfoCachePath);
+            }
+            StoreStatus = $"gg.deals: prices for {result.Priced} game(s) ({result.Wishlist} on your wishlist, {result.Listed} from Steam's lists), {result.Covers} new cover(s)"
+                          + (infoCount > 0 ? $", game information for {infoCount} (RAWG, saved for next time)" : "")
+                          + ". The Store shows them the next time the menu opens.";
         }
         catch (Exception ex)
         {

@@ -52,6 +52,9 @@ internal static class Program
         var initialCommand = ParseCommand(args);
         var initialLaunchNodeId = ParseLaunchNodeId(args);
 
+        if (args.Any(a => string.Equals(a, CrashRecovery.RecoveredFlag, StringComparison.OrdinalIgnoreCase)))
+            Thread.Sleep(1500);                      // let the crashed copy release the single-instance lock
+
         var platform = new PlatformService();
         var services = ConfigureServices(platform);
         if (IsDevLaunch && services.GetRequiredService<ICrashLogService>() is CrashLogService cls)
@@ -243,7 +246,14 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception ex)
+            {
                 crashLog.WriteCrashReport("AppDomain.UnhandledException", ex, gamepad.ActiveBackendName, permissions.CheckAll());
+                // the runtime ends the process after this; start a fresh copy so the launcher is still there (the next start shows what happened)
+                var dir = services.GetRequiredService<IPlatformService>().GetAppDataDirectory();
+                if (CrashRecovery.InvolvesBrowser(ex))
+                    CrashRecovery.MarkBrowserCrash(dir);
+                CrashRecovery.TryRelaunch(dir);
+            }
         };
 
         TaskScheduler.UnobservedTaskException += (_, e) =>

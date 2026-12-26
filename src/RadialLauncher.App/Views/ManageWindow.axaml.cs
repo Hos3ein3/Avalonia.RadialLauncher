@@ -2536,6 +2536,17 @@ public partial class ManageWindow : Window
             _vm.StatusMessage = n == 0 ? "No old logs to delete." : $"Deleted {n} old log file(s).";
     }
 
+    private async void OnClearStorageClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.Tag is not string key)
+            return;
+        var title = _vm.StorageTitleOf(key) ?? key;
+        var warning = _vm.StorageWarningOf(key);
+        var text = $"Delete all saved “{title}”?" + (string.IsNullOrEmpty(warning) ? "" : "\n" + warning);
+        if (await ShowConfirmAsync("Clear saved files", text))
+            _vm.ClearStorage(key);
+    }
+
     private async void OnExportDiagnosticsClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null) return;

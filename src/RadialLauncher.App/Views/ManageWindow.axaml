@@ -2729,6 +2729,29 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <Border Classes="card">
+                    <StackPanel Spacing="10">
+                      <TextBlock Text="Saved files" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Everything the app keeps in its data folder, by kind. Each kind has its own Clear button; your menus, settings and profiles are never cleared here."
+                                 Opacity="0.75" FontSize="12" TextWrapping="Wrap" />
+                      <Button Content="Scan saved files" Command="{Binding ScanStorageCommand}" Classes="accent" MinHeight="40" HorizontalAlignment="Left" />
+                      <TextBlock Text="{Binding StorageSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <ItemsControl ItemsSource="{Binding StorageRows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:StorageRowViewModel">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,6">
+                              <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}" Opacity="0.8" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" />
+                              </StackPanel>
+                              <Button Grid.Column="1" Content="Clear" Tag="{Binding Key}" IsVisible="{Binding CanClear}" Click="OnClearStorageClicked" MinHeight="40" MinWidth="84" VerticalAlignment="Center" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="card">
                     <StackPanel Spacing="14">
                       <TextBlock Text="Crash Logs &amp; Diagnostics" FontSize="17" FontWeight="SemiBold" />
                       <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="14">
