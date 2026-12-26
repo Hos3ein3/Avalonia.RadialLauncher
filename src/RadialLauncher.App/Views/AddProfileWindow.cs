@@ -142,6 +142,7 @@ public sealed class AddProfileWindow : Window
             }
         };
         DialogOverlay.Register(this, always: true);          // D-pad / stick move the focus, A presses, B cancels
+        DialogOverlay.AttachKeyboard(this);                  // the keyboard does the same: arrows, Enter, Esc
         Opened += (_, _) => { Activate(); _name.Focus(); };
         Closed += (_, _) => { if (!_created) _cancelled?.Invoke(); };
     }

@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Media.Transformation;
 using Avalonia.Styling;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -434,6 +435,7 @@ public static class DialogOverlay
         };
 
         Register(window, always: true);
+        AttachKeyboard(window);
 
         // Must run after Content is set and the window is positioned on its screen.
         WindowFocusHelper.ConfigureWindowBlur(window, null, settings, capabilities);
@@ -441,6 +443,53 @@ public static class DialogOverlay
             window.Background = new SolidColorBrush(Color.FromArgb(settings.HighContrastTheme ? (byte)200 : (byte)64, 0, 0, 0));
 
         return window;
+    }
+
+    /// <summary>
+    /// Every prompt works with the keyboard exactly like with the controller: arrows move between the buttons, Enter / Space press the
+    /// focused one, Esc cancels. (Typing in a text box keeps the keys for the text.)
+    /// </summary>
+    public static void AttachKeyboard(Window window)
+    {
+        window.AddHandler(InputElement.KeyDownEvent, (_, e) =>
+        {
+            if (Top != window)
+                return;
+            var typing = window.FocusManager?.GetFocusedElement() is TextBox;
+            if (typing && e.Key == Key.Enter && window.FocusManager?.GetFocusedElement() is TextBox { AcceptsReturn: false })
+            {
+                // Enter in a one-line box confirms the prompt (its primary button), like on any dialog
+                var primary = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEnabled && "default-focus".Equals(b.Tag));
+                if (primary is not null)
+                {
+                    primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    e.Handled = true;
+                }
+
+                return;
+            }
+
+            string? button = e.Key switch
+            {
+                Key.Escape => "FaceRight",
+                Key.Left when !typing => "DpadLeft",
+                Key.Right when !typing => "DpadRight",
+                Key.Up when !typing => "DpadUp",
+                Key.Down when !typing => "DpadDown",
+                Key.Enter or Key.Space when !typing => "FaceBottom",
+                _ => null
+            };
+            if (button is not null && HandleButton(button))
+                e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+
+        // a prompt must own the keyboard as soon as it is shown
+        window.Opened += (_, _) =>
+        {
+            window.Activate();
+            if (window.FocusManager?.GetFocusedElement() is null)
+                FocusFirst(window);
+        };
     }
 
     private static void PositionFullScreen(Window window, AppSettings settings, Window? owner)

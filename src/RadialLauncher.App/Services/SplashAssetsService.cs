@@ -137,6 +137,13 @@ public static class SplashAssetsService
         return Path.Combine(baseDir, "Assets", "myMedia");
     }
 
+    /// <summary>Folders under Assets that belong to the app itself (profile pictures, controller pictures, fonts ...), never splash media.</summary>
+    public static bool IsAppAssetFolder(string path)
+    {
+        var p = Uri.UnescapeDataString(path).Replace('\\', '/');
+        return new[] { "/Avatars/", "/Controllers/", "/ControllerMaps/", "/Fonts/", "/Guide/" }.Any(f => p.Contains(f, StringComparison.OrdinalIgnoreCase));
+    }
+
     public static List<SplashAssetItem> GetAssets(
         bool isImage,
         IEnumerable<string>? removedBuiltInNames = null,
@@ -166,7 +173,7 @@ public static class SplashAssetsService
                         continue;
                     if (isImage && (string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileNameWithoutExtension(fileName), "app-icon", StringComparison.OrdinalIgnoreCase)))
                         continue;
-                    if (excluded.Contains(fileName))
+                    if (excluded.Contains(fileName) || IsAppAssetFolder(uri.AbsolutePath))
                         continue;
 
                     if (seenBuiltIn.Add(fileName))
