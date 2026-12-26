@@ -37,6 +37,7 @@ public partial class OnScreenKeyboardWindow : Window
         var scale = Math.Clamp(uiScalePercent / 100.0, 0.5, 5.5);
         Width = 780 * scale;
         Height = 410 * scale;
+        _target = OurWindows().FirstOrDefault(w => w.IsActive);
         // Never takes the focus: the window you are typing into stays active, so the keys land there.
         RadialLauncher.App.Services.WindowFocusHelper.ApplyOverlayWindowFlags(this, noActivate: true);
         KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { Close(); e.Handled = true; } };
@@ -91,16 +92,24 @@ public partial class OnScreenKeyboardWindow : Window
     /// <summary>Where to look for our own windows (the app's open windows by default; tests pass their own).</summary>
     public Func<IEnumerable<Window>>? AppWindowsProvider { get; set; }
 
+    private Window? _target;      // the window of ours that had the keyboard when this one opened
+
+    private IEnumerable<Window> OurWindows() =>
+        (AppWindowsProvider?.Invoke()
+         ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows
+         ?? Array.Empty<Window>()).Where(w => !ReferenceEquals(w, this) && w.IsVisible).ToList();
+
+    private static TextBox? FocusedBox(Window w) => w.FocusManager?.GetFocusedElement() is TextBox { IsEffectivelyEnabled: true } tb ? tb : null;
+
     private TextBox? AppTextBox()
     {
-        var windows = AppWindowsProvider?.Invoke()
-            ?? (Avalonia.Application.Current?.ApplicationLifetime as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)?.Windows;
-        if (windows is null)
-            return null;
-        foreach (var w in windows)
-            if (!ReferenceEquals(w, this) && w.IsVisible && w.IsActive && w.FocusManager?.GetFocusedElement() is TextBox tb && tb.IsEffectivelyEnabled)
-                return tb;
-        return null;
+        var windows = OurWindows().ToList();
+        // the active window first; when the system gave the focus to this keyboard (some desktops do), the window that had it before
+        // opening, then any other window of ours with a focused text box
+        foreach (var w in windows.Where(w => w.IsActive))
+            if (FocusedBox(w) is { } a) return a;
+        if (_target is { IsVisible: true } t && FocusedBox(t) is { } remembered) return remembered;
+        return IsActive || windows.All(w => !w.IsActive) ? windows.Select(FocusedBox).FirstOrDefault(b => b is not null) : null;
     }
 
     private static Avalonia.Input.Key? KeyFor(string name) => name switch

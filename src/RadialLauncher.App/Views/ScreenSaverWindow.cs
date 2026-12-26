@@ -50,6 +50,7 @@ public sealed class ScreenSaverWindow : Window
         Background = Brushes.Black;
         Cursor = new Cursor(StandardCursorType.None);
         WindowFocusHelper.PositionFullScreen(this, app);
+        WindowFocusHelper.ApplyHideShell(this, app);
 
         var root = new Grid();
         if (_s.Mode == ScreenSaverMode.Slideshow && LoadPictures(extraPictureFolders))

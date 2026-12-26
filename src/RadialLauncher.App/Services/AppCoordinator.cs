@@ -51,6 +51,17 @@ public sealed class AppCoordinator
     private readonly Dictionary<ScreenCorner, CornerDockWindow> _cornerWindows = new();
     private readonly HashSet<string> _heldGamepadButtons = new(StringComparer.OrdinalIgnoreCase);
     private bool _isGamepadMouseMode;
+
+    /// <summary>The stick should move the cursor now: mouse mode was toggled on, or "always on" while no menu is open — never in a program on the exception list.</summary>
+    private bool GamepadMouseActive()
+    {
+        var s = _currentConfig.Settings;
+        if (!s.EnableGamepadMouse)
+            return false;
+        if (s.IsGamepadMouseExcepted(ForegroundProcess.CurrentName()))
+            return false;
+        return _isGamepadMouseMode || (s.GamepadMouseAlwaysOn && !IsAnyMenuVisible());
+    }
     private bool _fullscreenWarningShown;
     private MouseModeIndicatorWindow? _mouseIndicatorWindow;
     private OnScreenKeyboardWindow? _oskWindow;
@@ -186,7 +197,7 @@ public sealed class AppCoordinator
                 return;
             }
 
-            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
+            if (GamepadMouseActive())
             {
                 if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Left)
                     Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
@@ -211,7 +222,7 @@ public sealed class AppCoordinator
                 return;
             }
 
-            if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
+            if (GamepadMouseActive())
             {
                 if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
                     Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));
@@ -242,7 +253,7 @@ public sealed class AppCoordinator
             Dispatcher.UIThread.Post(() =>
             {
                 _heldGamepadButtons.Remove(buttonKey);
-                if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse && _oskWindow is null)
+                if (_currentConfig.Settings.EnableGamepadMouse && (_isGamepadMouseMode || _currentConfig.Settings.GamepadMouseAlwaysOn) && _oskWindow is null)
                 {
                     if (buttonKey is "FaceBottom" or "RT")
                         _syntheticInput.MouseButton(isRightButton: false, isDown: false);
@@ -831,7 +842,7 @@ public sealed class AppCoordinator
             return;
         }
 
-        if (_isGamepadMouseMode && settings.EnableGamepadMouse)
+        if (GamepadMouseActive())
         {
             HandleGamepadMouseModeButton(buttonKey);
             return;

@@ -35,6 +35,7 @@ public sealed class ImageViewerWindow : Window
         ShowInTaskbar = false;
         Background = Brushes.Black;
         WindowFocusHelper.PositionFullScreen(this, settings ?? new AppSettings());
+        WindowFocusHelper.ApplyHideShell(this, settings ?? new AppSettings());
         DialogOverlay.Register(this, always: true, Controller);
 
         _front.Transitions = new Transitions { new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(350), Easing = new CubicEaseOut() } };

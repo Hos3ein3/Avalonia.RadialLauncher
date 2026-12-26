@@ -76,6 +76,7 @@ public sealed class MediaPlayerWindow : Window
         ShowInTaskbar = false;
         Background = Brushes.Black;
         WindowFocusHelper.PositionFullScreen(this, settings ?? new AppSettings());
+        WindowFocusHelper.ApplyHideShell(this, settings ?? new AppSettings());
         DialogOverlay.Register(this, always: true, Controller);
 
         _player = new MediaPlayer(VlcHost.Instance!) { Volume = 80 };

@@ -1406,6 +1406,24 @@
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
                   <Border Classes="card">
+                    <StackPanel Spacing="12">
+                      <TextBlock Text="Hints, devices and status in the menu" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock FontSize="12" Opacity="0.75" TextWrapping="Wrap" Text="Size of the small information shown at the bottom of every menu. Each one can be hidden (0%) and is sized on its own." />
+                      <Grid ColumnDefinitions="230,*" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Text="{Binding InputHintsScalePercent, StringFormat='Button hints ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding InputHintsScalePercent, Mode=TwoWay}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="230,*" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Text="{Binding BatteryScalePercent, StringFormat='Devices and their battery ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding BatteryScalePercent, Mode=TwoWay}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="230,*" ColumnSpacing="10">
+                        <TextBlock Grid.Column="0" Text="{Binding StatusLineScalePercent, StringFormat='Status line: user, profile, game ({0}%)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Slider Grid.Column="1" Minimum="50" Maximum="300" TickFrequency="10" Value="{Binding StatusLineScalePercent, Mode=TwoWay}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="card">
                     <StackPanel Spacing="14">
                       <TextBlock Text="Menu Display &amp; Focus" FontSize="17" FontWeight="SemiBold" />
                       <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
@@ -2685,16 +2703,8 @@
                             MinHeight="38" />
                   <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                              Text="The buttons that open the menu and the built-in keyboard are set per controller at the bottom of this page." />
-                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
-                    <TextBlock Grid.Column="0" Text="{Binding InputHintsScalePercent, StringFormat='Button hints size ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding InputHintsScalePercent, Mode=TwoWay}" />
-                  </Grid>
-                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
-                    <TextBlock Grid.Column="0" Text="{Binding BatteryScalePercent, StringFormat='Battery size ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding BatteryScalePercent, Mode=TwoWay}" />
-                  </Grid>
                   <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
-                             Text="The battery card is always drawn at least 30% larger than the button hints, so it stays readable from a couch." />
+                             Text="The size of the button hints, devices and status line is set in Menu Display." />
                   <CheckBox Content="Vibrate / rumble controller (on menu open, slice navigation, and timer finish)"
                             IsChecked="{Binding EnableGamepadRumble, Mode=TwoWay}"
                             IsEnabled="{Binding EnableGamepad}"
@@ -2801,7 +2811,7 @@
                     <Border Classes="card">
                       <StackPanel Spacing="14">
                         <TextBlock Text="{x:Static res:AppStrings.GamepadMouseTab}" FontSize="17" FontWeight="SemiBold" />
-                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
+                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="Enable Gamepad Mouse" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="0" Grid.Column="1" Content="Allow toggling cursor control with gamepad" IsChecked="{Binding EnableGamepadMouse, Mode=TwoWay}" MinHeight="40" />
 
@@ -2836,6 +2846,16 @@
 
                           <TextBlock Grid.Row="8" Grid.Column="0" Text="D-pad arrow keys" VerticalAlignment="Center" />
                           <CheckBox Grid.Row="8" Grid.Column="1" Content="Map D-pad to arrow keys in mouse mode" IsChecked="{Binding GamepadMouseDpadArrows, Mode=TwoWay}" MinHeight="40" />
+
+                          <TextBlock Grid.Row="10" Grid.Column="0" Text="Always on" VerticalAlignment="Center" />
+                          <CheckBox Grid.Row="10" Grid.Column="1" Content="Move the cursor with the stick all the time (no chord needed, only while no launcher menu is open)" IsChecked="{Binding GamepadMouseAlwaysOn, Mode=TwoWay}" MinHeight="40" />
+
+                          <TextBlock Grid.Row="11" Grid.Column="0" Text="Leave alone in" VerticalAlignment="Center" />
+                          <StackPanel Grid.Row="11" Grid.Column="1" Spacing="6">
+                            <TextBox Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                            <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                                       Text="Programs where the stick must NOT move the cursor and mouse mode stays off (for example Steam Big Picture, which has its own controller support). Program names separated by commas, as in Task Manager without .exe." />
+                          </StackPanel>
 
                           <TextBlock Grid.Row="9" Grid.Column="0" Text="On-screen keyboard" VerticalAlignment="Center" />
                           <StackPanel Grid.Row="9" Grid.Column="1" Spacing="8">

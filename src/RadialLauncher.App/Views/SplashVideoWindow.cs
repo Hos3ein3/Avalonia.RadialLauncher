@@ -58,6 +58,7 @@ public sealed class SplashVideoWindow : Window
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.NoChrome;
         RadialLauncher.App.Services.WindowFocusHelper.PositionFullScreen(this, new RadialLauncher.Core.Models.AppSettings());
+        RadialLauncher.App.Services.WindowFocusHelper.ApplyHideShell(this, new RadialLauncher.Core.Models.AppSettings());
         Topmost = true;
         ShowInTaskbar = false;
         Background = Brushes.Black;

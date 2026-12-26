@@ -66,6 +66,7 @@ public sealed class LoadingScreenWindow : Window
         };
         PointerPressed += (_, _) => { };
         WindowFocusHelper.PositionFullScreen(this, settings);
+        WindowFocusHelper.ApplyHideShell(this, settings);
     }
 
     public void Dismiss()
