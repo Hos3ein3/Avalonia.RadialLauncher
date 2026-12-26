@@ -13,11 +13,18 @@ public partial class OnScreenKeyboardWindow : Window
     private readonly List<List<Button>> _keyGrid = new();
     private int _rowIdx;
     private int _colIdx;
-    private bool _shift;
+    private bool _shift;          // one-shot: applies to the next character only
+    private bool _caps;           // caps lock: stays on until switched off
     private bool _symbols;
     private string _layout = "EN";
 
-    private static readonly string[] Layouts = ["EN", "NL", "IT", "FA"];
+    public static readonly string[] Layouts = ["EN", "NL", "IT", "FA"];
+
+    public string Layout => _layout;
+    public bool IsShift => _shift;
+    public bool IsCaps => _caps;
+    public bool IsSymbols => _symbols;
+    private bool Upper => (_shift || _caps) && !_symbols;
 
     public OnScreenKeyboardWindow(ISyntheticInputService syntheticInput, string initialLayout = "EN", int uiScalePercent = 100, bool highContrast = false)
     {
@@ -29,7 +36,7 @@ public partial class OnScreenKeyboardWindow : Window
 
         var scale = Math.Clamp(uiScalePercent / 100.0, 0.5, 5.5);
         Width = 780 * scale;
-        Height = 340 * scale;
+        Height = 410 * scale;
         Opened += (_, _) =>
         {
             if (Screens.Primary is { } sc)
@@ -72,8 +79,22 @@ public partial class OnScreenKeyboardWindow : Window
     }
 
     public void Backspace() => _syntheticInput.SendKeyTap("Backspace");
+    public void Space() => _syntheticInput.SendKeyTap("Space");
+    public void Enter() => _syntheticInput.SendKeyTap("Enter");
+    public void Cursor(string direction) => _syntheticInput.SendKeyTap(direction);
     public void ToggleShift() { _shift = !_shift; BuildKeys(); }
+    public void ToggleCaps() { _caps = !_caps; BuildKeys(); }
     public void ToggleSymbols() { _symbols = !_symbols; BuildKeys(); }
+
+    /// <summary>Next (+1) or previous (-1) language layout.</summary>
+    public void CycleLayout(int direction)
+    {
+        var i = Array.FindIndex(Layouts, l => string.Equals(l, _layout, StringComparison.OrdinalIgnoreCase));
+        _layout = Layouts[((i < 0 ? 0 : i) + direction + Layouts.Length) % Layouts.Length];
+        _symbols = false;
+        LayoutCombo.SelectedItem = _layout;      // also rebuilds the keys
+        BuildKeys();
+    }
 
     private void OnLayoutSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -97,7 +118,7 @@ public partial class OnScreenKeyboardWindow : Window
             for (int c = 0; c < rowKeys.Length; c++)
             {
                 var token = rowKeys[c];
-                double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" ? 1.5 : 1.0);
+                double weight = token is "SPACE" ? 4.0 : (token is "BKSP" or "ENTER" or "SHIFT" or "SYM" or "CAPS" or "LANG" ? 1.5 : 1.0);
                 grid.ColumnDefinitions.Add(new ColumnDefinition(weight, GridUnitType.Star));
 
                 object label = token switch
@@ -114,7 +135,15 @@ public partial class OnScreenKeyboardWindow : Window
                         }
                         : KeyIcon("ui:shift"),
                     "SYM" => _symbols ? "ABC" : "123#",
-                    _ => _shift && !_symbols ? token.ToUpperInvariant() : token
+                    "CAPS" => _caps ? "CAPS ON" : "Caps",
+                    "LANG" => _layout,
+                    "LEFT" => "←",
+                    "RIGHT" => "→",
+                    "UP" => "↑",
+                    "DOWN" => "↓",
+                    "TAB" => "Tab",
+                    "ESC" => "Esc",
+                    _ => Upper ? token.ToUpperInvariant() : token
                 };
 
                 var btn = new Button
@@ -173,15 +202,32 @@ public partial class OnScreenKeyboardWindow : Window
             case "ENTER": _syntheticInput.SendKeyTap("Enter"); break;
             case "SPACE": _syntheticInput.SendKeyTap("Space"); break;
             case "SHIFT": ToggleShift(); break;
+            case "CAPS": ToggleCaps(); break;
             case "SYM": ToggleSymbols(); break;
+            case "LANG": CycleLayout(1); break;
+            case "LEFT": _syntheticInput.SendKeyTap("Left"); break;
+            case "RIGHT": _syntheticInput.SendKeyTap("Right"); break;
+            case "UP": _syntheticInput.SendKeyTap("Up"); break;
+            case "DOWN": _syntheticInput.SendKeyTap("Down"); break;
+            case "TAB": _syntheticInput.SendKeyTap("Tab"); break;
+            case "ESC": _syntheticInput.SendKeyTap("Escape"); break;
             default:
-                var text = _shift && !_symbols ? token.ToUpperInvariant() : token;
+                var text = Upper ? token.ToUpperInvariant() : token;
                 _syntheticInput.SendText(text);
+                if (_shift)
+                {
+                    _shift = false;           // shift is for one character; caps lock stays
+                    BuildKeys();
+                }
                 break;
         }
     }
 
-    private string[][] GetRows()
+    private static readonly string[] UtilityRow = ["CAPS", "ESC", "TAB", "LEFT", "DOWN", "UP", "RIGHT", "LANG"];
+
+    private string[][] GetRows() => GetLetterRows().Append(UtilityRow).ToArray();
+
+    private string[][] GetLetterRows()
     {
         if (_symbols)
         {

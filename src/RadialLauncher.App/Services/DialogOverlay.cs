@@ -2,7 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Platform;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
 
@@ -13,8 +17,296 @@ namespace RadialLauncher.App.Services;
 /// blurred backdrop (Blur setting), with the dialog card centered in it, scaled by the UI scale setting
 /// and tinted by the Opacity setting.
 /// </summary>
-internal static class DialogOverlay
+public static class DialogOverlay
 {
+    // ── controller navigation (every prompt must be usable without a mouse or keyboard) ──
+    private static readonly List<(Window Window, bool Always)> OpenDialogs = new();
+    private static DateTime _lastStickUtc;
+    private static string? _lastStickDir;
+
+    /// <summary>Raised when the controller presses A on a text box: the coordinator opens the virtual keyboard.</summary>
+    public static event Action? TextInputRequested;
+
+    /// <summary>
+    /// Makes a window controller-navigable: prompts (always) and ordinary windows such as Settings or Help (while they are the active window).
+    /// </summary>
+    public static void Register(Window window, bool always = false)
+    {
+        window.Opened += (_, _) =>
+        {
+            lock (OpenDialogs) OpenDialogs.Add((window, always));
+            Dispatcher.UIThread.Post(() => FocusFirst(window), DispatcherPriority.Background);
+        };
+        window.Closed += (_, _) => { lock (OpenDialogs) OpenDialogs.RemoveAll(d => ReferenceEquals(d.Window, window)); };
+    }
+
+    /// <summary>The window the controller currently drives (topmost prompt, else the active Settings / Help window), or null.</summary>
+    public static Window? Top
+    {
+        get
+        {
+            lock (OpenDialogs)
+                return OpenDialogs.LastOrDefault(d => d.Window.IsVisible && (d.Always || d.Window.IsActive)).Window;
+        }
+    }
+
+    // ListBox / TreeView are not focusable themselves (their items are): they count as one stop and the focus goes to the selected item.
+    private static bool IsFocusTarget(Control c) =>
+        (c.Focusable || c is ListBox or TreeView) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
+        (c is Button or ComboBox or NumericUpDown or Slider or TextBox or ListBox or TreeView or TabItem);
+
+    private static List<Control> Targets(Window w) =>
+        w.GetVisualDescendants().OfType<Control>().Where(IsFocusTarget).ToList();
+
+    private static bool LooksLikeCancel(Control c) =>
+        c is Button { Content: string text } && text is "Cancel" or "Later" or "No" or "Stay" or "Close" or "Back";
+
+    /// <summary>Puts the focus on the safest button (Cancel / Later when there is one), so a stray A press does not confirm.</summary>
+    public static void FocusFirst(Window w)
+    {
+        var all = Targets(w);
+        // A prompt can name its own starting point (Tag = "default-focus"); otherwise the safe button wins.
+        var pick = all.FirstOrDefault(c => c.Tag as string == "default-focus") ?? all.FirstOrDefault(LooksLikeCancel) ?? all.FirstOrDefault();
+        if (pick is not null)
+            FocusControl(w, pick);
+    }
+
+    private static void FocusControl(Window w, Control c)
+    {
+        switch (c)
+        {
+            case ListBox lb:
+            {
+                if (lb.SelectedIndex < 0 && lb.ItemCount > 0)
+                    lb.SelectedIndex = 0;
+                (lb.ContainerFromIndex(Math.Max(0, lb.SelectedIndex)) as Control ?? lb).Focus(NavigationMethod.Directional);
+                break;
+            }
+            case TreeView tv:
+            {
+                var items = tv.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.IsEffectivelyVisible).ToList();
+                var pick = items.FirstOrDefault(i => i.IsSelected) ?? items.FirstOrDefault();
+                if (pick is not null) { pick.IsSelected = true; pick.Focus(NavigationMethod.Directional); }
+                break;
+            }
+            default:
+                c.Focus(NavigationMethod.Directional);
+                break;
+        }
+    }
+
+    private static Rect RectOf(Window w, Control c)
+    {
+        var p = c.TranslatePoint(new Point(0, 0), w) ?? new Point();
+        return new Rect(p, c.Bounds.Size);
+    }
+
+    private static Point Center(Window w, Control c)
+    {
+        var p = c.TranslatePoint(new Point(c.Bounds.Width / 2, c.Bounds.Height / 2), w);
+        return p ?? new Point();
+    }
+
+    private static void Move(Window w, int dx, int dy)
+    {
+        var all = Targets(w);
+        if (all.Count == 0)
+            return;
+        var cur = w.FocusManager?.GetFocusedElement() as Control;
+        // An item inside a list or tree counts as that list.
+        if (cur is not null && !all.Contains(cur))
+            cur = (Control?)cur.FindAncestorOfType<ListBox>() ?? cur.FindAncestorOfType<TreeView>() ?? cur;
+        if (cur is null || !all.Contains(cur))
+        {
+            FocusFirst(w);
+            return;
+        }
+
+        // Distance between the edges (not the centres), so a wide list or slider is "just above" everything below it.
+        var rc = RectOf(w, cur);
+        Control? best = null;
+        var bestScore = double.MaxValue;
+        foreach (var c in all.Where(c => !ReferenceEquals(c, cur)))
+        {
+            var r = RectOf(w, c);
+            var along = dy > 0 ? r.Top - rc.Bottom : dy < 0 ? rc.Top - r.Bottom : dx > 0 ? r.Left - rc.Right : rc.Left - r.Right;
+            if (along < -2)
+                continue;
+            double across;
+            if (dx == 0)
+                across = Math.Max(0, Math.Max(r.Left - rc.Right, rc.Left - r.Right));
+            else
+                across = Math.Max(0, Math.Max(r.Top - rc.Bottom, rc.Top - r.Bottom));
+            if (across > Math.Max(along, 40) * 2.5 && across > 160)
+                continue;                      // far off to the side: not "in that direction"
+            var score = Math.Max(0, along) + (across * 3);
+            if (score < bestScore) { bestScore = score; best = c; }
+        }
+
+        // Nothing in that direction: wrap around in reading order, so every control stays reachable.
+        best ??= all[((all.IndexOf(cur) + (dx + dy > 0 ? 1 : -1)) + all.Count) % all.Count];
+        FocusControl(w, best);
+    }
+
+    private static void Raise(Control target, Key key)
+    {
+        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = target });
+        target.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, Source = target });
+    }
+
+    private static void SwitchTab(Window w, Control? from, int direction, bool outer)
+    {
+        var tabs = (from ?? w).GetSelfAndVisualAncestors().OfType<TabControl>().ToList();
+        var tc = tabs.Count == 0 ? w.GetVisualDescendants().OfType<TabControl>().FirstOrDefault() : (outer ? tabs.Last() : tabs.First());
+        if (tc is null || tc.ItemCount == 0)
+            return;
+        tc.SelectedIndex = Math.Clamp(tc.SelectedIndex + direction, 0, tc.ItemCount - 1);
+        Dispatcher.UIThread.Post(() => FocusFirstInside(w, tc), DispatcherPriority.Background);
+    }
+
+    private static void FocusFirstInside(Window w, Control container)
+    {
+        var first = container.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => IsFocusTarget(c) && c is not TabItem);
+        (first ?? container).Focus(NavigationMethod.Directional);
+    }
+
+    /// <summary>Routes a controller button to the window the controller drives. Returns false when there is none.</summary>
+    public static bool HandleButton(string button)
+    {
+        if (Top is not { } w)
+            return false;
+
+        var focused = w.FocusManager?.GetFocusedElement() as Control;
+        // Controls built from parts (a number box has a text box inside, a combo box a button): act on the whole control.
+        focused = (Control?)focused?.FindAncestorOfType<NumericUpDown>() ?? (Control?)focused?.FindAncestorOfType<ComboBox>() ?? focused;
+        var inList = focused is ListBox or TreeView || focused?.FindAncestorOfType<ListBox>() is not null || focused?.FindAncestorOfType<TreeView>() is not null;
+        var listControl = (Control?)(focused as ListBox) ?? (Control?)(focused as TreeView) ?? (Control?)focused?.FindAncestorOfType<ListBox>() ?? focused?.FindAncestorOfType<TreeView>();
+
+        switch (button)
+        {
+            case "DpadUp" or "DpadDown" when focused is NumericUpDown n:
+                n.Value = (n.Value ?? 0) + ((button == "DpadUp" ? 1 : -1) * n.Increment);
+                return true;
+            case "DpadLeft" or "DpadRight" when focused is Slider s:
+                s.Value = Math.Clamp(s.Value + ((button == "DpadRight" ? 1 : -1) * (s.Maximum - s.Minimum) / 20.0), s.Minimum, s.Maximum);
+                return true;
+            case "DpadUp" or "DpadDown" when focused is ComboBox { IsDropDownOpen: true } cb:
+                cb.SelectedIndex = Math.Clamp(cb.SelectedIndex + (button == "DpadDown" ? 1 : -1), 0, Math.Max(0, cb.ItemCount - 1));
+                return true;
+            // Lists and trees: Up / Down walk through their items, Right / Left open / close tree nodes. Leave them with Left from a list's edge.
+            case "DpadUp" when inList && listControl is ListBox { SelectedIndex: <= 0 }:
+            case "DpadDown" when inList && listControl is ListBox lastBox && lastBox.SelectedIndex >= lastBox.ItemCount - 1:
+                Move(w, 0, button == "DpadUp" ? -1 : 1);      // at the edge of the list: leave it
+                return true;
+            case "DpadUp" or "DpadDown" when inList && listControl is ListBox lb:
+                lb.SelectedIndex = Math.Clamp((lb.SelectedIndex < 0 ? 0 : lb.SelectedIndex) + (button == "DpadDown" ? 1 : -1), 0, Math.Max(0, lb.ItemCount - 1));
+                lb.ScrollIntoView(lb.SelectedIndex);
+                lb.Focus(NavigationMethod.Directional);
+                return true;
+            case "DpadUp" or "DpadDown" when inList && listControl is TreeView tv:
+            {
+                // Walk the visible nodes (collapsed branches are skipped).
+                var nodes = tv.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.IsEffectivelyVisible).ToList();
+                var at = nodes.FindIndex(i => i.IsSelected);
+                var next = Math.Clamp((at < 0 ? 0 : at) + (button == "DpadDown" ? 1 : -1), 0, Math.Max(0, nodes.Count - 1));
+                if (nodes.Count > 0)
+                {
+                    if (at >= 0) nodes[at].IsSelected = false;
+                    nodes[next].IsSelected = true;
+                    nodes[next].Focus(NavigationMethod.Directional);
+                    nodes[next].BringIntoView();
+                }
+                return true;
+            }
+            case "DpadRight" or "DpadLeft" when listControl is TreeView tree:
+            {
+                var sel = tree.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(i => i.IsSelected);
+                if (sel is not null)
+                    sel.IsExpanded = button == "DpadRight";
+                return true;
+            }
+            case "DpadUp": Move(w, 0, -1); return true;
+            case "DpadDown": Move(w, 0, 1); return true;
+            case "DpadLeft": Move(w, -1, 0); return true;
+            case "DpadRight": Move(w, 1, 0); return true;
+            case "LB": SwitchTab(w, focused, -1, outer: false); return true;
+            case "RB": SwitchTab(w, focused, 1, outer: false); return true;
+            case "LT": SwitchTab(w, focused, -1, outer: true); return true;
+            case "RT": SwitchTab(w, focused, 1, outer: true); return true;
+            case "FaceBottom":
+                switch (focused)
+                {
+                    case ToggleButton t:
+                        t.IsChecked = !(t.IsChecked ?? false);          // check boxes, switches, expanders, radio buttons
+                        break;
+                    case Button b:
+                        // Same as a mouse click: runs the Click handlers and the bound Command.
+                        if (Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(b) is Avalonia.Automation.Provider.IInvokeProvider invoke)
+                            invoke.Invoke();
+                        else
+                            b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                        break;
+                    case ComboBox c: c.IsDropDownOpen = !c.IsDropDownOpen; break;
+                    case TabItem t: t.IsSelected = true; FocusFirstInside(w, t.FindAncestorOfType<TabControl>() ?? (Control)t); break;
+                    case TextBox: TextInputRequested?.Invoke(); break;
+                    case null: FocusFirst(w); break;
+                    default:
+                        if (listControl is not null)
+                            Raise(listControl, Key.Enter);
+                        break;
+                }
+                return true;
+            case "FaceLeft" when focused is TextBox tb:
+                tb.Text = string.Empty;        // X clears a text box (a quick way to start over without the keyboard)
+                return true;
+            case "FaceRight" or "Back" or "Start":
+                // B / Back = cancel / leave: closes the prompt (resolving it as "no"); an open drop-down closes first.
+                if (focused is ComboBox { IsDropDownOpen: true } open)
+                    open.IsDropDownOpen = false;
+                else
+                    w.Close();
+                return true;
+        }
+
+        return true;      // a window is driven by the controller: nothing else may react
+    }
+
+    /// <summary>Right stick scrolls the page under the focus.</summary>
+    public static bool HandleScroll(double dy)
+    {
+        if (Top is not { } w)
+            return false;
+        if (Math.Abs(dy) < 0.3)
+            return true;
+        var focused = w.FocusManager?.GetFocusedElement() as Control;
+        var sv = focused?.FindAncestorOfType<ScrollViewer>() ?? w.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(v => v.Extent.Height > v.Viewport.Height);
+        if (sv is not null)
+            sv.Offset = new Vector(sv.Offset.X, Math.Max(0, sv.Offset.Y + (dy * 70)));
+        return true;
+    }
+
+    /// <summary>Left stick moves the focus like the D-pad, with a repeat delay.</summary>
+    public static bool HandleStick(double dx, double dy)
+    {
+        if (Top is null)
+            return false;
+        var dir = MenuControllerInput.DirectionFromStick(dx, dy);
+        if (dir is null)
+        {
+            _lastStickDir = null;
+            return true;
+        }
+
+        var key = dir.ToString();
+        var now = DateTime.UtcNow;
+        if ((now - _lastStickUtc).TotalMilliseconds < (key == _lastStickDir ? 220 : 120))
+            return true;
+        _lastStickUtc = now;
+        _lastStickDir = key;
+        HandleButton(dir switch { MenuNavAction.Up => "DpadUp", MenuNavAction.Down => "DpadDown", MenuNavAction.Left => "DpadLeft", _ => "DpadRight" });
+        return true;
+    }
+
     /// <summary>Card background that follows the Opacity setting (text/buttons stay fully opaque).</summary>
     public static IBrush CardSurfaceBrush(AppSettings settings)
     {
@@ -65,6 +357,8 @@ internal static class DialogOverlay
                 }
             }
         };
+
+        Register(window, always: true);
 
         // Must run after Content is set and the window is positioned on its screen.
         WindowFocusHelper.ConfigureWindowBlur(window, null, settings, capabilities);

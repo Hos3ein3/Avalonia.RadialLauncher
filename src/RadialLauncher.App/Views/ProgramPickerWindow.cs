@@ -21,6 +21,7 @@ public sealed class ProgramPickerWindow : Window
 
     private ProgramPickerWindow()
     {
+        RadialLauncher.App.Services.DialogOverlay.Register(this, always: true);
         Title = "Select a program";
         Width = 520;
         Height = 620;

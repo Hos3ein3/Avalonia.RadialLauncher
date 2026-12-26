@@ -33,6 +33,22 @@ public sealed class ControllerRemapPanel : UserControl
     private readonly TextBlock _selectedLabel = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, Text = "Click a button on the controller" };
     private readonly ComboBox _output = new() { MinWidth = 220, MinHeight = 38 };
     private readonly TextBox _key = new() { MinWidth = 200, MinHeight = 38, Watermark = "Click here, then press the key or combination", IsReadOnly = true };
+    // Controller-only editing: pick the key from a list and add modifiers with check boxes (no keyboard needed).
+    private readonly ComboBox _keyPick = new() { MinWidth = 150, MinHeight = 38, PlaceholderText = "or pick a key…" };
+    private readonly CheckBox _modCtrl = new() { Content = "Ctrl" };
+    private readonly CheckBox _modShift = new() { Content = "Shift" };
+    private readonly CheckBox _modAlt = new() { Content = "Alt" };
+    private readonly CheckBox _modWin = new() { Content = "Win" };
+    private readonly ComboBox _buttonPicker = new() { MinWidth = 240, MinHeight = 38, PlaceholderText = "Pick a button / stick direction…" };
+    private static readonly string[] KeyChoices = BuildKeyChoices();
+
+    private static string[] BuildKeyChoices() =>
+        Enumerable.Range('A', 26).Select(c => ((char)c).ToString())
+            .Concat(Enumerable.Range(0, 10).Select(i => i.ToString()))
+            .Concat(Enumerable.Range(1, 12).Select(i => "F" + i))
+            .Concat(new[] { "Space", "Enter", "Escape", "Tab", "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown", "Left", "Right", "Up", "Down", ",", ".", "-", "=", "/", ";", "'", "[", "]", "\\", "`", "Shift", "Ctrl", "Alt", "Win", "CapsLock" })
+            .ToArray();
+
     private readonly CheckBox _turbo = new() { Content = "Turbo (repeat while held)" };
     private readonly NumericUpDown _turboRate = new() { Minimum = 1, Maximum = 40, Value = 10, Width = 120, FormatString = "0 'per second'" };
     private readonly CheckBox _toggle = new() { Content = "Toggle (press once to hold, again to release)" };
@@ -96,6 +112,11 @@ public sealed class ControllerRemapPanel : UserControl
         _key.GotFocus += (_, _) => { _capturing = true; _key.Text = string.IsNullOrEmpty(_selectedId) ? "First click a button on the controller picture" : "Press the key or combination…"; };
         _key.LostFocus += (_, _) => { _capturing = false; LoadEditor(); };
         _key.AddHandler(KeyDownEvent, OnKeyCapture, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _keyPick.ItemsSource = KeyChoices;
+        _keyPick.SelectionChanged += (_, _) => { if (!_loading) ApplyKeyPicker(); };
+        foreach (var m in new[] { _modCtrl, _modShift, _modAlt, _modWin })
+            m.IsCheckedChanged += (_, _) => { if (!_loading) ApplyKeyPicker(); };
+        _buttonPicker.SelectionChanged += (_, _) => { if (!_loading && _buttonPicker.SelectedItem is ButtonItem b) Select(b.Key, null); };
         _key.Focusable = true;
         _key.PointerPressed += (_, _) => _key.Focus();
         _map.PropertyChanged += (_, e) =>
@@ -231,8 +252,10 @@ public sealed class ControllerRemapPanel : UserControl
         var editor = Card(
             new TextBlock { Text = "Selected button", FontSize = 11, Opacity = 0.7 },
             _selectedLabel,
+            new WrapPanel { Children = { Label("Button"), _buttonPicker } },
             new WrapPanel { Children = { Label("Output"), _output, Space(), stickPicker } },
-            new WrapPanel { Children = { Label("Key"), _key } },
+            new WrapPanel { Children = { Label("Key"), _key, Space(), _keyPick } },
+            new WrapPanel { Children = { Label("With"), _modCtrl, _modShift, _modAlt, _modWin } },
             new WrapPanel { Children = { _turbo, Space(), _turboRate } },
             _toggle,
             new Border { Height = 4 },
@@ -613,6 +636,9 @@ public sealed class ControllerRemapPanel : UserControl
         _selectedLabel.Text = ButtonName(_selectedId) + (_editShift.IsChecked == true ? "  (shift layer)" : string.Empty);
         _output.SelectedItem = ((IEnumerable<OutputItem>)_output.ItemsSource!).First(o => o.Value == b.Output);
         _key.Text = b.Output == RemapOutput.Key ? b.Key : string.Empty;
+        SyncKeyPicker(b);
+        _buttonPicker.ItemsSource = ControllerRemapDefaults.AllButtons.Select(k => new ButtonItem(k, ButtonName(k))).ToList();
+        _buttonPicker.SelectedItem = ((IEnumerable<ButtonItem>)_buttonPicker.ItemsSource).FirstOrDefault(i => i.Key == _selectedId);
         _turbo.IsChecked = b.Turbo;
         _turboRate.Value = b.TurboPerSecond;
         _toggle.IsChecked = b.Toggle;
@@ -634,6 +660,42 @@ public sealed class ControllerRemapPanel : UserControl
             b.Key = string.Empty;
         if (b.IsDefault && !b.Turbo && !b.Toggle)
             layer.Remove(_selectedId);
+        RefreshChips();
+        RefreshDiagram();
+        Touch();
+    }
+
+    private void SyncKeyPicker(RemapBinding b)
+    {
+        var parts = b.Output == RemapOutput.Key ? b.Key.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : Array.Empty<string>();
+        _modCtrl.IsChecked = parts.Contains("Ctrl", StringComparer.OrdinalIgnoreCase) && parts.Length > 1;
+        _modShift.IsChecked = parts.Contains("Shift", StringComparer.OrdinalIgnoreCase) && parts.Length > 1;
+        _modAlt.IsChecked = parts.Contains("Alt", StringComparer.OrdinalIgnoreCase) && parts.Length > 1;
+        _modWin.IsChecked = parts.Contains("Win", StringComparer.OrdinalIgnoreCase) && parts.Length > 1;
+        _keyPick.SelectedItem = parts.Length > 0 ? KeyChoices.FirstOrDefault(k => string.Equals(k, parts[^1], StringComparison.OrdinalIgnoreCase)) : null;
+    }
+
+    /// <summary>List + check boxes build the same "Ctrl+Shift+T" string the key-press capture does.</summary>
+    private void ApplyKeyPicker()
+    {
+        if (string.IsNullOrEmpty(_selectedId) || _keyPick.SelectedItem is not string key)
+            return;
+        var parts = new List<string>();
+        if (_modCtrl.IsChecked == true) parts.Add("Ctrl");
+        if (_modShift.IsChecked == true) parts.Add("Shift");
+        if (_modAlt.IsChecked == true) parts.Add("Alt");
+        if (_modWin.IsChecked == true) parts.Add("Win");
+        parts.RemoveAll(m => string.Equals(m, key, StringComparison.OrdinalIgnoreCase));
+        parts.Add(key);
+        var layer = Layer;
+        if (!layer.TryGetValue(_selectedId, out var b))
+            layer[_selectedId] = b = new RemapBinding();
+        b.Output = RemapOutput.Key;
+        b.Key = string.Join("+", parts);
+        _loading = true;
+        _key.Text = b.Key;
+        _output.SelectedItem = ((IEnumerable<OutputItem>)_output.ItemsSource!).First(o => o.Value == RemapOutput.Key);
+        _loading = false;
         RefreshChips();
         RefreshDiagram();
         Touch();

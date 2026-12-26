@@ -302,6 +302,8 @@ public sealed class AppSettings
     public bool GamepadMouseInvertY { get; set; }
     public bool GamepadMouseDpadArrows { get; set; } = true;
     public string OskLayout { get; set; } = "EN";
+    /// <summary>Controller buttons held together to open / close the virtual keyboard (empty = only from gamepad mouse mode).</summary>
+    public string OskToggleChord { get; set; } = string.Empty;
 
     // Task 4: Accessibility
     public bool HighContrastTheme { get; set; }
@@ -312,6 +314,8 @@ public sealed class AppSettings
 
     // Task 5: Update Check & Diagnostics
     public bool CheckUpdatesOnStartup { get; set; } = true;
+    /// <summary>When a newer version is found, download it, install it and restart without asking.</summary>
+    public bool AutoInstallUpdates { get; set; }
     public const string DefaultUpdateCheckUrl = "https://api.github.com/repos/Hos3ein3/Avalonia.RadialLauncher/releases/latest";
     public string UpdateCheckUrl { get; set; } = DefaultUpdateCheckUrl;
     public DiagnosticLogLevel LogLevel { get; set; } = DiagnosticLogLevel.Info;
@@ -465,6 +469,7 @@ public sealed class AppSettings
         GamepadMouseAcceleration = Math.Clamp(GamepadMouseAcceleration, 1.0, 3.0);
         GamepadMouseScrollSpeed = Math.Clamp(GamepadMouseScrollSpeed, 1, 10);
         OskLayout = string.IsNullOrWhiteSpace(OskLayout) ? "EN" : OskLayout.Trim().ToUpperInvariant();
+        OskToggleChord = (OskToggleChord ?? string.Empty).Trim();
         FontScalePercent = Math.Clamp(FontScalePercent, 80, 200);
         SoundVolumePercent = Math.Clamp(SoundVolumePercent, 0, 100);
         if (string.IsNullOrWhiteSpace(UpdateCheckUrl))
@@ -702,12 +707,14 @@ public sealed class AppSettings
         GamepadMouseInvertY = GamepadMouseInvertY,
         GamepadMouseDpadArrows = GamepadMouseDpadArrows,
         OskLayout = OskLayout,
+        OskToggleChord = OskToggleChord,
         HighContrastTheme = HighContrastTheme,
         ColorBlindAccent = ColorBlindAccent,
         FontScalePercent = FontScalePercent,
         SoundVolumePercent = SoundVolumePercent,
         EnableNarration = EnableNarration,
         CheckUpdatesOnStartup = CheckUpdatesOnStartup,
+        AutoInstallUpdates = AutoInstallUpdates,
         UpdateCheckUrl = UpdateCheckUrl,
         LogLevel = LogLevel,
         DevModeEnabled = DevModeEnabled,

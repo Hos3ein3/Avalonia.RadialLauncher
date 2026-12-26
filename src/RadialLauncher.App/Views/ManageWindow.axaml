@@ -2456,7 +2456,10 @@
                       <TextBlock Text="Update Check" FontSize="17" FontWeight="SemiBold" />
                       <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="12" ColumnSpacing="14">
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="Check on startup" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="0" Grid.Column="1" Content="Check GitHub Releases on startup (no personal data sent)" IsChecked="{Binding CheckUpdatesOnStartup, Mode=TwoWay}" MinHeight="40" />
+                        <StackPanel Grid.Row="0" Grid.Column="1">
+                          <CheckBox Content="Check GitHub Releases on startup (no personal data sent)" IsChecked="{Binding CheckUpdatesOnStartup, Mode=TwoWay}" MinHeight="40" />
+                          <CheckBox Content="Install updates automatically (download, replace the files and restart without asking)" IsChecked="{Binding AutoInstallUpdates, Mode=TwoWay}" IsEnabled="{Binding CheckUpdatesOnStartup}" MinHeight="40" />
+                        </StackPanel>
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="Update URL" VerticalAlignment="Center" />
                         <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding UpdateCheckUrl, Mode=TwoWay}" MinHeight="40" />
@@ -2762,7 +2765,15 @@
                           <CheckBox Grid.Row="8" Grid.Column="1" Content="Map D-pad to arrow keys in mouse mode" IsChecked="{Binding GamepadMouseDpadArrows, Mode=TwoWay}" MinHeight="40" />
 
                           <TextBlock Grid.Row="9" Grid.Column="0" Text="On-screen keyboard" VerticalAlignment="Center" />
-                          <ComboBox Grid.Row="9" Grid.Column="1" ItemsSource="{Binding OskLayoutOptions}" SelectedItem="{Binding OskLayout, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                          <StackPanel Grid.Row="9" Grid.Column="1" Spacing="8">
+                            <ComboBox ItemsSource="{Binding OskLayoutOptions}" SelectedItem="{Binding OskLayout, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                              <TextBlock Text="Open it with the controller" VerticalAlignment="Center" />
+                              <ComboBox Grid.Column="1" ItemsSource="{Binding OskChordOptions}" SelectedItem="{Binding OskToggleChordChoice, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
+                            </Grid>
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Opacity="0.7"
+                                       Text="Controller: D-pad or left stick move, A types, B backspace, X space, Y enter, LB shift, RB numbers/symbols, LT / RT switch language, L3 caps lock, right stick moves the text cursor, Back closes. It also opens with Y in gamepad mouse mode." />
+                          </StackPanel>
                         </Grid>
                       </StackPanel>
                     </Border>

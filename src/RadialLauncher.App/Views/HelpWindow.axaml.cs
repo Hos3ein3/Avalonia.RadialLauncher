@@ -21,6 +21,7 @@ public partial class HelpWindow : Window
     public HelpWindow()
     {
         InitializeComponent();
+        RadialLauncher.App.Services.DialogOverlay.Register(this, always: true);
         GuideSelectorCombo.ItemsSource = Guides.Select(g => g.DisplayName).ToArray();
         GuideSelectorCombo.SelectedIndex = OperatingSystem.IsWindows() ? 0 : (OperatingSystem.IsMacOS() ? 2 : 1);
         LoadSelectedGuide();
