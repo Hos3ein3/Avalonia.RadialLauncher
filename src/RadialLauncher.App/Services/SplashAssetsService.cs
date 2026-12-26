@@ -68,10 +68,6 @@ public static class SplashAssetsService
             var dir = new DirectoryInfo(start);
             for (var depth = 0; depth < 7 && dir is not null; depth++, dir = dir.Parent)
             {
-                var direct = Path.Combine(dir.FullName, "Assets", "myMedia");
-                if (Directory.Exists(direct))
-                    return direct;
-
                 var repoApp = Path.Combine(dir.FullName, "src", "RadialLauncher.App", "Assets", "myMedia");
                 if (Directory.Exists(repoApp))
                     return repoApp;
@@ -79,6 +75,42 @@ public static class SplashAssetsService
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A saved sound / picture / video path that no longer exists (the app was updated or moved and an older version kept uploads
+    /// next to the program) is looked up again by file name in the folders uploads can live in.
+    /// </summary>
+    public static string ResolveUserFile(string? path, IPlatformService? platform = null)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+        if (File.Exists(path))
+            return path;
+        var name = Path.GetFileName(path);
+        var candidates = new List<string> { GetUserAssetsDirectory(platform), MediaFolders.MenuSound(platform), MediaFolders.ScreenSaver(platform), MediaFolders.Gallery(platform) };
+        try { candidates.Add(Path.Combine(AppContext.BaseDirectory, "Assets", "myMedia")); } catch { }
+        if (platform is not null)
+            candidates.Add(Path.Combine(Path.GetDirectoryName(platform.GetConfigFilePath()) ?? string.Empty, "Assets", "myMedia"));
+        foreach (var dir in candidates.Where(d => !string.IsNullOrEmpty(d)).Distinct())
+        {
+            var hit = Path.Combine(dir, name);
+            if (File.Exists(hit))
+                return hit;
+        }
+
+        return path;
+    }
+
+    /// <summary>Each feature keeps its own media folder under Assets/myMedia so uploads never mix: startup splash media stay in the root.</summary>
+    public static class MediaFolders
+    {
+        public const string GalleryName = "gallery";
+        public const string ScreenSaverName = "screensaver";
+        public const string MenuSoundName = "menu-sound";
+        public static string Gallery(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), GalleryName);
+        public static string ScreenSaver(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), ScreenSaverName);
+        public static string MenuSound(IPlatformService? p) => Path.Combine(GetUserAssetsDirectory(p), MenuSoundName);
     }
 
     public static string GetUserAssetsDirectory(IPlatformService? platform = null, bool isImage = true)
@@ -191,9 +223,11 @@ public static class SplashAssetsService
         return items;
     }
 
-    public static string AddUserAsset(string sourcePath, bool isImage, IPlatformService? platform = null)
+    public static string AddUserAsset(string sourcePath, bool isImage, IPlatformService? platform = null, string? subfolder = null)
     {
         var dir = GetUserAssetsDirectory(platform, isImage);
+        if (!string.IsNullOrEmpty(subfolder))
+            dir = Path.Combine(dir, subfolder);
         Directory.CreateDirectory(dir);
 
         var fileName = Path.GetFileName(sourcePath);

@@ -31,6 +31,9 @@ public partial class App : Application
     public override void Initialize()
     {
         RadialLauncher.App.Services.UiTranslator.Install();
+        // Every picture (app icons, cover art) is scaled with the best filter, so enlarged icons stay sharp in all menus.
+        Avalonia.Controls.Image.SourceProperty.Changed.AddClassHandler<Avalonia.Controls.Image>((img, _) =>
+            Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality));
         AvaloniaXamlLoader.Load(this);
     }
 

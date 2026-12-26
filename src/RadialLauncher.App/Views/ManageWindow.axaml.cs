@@ -39,6 +39,7 @@ public partial class ManageWindow : Window
     public ManageWindow(ManageViewModel viewModel, int initialTabIndex = 0) : this()
     {
         RadialLauncher.App.Services.DialogOverlay.Register(this);
+        AddControllerHintBar();
         _vm = viewModel;
         DataContext = viewModel;
         viewModel.RequestClose += () => Close();
@@ -81,6 +82,17 @@ public partial class ManageWindow : Window
         InitializeRemapPanel();
         if (_vm?.CredentialService is { } cs)
             CredentialsPanelView.Load(cs.Vault, cs);
+        if (_vm is not null)
+            GalleryPanelView.Load(_vm.PlatformService, null);
+            MediaFoldersPanelView.Load(_vm.PlatformService);
+            MediaFoldersPanelView.Changed += () => { _vm.NotifySplashAssetsModified(); };
+            void LoadSaver() => ScreenSaverPanelView.Load(_vm.ScreenSaver, ScreenSaverHost.Current);
+            ScreenSaverPanelView.Changed += _vm.MarkScreenSaverChanged;
+            ScreenSaverPanelView.FolderProvider = () => SplashAssetsService.MediaFolders.ScreenSaver(_vm.PlatformService);
+            _vm.ControllerRemapReloaded += LoadSaver;
+            LoadSaver();
+        if (_vm is not null)
+            HtpcGuidePanelView.Load(_vm.DataDirectory, () => { if (_vm.InstallSdl2Command.CanExecute(null)) _vm.InstallSdl2Command.Execute(null); });
         InitializeManageControllerNavigation();
         RebuildStylePreview();
         SelectTab(initialTabIndex);
@@ -1015,7 +1027,7 @@ public partial class ManageWindow : Window
         if (_vm is null) return null;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Choose a sound (copied to Assets/myMedia)",
+            Title = "Choose a sound (copied to Assets/myMedia/menu-sound)",
             AllowMultiple = false,
             FileTypeFilter = new[]
             {
@@ -1024,7 +1036,7 @@ public partial class ManageWindow : Window
             }
         });
         if (files.Count == 0) return null;
-        var path = SplashAssetsService.AddUserAsset(files[0].Path.LocalPath, isImage: false, _vm.PlatformService);
+        var path = SplashAssetsService.AddUserAsset(files[0].Path.LocalPath, isImage: false, _vm.PlatformService, SplashAssetsService.MediaFolders.MenuSoundName);
         _vm.RefreshSplashVideos();
         return path;
     }
@@ -1285,6 +1297,37 @@ public partial class ManageWindow : Window
 
         await _vm.SaveCommand.ExecuteAsync(null);
         _vm.StatusMessage = $"Saved {target} key: {gesture}";
+    }
+
+    /// <summary>A small "how to use the controller here" strip at the bottom of Settings; only shown while a controller is the device in use.</summary>
+    private void AddControllerHintBar()
+    {
+        if (Content is not Control original)
+            return;
+        var hint = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 10),
+            Padding = new Thickness(14, 6),
+            CornerRadius = new CornerRadius(14),
+            IsHitTestVisible = false,
+            IsVisible = false,
+            Opacity = 0.92,
+            Child = new TextBlock
+            {
+                FontSize = 12,
+                Text = "D-pad: move   A: press / open   B: close   LB RB: tabs   LT RT: sections   Right stick: scroll   A on a text box: keyboard"
+            }
+        };
+        hint.Bind(Border.BackgroundProperty, hint.GetResourceObservable("ThemeSurfaceBrush"));
+        hint.Bind(Border.BorderBrushProperty, hint.GetResourceObservable("ThemeAccentBrush"));
+        hint.BorderThickness = new Thickness(1);
+        void Sync() => hint.IsVisible = RadialLauncher.App.Services.InputDeviceTracker.CurrentDevice != RadialLauncher.App.Services.InputDeviceKind.KeyboardMouse;
+        RadialLauncher.App.Services.InputDeviceTracker.DeviceChanged += _ => Avalonia.Threading.Dispatcher.UIThread.Post(Sync);
+        Content = null;
+        Content = new Grid { Children = { original, hint } };
+        Sync();
     }
 
     private void InitializeRemapPanel()

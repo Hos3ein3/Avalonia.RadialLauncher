@@ -664,11 +664,46 @@ public sealed class ConsoleMenuWindow : Window
         _stage.Children.Add(_side);
     }
 
+    /// <summary>
+    /// An icon that always fits its tile: it is stretched into the middle of whatever space it gets (with an even margin), so it can
+    /// never spill out of a tile, stays crisp when the tile grows, and uses high-quality scaling for picture icons.
+    /// </summary>
+    private Control ProportionalIcon(MenuNode node, double fill = 0.6)
+    {
+        var bmp = GetCachedBitmap(node.IconPath);
+        Control inner;
+        if (bmp is not null)
+        {
+            inner = CoverArt.Sharp(new Image { Source = bmp, Stretch = Stretch.Uniform });
+        }
+        else
+        {
+            var key = node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true
+                ? node.IconPath
+                : node.Type == MenuNodeType.Category ? "builtin:folder" : "ui:app";
+            inner = new PathIcon { Data = BuiltInIcons.GetGeometry(key), Width = 100, Height = 100, Foreground = TextBrush };
+        }
+
+        var pad = ((1 - fill) / 2).ToString(CultureInfo.InvariantCulture);
+        var mid = fill.ToString(CultureInfo.InvariantCulture);
+        var grid = new Grid
+        {
+            RowDefinitions = new RowDefinitions($"{pad}*,{mid}*,{pad}*"),
+            ColumnDefinitions = new ColumnDefinitions($"{pad}*,{mid}*,{pad}*"),
+            IsHitTestVisible = false
+        };
+        var box = new Viewbox { Stretch = Stretch.Uniform, Child = inner };
+        Grid.SetRow(box, 1);
+        Grid.SetColumn(box, 1);
+        grid.Children.Add(box);
+        return grid;
+    }
+
     private Control IconFor(MenuNode node, double size)
     {
         var bmp = GetCachedBitmap(node.IconPath);
         if (bmp is not null)
-            return new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            return CoverArt.Sharp(new Image { Source = bmp, Width = size, Height = size, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
 
         var key = node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true
             ? node.IconPath
@@ -753,29 +788,87 @@ public sealed class ConsoleMenuWindow : Window
         Layout(animate: true);
     }
 
-    private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0, bool allowCover = true)
+    /// <summary>
+    /// A "cover slot": shows the item's cover art, or - when it has none - a plain tinted placeholder carrying its name. The icon is a
+    /// different thing: it is only a small badge in the corner, never enlarged to stand in for the cover.
+    /// </summary>
+    private Control CoverSurface(MenuNode node, double w, double h, bool nameStrip, double fontSize)
     {
-        if (allowCover && CoverImage(node) is { } cover)
+        var layers = new Grid();
+        var cover = CoverImage(node);
+        var tint = TileColor(node);
+        if (cover is not null)
+            layers.Children.Add(cover);
+        else
         {
-            var layers = new Grid { Children = { cover } };
-            if (label)
+            layers.Children.Add(new Border
             {
-                layers.Children.Add(new Border
+                Background = new LinearGradientBrush
                 {
-                    VerticalAlignment = VerticalAlignment.Bottom,
-                    Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
-                    Padding = new Thickness(8, 6),
-                    Child = new TextBlock
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops =
                     {
-                        Text = node.Name,
-                        FontSize = fontSize > 0 ? fontSize : Math.Clamp(Math.Min(w, h) / 10.0, 12, 22),
-                        FontWeight = FontWeight.SemiBold,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        Foreground = Brushes.White
+                        new GradientStop(Color.FromArgb(255, tint.R, tint.G, tint.B), 0),
+                        new GradientStop(Color.FromArgb(255, (byte)(tint.R * 0.55), (byte)(tint.G * 0.55), (byte)(tint.B * 0.55)), 1)
                     }
-                });
-            }
+                }
+            });
+            layers.Children.Add(new TextBlock
+            {
+                Text = node.Name,
+                FontSize = Math.Clamp(Math.Min(w, h) / 7.5, 13, 30),
+                FontWeight = FontWeight.Bold,
+                Foreground = TextBrush,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                MaxLines = 3,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(14),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Opacity = 0.95
+            });
+        }
 
+        var badgeSize = Math.Clamp(Math.Min(w, h) * 0.17, 22, 34);
+        layers.Children.Add(new Border
+        {
+            Width = badgeSize,
+            Height = badgeSize,
+            CornerRadius = new CornerRadius(badgeSize / 2),
+            Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(8),
+            Child = IconFor(node, badgeSize * 0.9)
+        });
+
+        if (nameStrip && cover is not null)
+        {
+            layers.Children.Add(new Border
+            {
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+                Padding = new Thickness(10, 7),
+                Child = new TextBlock
+                {
+                    Text = node.Name,
+                    FontSize = fontSize > 0 ? fontSize : Math.Clamp(Math.Min(w, h) / 10.0, 12, 22),
+                    FontWeight = FontWeight.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = Brushes.White
+                }
+            });
+        }
+
+        return layers;
+    }
+
+    private Border MakeTile(MenuNode node, double w, double h, bool label, double fontSize = 0, bool coverSlot = false)
+    {
+        if (coverSlot && CoverArt.Supports(Style))
+        {
             return new Border
             {
                 Width = w,
@@ -788,12 +881,12 @@ public sealed class ConsoleMenuWindow : Window
                 RenderTransformOrigin = RelativePoint.Center,
                 Cursor = new Cursor(StandardCursorType.Hand),
                 IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
-                Child = layers
+                Child = CoverSurface(node, w, h, label, fontSize)
             };
         }
 
         var content = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
-        content.Children.Add(IconFor(node, Math.Min(w, h) * 0.55));
+        content.Children.Add(ProportionalIcon(node));
         if (label)
         {
             var text = new TextBlock
@@ -826,7 +919,7 @@ public sealed class ConsoleMenuWindow : Window
     }
 
     // The tiles of the home row (PS5, PS4, Xbox One) always show the icon; the cover goes to the backdrop and the cards.
-    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false, allowCover: false);
+    private Border BuildTile(MenuNode node) => MakeTile(node, Tile, Tile, label: false);
 
     private Border BuildBarEntry(MenuNode node)
     {
@@ -1151,23 +1244,32 @@ public sealed class ConsoleMenuWindow : Window
 
     private Border MakeCard(MenuNode node, double w, double h)
     {
-        Control icon = (Control?)CoverImage(node) ?? IconFor(node, h * 0.5);
-        icon.VerticalAlignment = VerticalAlignment.Center;
-        var label = new TextBlock
+        Control body;
+        if (CoverArt.Supports(Style))
         {
-            Text = node.Name,
-            FontSize = Math.Clamp(h * 0.095, 12, 20),
-            Foreground = Brushes.White,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(12, 0, 12, 0)
-        };
-        var strip = new Border
+            body = CoverSurface(node, w, h, nameStrip: true, fontSize: Math.Clamp(h * 0.095, 12, 20));
+        }
+        else
         {
-            Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)),
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Padding = new Thickness(0, 7),
-            Child = label
-        };
+            // PS4 / PS3 have no cover art: the card is just the icon with the name.
+            var icon = IconFor(node, h * 0.5);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            body = new Grid
+            {
+                Children =
+                {
+                    icon,
+                    new Border
+                    {
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)),
+                        Padding = new Thickness(12, 7),
+                        Child = new TextBlock { Text = node.Name, FontSize = Math.Clamp(h * 0.095, 12, 20), Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis }
+                    }
+                }
+            };
+        }
+
         return new Border
         {
             Width = w,
@@ -1180,7 +1282,7 @@ public sealed class ConsoleMenuWindow : Window
             RenderTransformOrigin = RelativePoint.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
             IsEnabled = _vm?.IsNodeAvailable(node) ?? true,
-            Child = new Grid { Children = { icon, strip } }
+            Child = body
         };
     }
 
@@ -1240,10 +1342,12 @@ public sealed class ConsoleMenuWindow : Window
         var w = W;
         var h = H;
         var ps5 = Style == MenuStyleMode.PlayStation5;
-        var t = Tile;
+        // Every size follows the window height (the UI scale shrinks the window in DIPs), so rows never run into each other.
+        var ku = Math.Clamp(h / 900.0, 0.45, 2.2);
+        var t = Tile * ku;
         var s = ps5 ? t * 0.58 : t * 0.74;          // normal tile
         var k = ps5 ? 1.7 : 1.0;                    // the focused PS5 tile is much bigger
-        var gap = ps5 ? 9.0 : 8.0;
+        var gap = (ps5 ? 9.0 : 8.0) * ku;
         var half = s * (k - 1) / 2;
         var anchor = (w * (ps5 ? 0.075 : 0.05)) + half;
         var rowY = h * (ps5 ? 0.13 : 0.2);
@@ -1283,19 +1387,19 @@ public sealed class ConsoleMenuWindow : Window
         if (ps5)
         {
             // Name under the focused tile, then the big headline and the cards of the focused folder.
-            PutText(Line(ref _caption, 19, FontWeight.Normal, 1.0), node.Name, anchor - half, rowY + (s * k) + 8, w * 0.3);
+            PutText(Line(ref _caption, 19 * ku, FontWeight.Normal, 1.0), node.Name, anchor - half, rowY + (s * k) + (8 * ku), w * 0.3);
             var hx = w * 0.075;
-            PutText(Line(ref _heroKind, 16, FontWeight.Normal, 0.8), KindOf(node), hx, h * 0.45, w * 0.7);
-            PutText(Line(ref _heroTitle, 44, FontWeight.Light, 1.0), node.Name, hx, h * 0.45 + 30, w * 0.8);
-            PutText(Line(ref _heroDesc, 20, FontWeight.Light, 0.6), DescOf(node), hx, h * 0.45 + 100, w * 0.7);
-            LayoutCards(w * 0.075, h * 0.735, h * 0.17, w * 0.014, 1.78);
+            PutText(Line(ref _heroKind, 16 * ku, FontWeight.Normal, 0.8), KindOf(node), hx, h * 0.43, w * 0.7);
+            PutText(Line(ref _heroTitle, 44 * ku, FontWeight.Light, 1.0), node.Name, hx, h * 0.43 + (30 * ku), w * 0.8);
+            PutText(Line(ref _heroDesc, 20 * ku, FontWeight.Light, 0.6), DescOf(node), hx, h * 0.43 + (100 * ku), w * 0.7);
+            LayoutCards(w * 0.075, h * 0.71, h * 0.16, w * 0.014, 1.78);
         }
         else
         {
             // PS4: title right of the focused tile, a second row of squares (the folder's contents) below.
-            PutText(Line(ref _caption, 32, FontWeight.Light, 1.0), node.Name, anchor, rowY + s + 12, w * 0.5);
+            PutText(Line(ref _caption, 32 * ku, FontWeight.Light, 1.0), node.Name, anchor, rowY + s + (12 * ku), w * 0.5);
             HideText(_captionSub);
-            LayoutCards(w * 0.05, h * 0.64, s * 0.96, 12, 1.0);
+            LayoutCards(w * 0.05, h * 0.62, Math.Min(s * 0.96, h * 0.2), 12 * ku, 1.0);
         }
     }
 
@@ -1305,9 +1409,10 @@ public sealed class ConsoleMenuWindow : Window
     {
         var w = W;
         var h = H;
-        var s = Tile * 0.8;
+        var ku = Math.Clamp(h / 900.0, 0.45, 2.2);
+        var s = Tile * 0.8 * ku;
         var k = 1.65;
-        var gap = 10.0;
+        var gap = 10.0 * ku;
         var half = s * (k - 1) / 2;
         var anchor = (w * 0.053) + half;
         var rowBottom = h * 0.735;
@@ -1346,12 +1451,14 @@ public sealed class ConsoleMenuWindow : Window
         if (_pill is null)
         {
             _pill = new Border { IsHitTestVisible = false, Padding = new Thickness(14, 8), Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)) };
-            _pill.Child = new TextBlock { FontSize = 22, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
+            _pill.Child = new TextBlock { Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
         }
         if (!_stage.Children.Contains(_pill))
             _stage.Children.Add(_pill);
         var width = s * k;
         _pill.Width = width - 8;
+        if (_pill.Child is TextBlock pillText)
+            pillText.FontSize = 22 * ku;
         _pill.ZIndex = 20;
         _pill.IsVisible = _zone != Zone.Top;
         if (_pill.Child is TextBlock pt && pt.Text != node.Name)
@@ -1360,9 +1467,9 @@ public sealed class ConsoleMenuWindow : Window
             if (_animate) Appear(_pill, 1.0, 6);
         }
         Canvas.SetLeft(_pill, anchor - half + 4);
-        Canvas.SetTop(_pill, rowBottom - 54);
+        Canvas.SetTop(_pill, rowBottom - (54 * ku));
 
-        LayoutCards(w * 0.053, h * 0.755, h * 0.165, w * 0.0085, 1.9);
+        LayoutCards(w * 0.053, h * 0.75, h * 0.155, w * 0.0085, 1.9);
     }
 
     // ── PS3 XMB ──────────────────────────────────────────────────────────────
@@ -1536,7 +1643,7 @@ public sealed class ConsoleMenuWindow : Window
                     r = new Rect(x0 + (2 * u) + (2 * g) + ((n / 2) * (u + g)), y0 + ((n % 2) * (u + g)), u, u);
                 }
 
-                var tile = MakeTile(items[i], r.Width, r.Height, label: true, fontSize: Math.Clamp(u * 0.11, 14, 24));
+                var tile = MakeTile(items[i], r.Width, r.Height, label: true, fontSize: Math.Clamp(u * 0.11, 14, 24), coverSlot: true);
                 _rects.Add(r);
                 Canvas.SetTop(tile, r.Y);
                 var captured = i;
@@ -1622,14 +1729,15 @@ public sealed class ConsoleMenuWindow : Window
                 _extras.Add(title);
                 Appear(title, 1.0, 8);
 
-                var pw = Tile;
-                var ph = Tile * _look.Aspect;
+                var kh = Math.Clamp(H / 900.0, 0.45, 2.2);
+                var pw = Tile * kh;
+                var ph = Tile * kh * _look.Aspect;
                 var gap = 18.0;
                 var cols = Math.Max(1, (int)Math.Floor((width + gap) / (pw + gap)));
                 _rects.Clear();
                 for (var i = 0; i < items.Count; i++)
                 {
-                    var tile = MakeTile(items[i], pw, ph, label: true, fontSize: 14);
+                    var tile = MakeTile(items[i], pw, ph, label: true, fontSize: 14, coverSlot: true);
                     var r = new Rect(x0 + ((i % cols) * (pw + gap)), 170 + ((i / cols) * (ph + gap + 6)), pw, ph);
                     _rects.Add(r);
                     Canvas.SetLeft(tile, r.X);
@@ -1697,10 +1805,19 @@ public sealed class ConsoleMenuWindow : Window
         };
 
         var heroCover = CoverImage(node);
-        var icon = heroCover is null ? IconFor(node, heroH * 0.55) : new Border();
-        icon.HorizontalAlignment = HorizontalAlignment.Right;
-        icon.Margin = new Thickness(0, 0, 60, 0);
-        icon.Opacity = 0.9;
+        // The hero shows the cover art; without one it is plain colour. The icon is only a small badge, never a stand-in for the cover.
+        Control icon = heroCover is null ? new Border() : new Border();
+        var heroBadge = new Border
+        {
+            Width = 40,
+            Height = 40,
+            CornerRadius = new CornerRadius(20),
+            Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(22),
+            Child = IconFor(node, 34)
+        };
 
         _heroButton = new Border
         {
@@ -1753,7 +1870,7 @@ public sealed class ConsoleMenuWindow : Window
                 }
             });
         }
-        heroGrid.Children.Add(icon);
+        heroGrid.Children.Add(heroBadge);
         heroGrid.Children.Add(info);
         hero.Child = heroGrid;
         Canvas.SetLeft(hero, x0);
@@ -1849,8 +1966,9 @@ public sealed class ConsoleMenuWindow : Window
 
         var items = ChildrenOfCurrent();
         _cIndex = Math.Clamp(_cIndex, 0, Math.Max(0, items.Count - 1));
-        var cw = Tile * 1.62;
-        var ch = Tile * _look.Aspect * 1.2;
+        var kh = Math.Clamp(H / 900.0, 0.45, 2.2);
+        var cw = Tile * 1.62 * kh;
+        var ch = Tile * _look.Aspect * 1.2 * kh;
         var gap = Style == MenuStyleMode.SteamBigPicture ? 22.0 : 16.0;
         var rowY = (H * 0.5) - (ch / 2.0) + 10;
 
@@ -1858,7 +1976,7 @@ public sealed class ConsoleMenuWindow : Window
         {
             for (var i = 0; i < items.Count; i++)
             {
-                var tile = MakeTile(items[i], cw, ch, label: Style != MenuStyleMode.SteamBigPicture, fontSize: 17);
+                var tile = MakeTile(items[i], cw, ch, label: Style != MenuStyleMode.SteamBigPicture, fontSize: 17, coverSlot: true);
                 tile.Opacity = 0;
                 tile.IsVisible = false;           // placed (not animated) the first time, so it never flies in from the top-left corner
                 var captured = i;

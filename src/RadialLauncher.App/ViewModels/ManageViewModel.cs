@@ -1069,10 +1069,39 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private string _oskLayout = "EN";
     public IReadOnlyList<GamepadStickChoice> GamepadMouseStickOptions { get; } = Enum.GetValues<GamepadStickChoice>();
     public IReadOnlyList<string> OskLayoutOptions { get; } = ["EN", "NL", "IT", "FA"];
-    /// <summary>Chords that can open the virtual keyboard with the controller ("None" = only from gamepad mouse mode).</summary>
-    public IReadOnlyList<string> OskChordOptions { get; } = ["None", "L3+R3", "LB+RB", "LT+RT", "Back+FaceTop", "Start+FaceTop", "Back+L3"];
-    [ObservableProperty] private string _oskToggleChordChoice = "None";
-    partial void OnOskToggleChordChoiceChanged(string value) => MarkDirty();
+    // Virtual keyboard chord: two buttons held together (like Steam's PS + X). Names follow the controller profile (Share / Create / Back ...).
+    // Both None = the keyboard only opens from gamepad mouse mode.
+    private bool _syncingOskChord;
+    public string OskToggleChord { get; private set; } = string.Empty;
+    [ObservableProperty] private string _oskChordButton1 = ControllerButtonLabels.NoneLabel;
+    [ObservableProperty] private string _oskChordButton2 = ControllerButtonLabels.NoneLabel;
+    partial void OnOskChordButton1Changed(string value) => ApplyOskChordPickers();
+    partial void OnOskChordButton2Changed(string value) => ApplyOskChordPickers();
+
+    private void ApplyOskChordPickers()
+    {
+        if (_syncingOskChord)
+            return;
+        var first = ControllerButtonLabels.KeyFor(OskChordButton1, ActiveControllerProfileKey);
+        var second = ControllerButtonLabels.KeyFor(OskChordButton2, ActiveControllerProfileKey);
+        OskToggleChord = ControllerButtonLabels.JoinChord(first, second);
+        MarkDirty();
+    }
+
+    private void RefreshOskChordPickers()
+    {
+        _syncingOskChord = true;
+        try
+        {
+            var (first, second) = ControllerButtonLabels.SplitChord(OskToggleChord);
+            OskChordButton1 = ControllerButtonLabels.LabelOfKey(first, ActiveControllerProfileKey);
+            OskChordButton2 = ControllerButtonLabels.LabelOfKey(second, ActiveControllerProfileKey);
+        }
+        finally
+        {
+            _syncingOskChord = false;
+        }
+    }
 
     // Task 4: Accessibility
     [ObservableProperty] private bool _highContrastTheme;
@@ -1264,6 +1293,9 @@ public partial class ManageViewModel : ObservableObject
     /// <summary>Working copy of the controller mapper settings (Settings → Controller). The panel edits it in place.</summary>
     public ControllerRemapSettings ControllerRemap { get; private set; } = new();
     public event Action? ControllerRemapReloaded;
+    public ScreenSaverSettings ScreenSaver { get; private set; } = new();
+    public Action? PreviewScreenSaver { get; set; }
+    public void MarkScreenSaverChanged() => MarkDirty();
     public void MarkControllerRemapChanged() => MarkDirty();
 
     internal ControllerAction ResolveControllerAction(string buttonKey)
@@ -1324,6 +1356,7 @@ public partial class ManageViewModel : ObservableObject
         RefreshChordPickers();
         RefreshMouseChordPickers();
         RefreshFloatingChordPickers();
+        RefreshOskChordPickers();
     }
 
     private void ApplyChordPickers()
@@ -1620,6 +1653,7 @@ public partial class ManageViewModel : ObservableObject
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         ControllerRemap = (s.ControllerRemap ?? new ControllerRemapSettings()).Clone();
         ControllerRemap.EnsureDefaults();
+        ScreenSaver = (s.ScreenSaver ?? new ScreenSaverSettings()).Clone();
         ControllerRemapReloaded?.Invoke();
         _menuOrderPerTheme = s.MenuOrderPerTheme;
         _orderScopeKey = s.MenuOrderPerTheme ? MenuOrderService.StyleKey(s.MenuStyle) : null;
@@ -1837,7 +1871,7 @@ public partial class ManageViewModel : ObservableObject
         _gamepadMouseInvertY = s.GamepadMouseInvertY;
         _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
         _oskLayout = s.OskLayout;
-        _oskToggleChordChoice = string.IsNullOrWhiteSpace(s.OskToggleChord) ? "None" : s.OskToggleChord;
+        OskToggleChord = s.OskToggleChord ?? string.Empty;
         _highContrastTheme = s.HighContrastTheme;
         _colorBlindAccent = s.ColorBlindAccent;
         _fontScalePercent = s.FontScalePercent;
@@ -1983,6 +2017,7 @@ public partial class ManageViewModel : ObservableObject
         "power" => ShowPowerMenu,
         "games" => ShowGameLibrary,
         "monitor" => ShowResourceMonitor,
+        "gallery" => ShowGalleryMenu,
         _ => false
     };
 
@@ -1999,6 +2034,7 @@ public partial class ManageViewModel : ObservableObject
             case "power": ShowPowerMenu = value; break;
             case "games": ShowGameLibrary = value; break;
             case "monitor": ShowResourceMonitor = value; break;
+            case "gallery": ShowGalleryMenu = value; break;
         }
     }
 
@@ -2101,6 +2137,7 @@ public partial class ManageViewModel : ObservableObject
 
     private void NotifySettingsProperties()
     {
+        RefreshOskChordPickers();
         OnPropertyChanged(nameof(MenuStyle));
         OnPropertyChanged(nameof(Theme));
         OnPropertyChanged(nameof(OpacityPercent));
@@ -3553,7 +3590,7 @@ public partial class ManageViewModel : ObservableObject
             GamepadMouseInvertY = GamepadMouseInvertY,
             GamepadMouseDpadArrows = GamepadMouseDpadArrows,
             OskLayout = OskLayout,
-            OskToggleChord = OskToggleChordChoice == "None" ? string.Empty : OskToggleChordChoice,
+            OskToggleChord = OskToggleChord,
             HighContrastTheme = HighContrastTheme,
             ColorBlindAccent = ColorBlindAccent,
             FontScalePercent = FontScalePercent,
@@ -3583,6 +3620,7 @@ public partial class ManageViewModel : ObservableObject
         ApplyExtrasToSettings(settings);
         settings.MenuOrderPerTheme = MenuOrderPerTheme;
         settings.ControllerRemap = ControllerRemap.Clone();
+        settings.ScreenSaver = ScreenSaver.Clone();
         settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.Normalize();
 

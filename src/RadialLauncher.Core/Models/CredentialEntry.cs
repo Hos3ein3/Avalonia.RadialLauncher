@@ -39,6 +39,17 @@ public sealed class CredentialEntry
 /// <summary>Starting points for the popular launchers. Programs and steps are best guesses: edit them if a launcher behaves differently.</summary>
 public static class CredentialPresets
 {
+    /// <summary>Fixed id of the entry that holds your administrator (sudo) password, used to restart into another OS on Linux without a prompt.</summary>
+    public static readonly Guid SystemPasswordId = Guid.Parse("c0de0000-0000-0000-0000-000000000001");
+
+    public static CredentialEntry SystemPassword() => new()
+    {
+        Id = SystemPasswordId,
+        Name = "Administrator password (sudo) - restart into another OS",
+        Programs = string.Empty,
+        OfferWhenLoginAppears = false
+    };
+
     public static IReadOnlyList<CredentialEntry> All { get; } = new List<CredentialEntry>
     {
         new() { Name = "Steam", Programs = "steam, steamwebhelper", Sequence = "{USER}{TAB}{PASS}{ENTER}", WindowHints = "sign in, steam" },

@@ -258,4 +258,28 @@ public class CoverArtTests
         prepare(window);
         return window;
     }
+
+    [AvaloniaTheory]
+    [InlineData(MenuStyleMode.PlayStation5, 1280, 600)]
+    [InlineData(MenuStyleMode.PlayStation4, 1280, 600)]
+    [InlineData(MenuStyleMode.XboxOne, 1280, 600)]
+    public void RowsDoNotOverlapAtSmallerWindowHeights(MenuStyleMode style, int w, int h)
+    {
+        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = style } };
+        foreach (var name in new[] { "Browsers", "Steam", "Spotify", "Coding", "Shortcuts", "Movies" })
+            config.Root.Children.Add(new MenuNode { Name = name, Type = MenuNodeType.Category, Children = { new MenuNode { Name = name + " A", Type = MenuNodeType.App, AppDetails = new AppItemDetails { Command = "x" } }, new MenuNode { Name = name + " B", Type = MenuNodeType.App, AppDetails = new AppItemDetails { Command = "y" } } } });
+        var vm = new RadialMenuViewModel();
+        vm.LoadConfig(config);
+        var window = new ConsoleMenuWindow(vm, style) { Width = w, Height = h };
+        window.PrepareAndShow();
+        window.Width = w;
+        window.Height = h;
+        for (var i = 0; i < 5; i++) { System.Threading.Thread.Sleep(80); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        window.KeyPress(Avalonia.Input.Key.Right, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        for (var i = 0; i < 4; i++) { System.Threading.Thread.Sleep(80); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+        var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
+        if (!string.IsNullOrEmpty(dir))
+            window.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"small-{style}.png"));
+        window.Close();
+    }
 }

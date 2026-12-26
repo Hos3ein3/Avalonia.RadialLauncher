@@ -1509,6 +1509,10 @@
                                  TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
+                  <TextBlock Text="All media folders" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="Every feature keeps its own folder so uploads never mix. Add, create folders, open or delete files for all of them here."
+                             Opacity="0.78" FontSize="12" TextWrapping="Wrap" />
+                  <controls:MediaFoldersPanel x:Name="MediaFoldersPanelView" />
                 </StackPanel>
               </ScrollViewer>
             </TabItem>
@@ -2611,6 +2615,16 @@
                       <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding ChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
                     </StackPanel>
                   </Grid>
+                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10" IsEnabled="{Binding EnableGamepad}">
+                    <TextBlock Grid.Column="0" Text="Virtual keyboard chord" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding OskChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                      <TextBlock Text="+" VerticalAlignment="Center" />
+                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding OskChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                             Text="Hold these two buttons together to open or close the on-screen keyboard from anywhere, like Steam's PS + X: for example Share + Y. Pick None for both to turn it off. Button names follow the selected controller profile." />
                   <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
                              Text="Button names follow the selected controller profile. Pick two buttons to hold together, one button, or None to disable the chord (a button mapped to Open Menu in the controller mapper still works)." />
                   <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
@@ -2767,10 +2781,7 @@
                           <TextBlock Grid.Row="9" Grid.Column="0" Text="On-screen keyboard" VerticalAlignment="Center" />
                           <StackPanel Grid.Row="9" Grid.Column="1" Spacing="8">
                             <ComboBox ItemsSource="{Binding OskLayoutOptions}" SelectedItem="{Binding OskLayout, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                              <TextBlock Text="Open it with the controller" VerticalAlignment="Center" />
-                              <ComboBox Grid.Column="1" ItemsSource="{Binding OskChordOptions}" SelectedItem="{Binding OskToggleChordChoice, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch" />
-                            </Grid>
+                            <TextBlock Text="Open it with a controller button combination: Settings → Input &amp; Controls, top of this page (Virtual keyboard chord)." FontSize="11.5" Opacity="0.7" TextWrapping="Wrap" />
                             <TextBlock TextWrapping="Wrap" FontSize="11.5" Opacity="0.7"
                                        Text="Controller: D-pad or left stick move, A types, B backspace, X space, Y enter, LB shift, RB numbers/symbols, LT / RT switch language, L3 caps lock, right stick moves the text cursor, Back closes. It also opens with Y in gamepad mouse mode." />
                           </StackPanel>
@@ -2890,6 +2901,18 @@
 
         <TabItem Header="Credentials">
           <controls:CredentialsPanel x:Name="CredentialsPanelView" />
+        </TabItem>
+
+        <TabItem Header="Gallery">
+          <controls:GalleryPanel x:Name="GalleryPanelView" />
+        </TabItem>
+
+        <TabItem Header="Screen saver">
+          <controls:ScreenSaverPanel x:Name="ScreenSaverPanelView" />
+        </TabItem>
+
+        <TabItem Header="HTPC Guide">
+          <controls:HtpcGuidePanel x:Name="HtpcGuidePanelView" />
         </TabItem>
       </TabControl>
 

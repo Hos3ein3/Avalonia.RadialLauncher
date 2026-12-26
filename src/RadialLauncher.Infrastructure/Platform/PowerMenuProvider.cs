@@ -176,11 +176,11 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
         {
             foreach (var e in entries)
                 node.Children.Add(ConfirmedShell($"Restart into {e.Name}", e.Name.Contains("windows", StringComparison.OrdinalIgnoreCase) ? "builtin:os_windows" : "builtin:restart",
-                    $"pkexec efibootmgr -n {e.Id} && systemctl reboot"));
+                    $"@sudo efibootmgr -n {e.Id} && systemctl reboot"));
             node.Children.Add(Confirmed("Restart to firmware (UEFI) settings", "builtin:settings", "systemctl", "reboot --firmware-setup"));
             if (entries.Count == 0)
                 node.Children.Insert(0, ConfirmedShell("Restart into Windows", "builtin:os_windows",
-                    "n=$(efibootmgr | grep -i windows | head -1 | sed -E 's/^Boot([0-9A-Fa-f]{4}).*/\\1/') && [ -n \"$n\" ] && pkexec efibootmgr -n \"$n\" && systemctl reboot"));
+                    "@sudo n=$(efibootmgr | grep -i windows | head -1 | sed -E 's/^Boot([0-9A-Fa-f]{4}).*/\\1/') && [ -n \"$n\" ] && efibootmgr -n \"$n\" && systemctl reboot"));
         }
         else
         {

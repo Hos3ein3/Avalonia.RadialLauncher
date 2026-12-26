@@ -24,7 +24,7 @@ public sealed class CredentialsPanel : UserControl
 
     public CredentialsPanel()
     {
-        _preset.ItemsSource = CredentialPresets.All.Select(p => p.Name).ToList();
+        _preset.ItemsSource = CredentialPresets.All.Select(p => p.Name).Append(CredentialPresets.SystemPassword().Name).ToList();
         _preset.SelectedIndex = 0;
         _enabled.IsCheckedChanged += (_, _) => { if (!_loading && _vault is not null) _vault.Enabled = _enabled.IsChecked == true; };
 
@@ -78,8 +78,19 @@ public sealed class CredentialsPanel : UserControl
     {
         if (_vault is null || _preset.SelectedIndex < 0)
             return;
-        var e = CredentialPresets.All[_preset.SelectedIndex].Clone();
-        e.Id = Guid.NewGuid();
+        CredentialEntry e;
+        if (_preset.SelectedIndex >= CredentialPresets.All.Count)
+        {
+            e = CredentialPresets.SystemPassword();
+            if (_vault.Entries().Any(x => x.Id == e.Id))
+                return;                  // there is only one
+        }
+        else
+        {
+            e = CredentialPresets.All[_preset.SelectedIndex].Clone();
+            e.Id = Guid.NewGuid();
+        }
+
         _vault.Upsert(e);
         Rebuild();
     }
@@ -174,6 +185,16 @@ public sealed class CredentialsPanel : UserControl
             ColumnDefinitions = new ColumnDefinitions("150,*"),
             Children = { new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center }, Place(field, 1) }
         };
+
+        if (entry.Id == CredentialPresets.SystemPasswordId)
+        {
+            // Only a password: "Restart into another OS" (Power menu) uses it for sudo on Linux so it does not ask every time.
+            return Card(
+                name,
+                new TextBlock { Text = "Used by Power → Restart into another OS on Linux (Bazzite and others) so the restart does not ask for your password every time. It is sent to sudo only, never typed anywhere.", FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap },
+                Row("Password", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { pass, savePass, clearPass, status } }),
+                new WrapPanel { Children = { remove } });
+        }
 
         return Card(
             name,

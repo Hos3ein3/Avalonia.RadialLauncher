@@ -80,7 +80,8 @@ gh release create v1.1.0 publish/RadialLauncher-*.zip --title "RadialLauncher 1.
 * On startup (if *Check on startup* is on) or via **Settings → Updates → Check now**, a dialog offers **Download & install**.
 * The app downloads the zip, unpacks it into a temp folder, starts a small helper script, and quits.
   The script waits for the app to close, copies the new files over the install folder and starts the app again.
-* Their settings (`menu.json`, game art, etc.) live in the data folder, not the install folder, so they are kept.
+* Their settings (`menu.json`, game art, uploaded media in `Assets/myMedia`, the credentials vault) live in the data folder, not the install folder, so they are kept.
+* After an update the app opens **Settings** once, so the user can see what is new.
 
 ## Troubleshooting
 * *"Update available" but only "Open release page"* – no `.zip` asset matched the user's OS; check the file names above.

@@ -171,6 +171,8 @@ public sealed class AppCoordinator
         DialogOverlay.TextInputRequested += () => Dispatcher.UIThread.Post(() => { if (_oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
         _gamepad.StickMoved += (dx, dy) =>
         {
+            if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
+                Dispatcher.UIThread.Post(() => { _screenSaver?.NotifyControllerActivity(); if (_screenSaver?.IsShowing == true) _screenSaver.Stop(); });
             if (_oskWindow is { IsVisible: true })
             {
                 Dispatcher.UIThread.Post(() => HandleOskStick(dx, dy, leftStick: true));
@@ -227,6 +229,7 @@ public sealed class AppCoordinator
         {
             Dispatcher.UIThread.Post(() =>
             {
+                _screenSaver?.NotifyControllerActivity();
                 _heldGamepadButtons.Add(buttonKey);
                 NotifyGamepadThrottled();
                 HandleGamepadButton(buttonKey);
@@ -719,19 +722,23 @@ public sealed class AppCoordinator
         // The virtual keyboard owns the controller while it is open (it types into whatever has the focus, e.g. a Settings text box).
         if (_oskWindow is { IsVisible: true })
         {
-            HandleOskButton(buttonKey);
+            if (IsChordTriggered(settings.OskToggleChord, buttonKey))
+                ToggleOnScreenKeyboard();           // the same chord closes it again
+            else
+                HandleOskButton(buttonKey);
+            return;
+        }
+
+        // The keyboard chord works anywhere, also on top of an open menu (for typing in Spotlight search and similar).
+        if (IsChordTriggered(settings.OskToggleChord, buttonKey))
+        {
+            ToggleOnScreenKeyboard();
             return;
         }
 
         // A prompt, Settings or Help owns the controller: D-pad / stick move the focus, A presses, B leaves, LB/RB switch tabs.
         if (DialogOverlay.HandleButton(buttonKey))
             return;
-
-        if (!IsAnyMenuVisible() && IsChordTriggered(settings.OskToggleChord, buttonKey))
-        {
-            ToggleOnScreenKeyboard();
-            return;
-        }
 
         // The loading screen goes away with the controller's back button.
         if (_loadingWindow?.IsVisible == true)
@@ -1448,8 +1455,25 @@ public sealed class AppCoordinator
         _logger.LogInformation("Switched menu style preference to {Mode}.", mode);
     }
 
+    /// <summary>Everything the status line of a menu shows, refreshed each time a menu opens.</summary>
+    private void UpdateMenuStatusInfo()
+    {
+        try
+        {
+            var settings = _currentConfig.Settings;
+            InputDeviceTracker.LatestSettings = settings;
+            var pads = _gamepad.GetConnectedControllers();
+            InputDeviceTracker.SyncConnected(_gamepad.HasConnectedController, settings.ActiveControllerProfileKey, pads);
+            InputDeviceTracker.ActiveMapperProfileName = settings.ControllerRemap.Enabled && _remap is not null ? _remap.ActiveProfile.Name : string.Empty;
+            InputDeviceTracker.ActiveMenuProfileName = _radialMenuViewModel.ActiveProfileName is { Length: > 0 } n && !string.Equals(n, "Default", StringComparison.OrdinalIgnoreCase) ? n : string.Empty;
+        }
+        catch { }
+    }
+
     public async void ShowRadialMenu()
     {
+        _screenSaver?.NotifyAppActivity();
+        UpdateMenuStatusInfo();
         // Second --show while Open toggles (closes) and restores previous focus, never stacking.
         if (IsAnyMenuVisible())
         {
@@ -1873,8 +1897,21 @@ public sealed class AppCoordinator
     private CredentialAutoFillService? _autoFill;
     private bool _fillPromptOpen;
 
+    private ScreenSaverService? _screenSaver;
+
+    private void StartScreenSaver()
+    {
+        if (_screenSaver is not null)
+            return;
+        _screenSaver = new ScreenSaverService(() => _currentConfig.Settings, () => new[] { SplashAssetsService.MediaFolders.ScreenSaver(_platform) });
+        ScreenSaverHost.Current = _screenSaver;
+        _screenSaver.Start();
+    }
+
     private void StartCredentialAutoFill()
     {
+        StartScreenSaver();
+        _radialMenuViewModel.GalleryProvider = () => GalleryService.BuildCategory(GalleryService.Folder(_platform));
         if (_autoFill is not null)
             return;
         _autoFill = _services.GetService<CredentialAutoFillService>();
@@ -1957,7 +1994,7 @@ public sealed class AppCoordinator
     {
         if (_bgSoundTimer is not null)
             return;
-        _bgSoundTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _bgSoundTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _bgSoundTimer.Tick += (_, _) =>
         {
             var s = _currentConfig.Settings;
@@ -1967,8 +2004,8 @@ public sealed class AppCoordinator
                 var effective = _capabilities.ResolveEffectiveStyle(s.MenuStyle);
                 if (ConsoleStyles.IsConsole(effective) && s.ConsoleStyleFor(effective).BackgroundSoundPath is { Length: > 0 } themed && File.Exists(themed))
                     path = themed;
-                else if (s.EnableMenuBackgroundSound && File.Exists(s.MenuBackgroundSoundPath))
-                    path = s.MenuBackgroundSoundPath;
+                else if (s.EnableMenuBackgroundSound && SplashAssetsService.ResolveUserFile(s.MenuBackgroundSoundPath, _platform) is { Length: > 0 } mine && File.Exists(mine))
+                    path = mine;
             }
 
             if (path is null)
@@ -2349,6 +2386,11 @@ public sealed class AppCoordinator
         {
             result = await HandleTimerActionAsync(node.AppDetails.Command);
         }
+        else if (node.AppDetails.LaunchType == LaunchType.OpenGallery)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => GalleryService.Open(node.AppDetails.Command, _platform, _currentConfig.Settings));
+            result = LaunchResult.Ok();
+        }
         else if (node.AppDetails.LaunchType == LaunchType.EndTask)
         {
             result = await EndTaskWithConfirmationAsync(node.AppDetails.Command, node.Name);
@@ -2399,7 +2441,9 @@ public sealed class AppCoordinator
                 await Dispatcher.UIThread.InvokeAsync(() => ShowLoadingScreen(node.Name));
             }
 
-            result = await _processLauncher.LaunchAsync(node.AppDetails);
+            result = node.AppDetails.LaunchType == LaunchType.ShellCommand && node.AppDetails.Command.StartsWith("@sudo ", StringComparison.Ordinal)
+                ? await RunAsRootAsync(node.AppDetails.Command[6..])
+                : await _processLauncher.LaunchAsync(node.AppDetails);
             if (result.Success)
                 await _launchHistory.RecordLaunchAsync(node);
 
@@ -2412,7 +2456,7 @@ public sealed class AppCoordinator
             }
         }
 
-        if (result.Success && _currentConfig.Settings.ShowLaunchToast && node.AppDetails.LaunchType != LaunchType.EndTask)
+        if (result.Success && _currentConfig.Settings.ShowLaunchToast && node.AppDetails.LaunchType is not (LaunchType.EndTask or LaunchType.OpenGallery))
             ShowToast("Launched", node.Name);
 
         if (!result.Success)
@@ -2420,6 +2464,53 @@ public sealed class AppCoordinator
             _logger.LogWarning("Launch failed for {AppName}: {Error}", node.Name, result.ErrorMessage);
             await Dispatcher.UIThread.InvokeAsync(() =>
                 ShowToast($"Could not launch {node.Name}", result.ErrorMessage ?? "Unknown error."));
+        }
+    }
+
+    /// <summary>
+    /// Runs a shell command as root (Linux "restart into another OS"). With your administrator password saved under Settings → Credentials it is
+    /// handed to sudo on its standard input (never on a command line); without it, the system's own password prompt (pkexec) appears.
+    /// </summary>
+    private async Task<LaunchResult> RunAsRootAsync(string command)
+    {
+        var password = _services.GetService<RadialLauncher.Infrastructure.Security.CredentialVault>()?.GetPassword(CredentialPresets.SystemPasswordId);
+        try
+        {
+            if (string.IsNullOrEmpty(password))
+            {
+                var psi0 = new ProcessStartInfo("pkexec") { UseShellExecute = false };
+                psi0.ArgumentList.Add("sh");
+                psi0.ArgumentList.Add("-c");
+                psi0.ArgumentList.Add(command);
+                Process.Start(psi0);
+                ShowToast("Administrator password", "Save it under Settings → Credentials to skip this prompt next time.");
+                return LaunchResult.Ok();
+            }
+
+            var psi = new ProcessStartInfo("sh") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("sudo -S -p '' sh -c \"$1\"");
+            psi.ArgumentList.Add("radial");
+            psi.ArgumentList.Add(command);
+            using var proc = Process.Start(psi);
+            if (proc is null)
+                return LaunchResult.Fail("Could not start sudo.");
+            await proc.StandardInput.WriteLineAsync(password);
+            proc.StandardInput.Close();
+            // A successful restart ends everything; if sudo comes back, say why.
+            if (await Task.Run(() => proc.WaitForExit(8000)) && proc.ExitCode != 0)
+            {
+                var err = (await proc.StandardError.ReadToEndAsync()).Trim();
+                return LaunchResult.Fail(err.Contains("incorrect", StringComparison.OrdinalIgnoreCase) || err.Contains("try again", StringComparison.OrdinalIgnoreCase)
+                    ? "The saved administrator password was not accepted. Update it under Settings → Credentials."
+                    : (err.Length > 0 ? err : "The command failed."));
+            }
+
+            return LaunchResult.Ok();
+        }
+        catch (Exception ex)
+        {
+            return LaunchResult.Fail(ex.Message);
         }
     }
 

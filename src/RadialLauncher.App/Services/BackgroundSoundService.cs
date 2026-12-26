@@ -10,6 +10,7 @@ public sealed class BackgroundSoundService
     private CancellationTokenSource? _cts;
     private Process? _process;
     private string? _current;
+    private Timer? _winLoop;
 
     public bool IsPlaying => _cts is not null;
     public string? CurrentPath => _current;
@@ -27,9 +28,18 @@ public sealed class BackgroundSoundService
 
         if (OperatingSystem.IsWindows())
         {
-            mci($"close radialbgm");
+            mci("close radialbgm");
             mci($"open \"{path}\" alias radialbgm");
             mci("play radialbgm repeat");
+            // Not every format honours "repeat": when the sound reports it has stopped, start it again.
+            _winLoop = new Timer(_ =>
+            {
+                if (cts.IsCancellationRequested)
+                    return;
+                var buf = new StringBuilder(64);
+                if (mciSendString("status radialbgm mode", buf, buf.Capacity, IntPtr.Zero) == 0 && buf.ToString().Equals("stopped", StringComparison.OrdinalIgnoreCase))
+                    mci("play radialbgm from 0");
+            }, null, 800, 800);
             return;
         }
 
@@ -44,6 +54,12 @@ public sealed class BackgroundSoundService
                     if (p is null)
                         return;
                     _process = p;
+                    if (cts.IsCancellationRequested)
+                    {
+                        try { p.Kill(entireProcessTree: true); } catch { }
+                        return;
+                    }
+
                     await p.WaitForExitAsync(cts.Token);
                 }
                 catch (OperationCanceledException) { return; }
@@ -61,6 +77,8 @@ public sealed class BackgroundSoundService
         _cts = null;
         _current = null;
         cts?.Cancel();
+        _winLoop?.Dispose();
+        _winLoop = null;
         if (OperatingSystem.IsWindows())
         {
             mci("stop radialbgm");

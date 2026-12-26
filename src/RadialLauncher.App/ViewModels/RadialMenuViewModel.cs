@@ -97,6 +97,9 @@ public partial class RadialMenuViewModel : ObservableObject
     /// <summary>Builds the live "Task manager" folder (running programs with CPU / RAM / GPU / network use).</summary>
     public Func<MenuNode?>? TaskManagerProvider { get; set; }
 
+    /// <summary>Builds the live "Gallery" folder (the files in Assets/myMedia/gallery).</summary>
+    public Func<MenuNode?>? GalleryProvider { get; set; }
+
     private MenuConfig? _lastConfig;
 
     /// <summary>Re-reads the live task list without leaving the current folder.</summary>
@@ -166,6 +169,9 @@ public partial class RadialMenuViewModel : ObservableObject
 
         if (Settings.ShowResourceMonitor && TaskManagerProvider is not null)
             AddLive("monitor", TaskManagerProvider());
+
+        if (Settings.ShowGalleryMenu && GalleryProvider is not null)
+            AddLive("gallery", GalleryProvider());
 
         if (Settings.ShowGameLibrary)
             AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher));

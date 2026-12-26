@@ -1,6 +1,6 @@
 # RadialLauncher — Feature Status & Documentation
 
-_Last updated: 2026-11-28 (session 3) | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **77 passed, 0 failed, 0 skipped**_
+_Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **239 passed, 0 failed, 0 skipped**_
 
 ---
 
@@ -78,13 +78,14 @@ _Last updated: 2026-11-28 (session 3) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
   - Both settings persist to `AppSettings` and are applied on startup and whenever Config is saved (`AppCoordinator.ApplyShellVisibility`).
 
 ## 8. Media Manager (`Assets/myMedia`)
-- **Status**: Implemented & Verified
-- **Files**: `src/RadialLauncher.App/Services/SplashAssetsService.cs`, `src/RadialLauncher.App/Views/ManageWindow.axaml.cs`, `src/RadialLauncher.App/RadialLauncher.App.csproj`
+- **Status**: Implemented & Verified (headless tests)
+- **Files**: `Services/SplashAssetsService.cs`, `Services/MediaFolderCatalog.cs`, `Controls/MediaFoldersPanel.cs`, `Views/ManageWindow.axaml(.cs)`, `RadialLauncher.App.csproj`
 - **How it works**:
-  - **Settings → Media Tab**: Dedicated media management panel with **Add Image**, **Add Sound**, and **Open Folder** buttons.
-  - All media is stored under `Assets/myMedia/` (walks up 7 parent directories to find the workspace root). File pickers use broad format support — images: `.png .jpg .jpeg .gif .webp .bmp .tiff .tif .svg .ico .avif .heic`; audio: `.mp3 .wav .ogg .flac .aac .m4a .opus .wma .aiff .aif`.
-  - **Open Folder** opens `Assets/myMedia` in the OS file manager (Finder on macOS, Explorer on Windows, `xdg-open` on Linux).
-  - **Publishing**: `RadialLauncher.App.csproj` includes `<Content Include="Assets\**">` with `CopyToOutputDirectory=PreserveNewest` and `CopyToPublishDirectory=PreserveNewest` so all assets (images, sounds, controller maps, fonts, localization files) are bundled in every `dotnet publish` output.
+  - **Settings → Media**: add images, sounds and videos, open the folder, remove files, and below that **All media folders**: one section per feature folder with its files, *Add files…*, *Open folder*, two-press *Delete*, and (Gallery, Screen saver) *Create folder* and *Add here…* for sub-folders. All buttons are plain focusable controls, so the controller can drive them.
+  - Each feature has its own folder so uploads never mix: `myMedia` (startup splash media, confirmation pages), `myMedia/gallery`, `myMedia/screensaver`, `myMedia/menu-sound`.
+  - Installed builds keep `Assets/myMedia` in the **user data folder** (next to `menu.json`); only a source checkout uses `src/RadialLauncher.App/Assets/myMedia`. Earlier versions saved uploads next to the program, which an update or rebuild replaced; a saved path that no longer exists is looked up again by file name (`SplashAssetsService.ResolveUserFile`).
+  - Deleting is restricted to the chosen media folder (`MediaFolderCatalog.Delete` rejects any path outside it).
+  - **Publishing**: `RadialLauncher.App.csproj` includes `<Content Include="Assets\**">` so built-in assets (controller maps, fonts, localization) ship in every `dotnet publish`.
 
 ## 9. Toast / Popup Notifications
 - **Status**: Implemented & Verified (fixed)
@@ -139,6 +140,12 @@ _Last updated: 2026-11-28 (session 3) | Target: `.NET 8.0` / `Avalonia 11.3.23` 
   - **Notifications & Quitting**: toast duration, position and width, delay before the menu opens, confirm before quitting.
   - **System & OS Integration**: OS notifications (macOS Notification Center / Linux `notify-send`), *Block menu in fullscreen* (Windows exclusive fullscreen), and per-OS notes.
   - Tray *Menu Mode* switches between all menu styles.
+
+## 16. Gallery, Screen Saver & Background Sound
+- **Status**: Implemented; headless-tested. Real-device playback needs VLC and testing on Windows/Linux.
+- **Gallery**: menu category (Menu editor → Built-in categories) listing `myMedia/gallery` (sub-folders become folders). `LaunchType.OpenGallery` opens pictures in `ImageViewerWindow` (slideshow, fit/fill) and sounds/videos in `MediaPlayerWindow` (LibVLC; seek, volume, loop, playlist). Both have controller handlers via `DialogOverlay`. Settings → Gallery lists the files.
+- **Screen saver** (Settings → Screen saver): `ScreenSaverService` starts `ScreenSaverWindow` when the OS idle time (Windows `GetLastInputInfo`, macOS `ioreg`, Linux `xprintidle`/GNOME) and the controller/launcher idle time both exceed the chosen minutes. Modes: built-in animation (starfield, bubbles, big clock, all splash animations) or slideshow of `myMedia/screensaver` (or a chosen folder) with shuffle, slow zoom, clock, darkening; skipped while a game-safe executable runs; any key, click, mouse move, controller button or stick ends it. Preview button included.
+- **Menu background sound**: loops while a menu is open, stops when it closes (200 ms watcher, restart on end, player process killed on stop).
 
 ## 15. Localization
 - **Status**: Partially localized

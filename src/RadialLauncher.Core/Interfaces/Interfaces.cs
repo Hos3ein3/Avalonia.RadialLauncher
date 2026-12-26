@@ -98,6 +98,8 @@ public interface IGamepadInputService : IAsyncDisposable
     event Action<GamepadSnapshot>? SnapshotUpdated;
     /// <summary>How often the controller is read, in ms (default 33). The mapper lowers it for smooth mouse movement.</summary>
     int PollIntervalMs { get; set; }
+    /// <summary>True while at least one controller is connected (also when it was plugged in after the launcher started).</summary>
+    bool HasConnectedController { get; }
     Task StartAsync(CancellationToken cancellationToken = default);
     Task StopAsync();
     void Rumble(float strength = 0.4f, int durationMs = 45);

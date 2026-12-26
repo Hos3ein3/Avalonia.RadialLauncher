@@ -209,6 +209,7 @@ public sealed class AppSettings
     public bool EnableSplashAnimation { get; set; }
     /// <summary>DS4Windows-style controller mapper (Settings → Controller).</summary>
     public ControllerRemapSettings ControllerRemap { get; set; } = new();
+    public ScreenSaverSettings ScreenSaver { get; set; } = new();
     /// <summary>Play a video full screen at startup (a theme's own startup video wins over this one).</summary>
     public bool EnableSplashVideo { get; set; }
     public string SplashVideoPath { get; set; } = string.Empty;
@@ -244,6 +245,8 @@ public sealed class AppSettings
 
     // Resource monitor ("Most consuming hardware"): top CPU / RAM / GPU / network programs with End Task.
     public bool ShowResourceMonitor { get; set; }
+    /// <summary>Adds a Gallery folder to the menu: the pictures, sounds and videos you put in Assets/myMedia/gallery.</summary>
+    public bool ShowGalleryMenu { get; set; }
     /// <summary>false = shown only while a menu is open; true = always on screen.</summary>
     public bool ResourceMonitorAlwaysOn { get; set; }
     public ScreenCorner ResourceMonitorCorner { get; set; } = ScreenCorner.TopRight;
@@ -432,6 +435,8 @@ public sealed class AppSettings
         RemovedSplashAssets ??= new List<string>();
         SplashVideoPath ??= string.Empty;
         ControllerRemap ??= new ControllerRemapSettings();
+        ScreenSaver ??= new ScreenSaverSettings();
+        ScreenSaver.Normalize();
         ControllerRemap.EnsureDefaults();
         if (string.IsNullOrWhiteSpace(LoadingScreenAnimationId))
             LoadingScreenAnimationId = SplashAnimations.ThemeId;
@@ -651,6 +656,7 @@ public sealed class AppSettings
         EnableSplashSound = EnableSplashSound,
         EnableSplashAnimation = EnableSplashAnimation,
         ControllerRemap = (ControllerRemap ?? new()).Clone(),
+        ScreenSaver = (ScreenSaver ?? new()).Clone(),
         EnableSplashVideo = EnableSplashVideo,
         SplashVideoPath = SplashVideoPath,
         EnableMenuBackgroundSound = EnableMenuBackgroundSound,
@@ -675,6 +681,7 @@ public sealed class AppSettings
         InputHintsScalePercent = InputHintsScalePercent,
         ShowMenuOnStartup = ShowMenuOnStartup,
         ShowResourceMonitor = ShowResourceMonitor,
+        ShowGalleryMenu = ShowGalleryMenu,
         ResourceMonitorAlwaysOn = ResourceMonitorAlwaysOn,
         ResourceMonitorCorner = ResourceMonitorCorner,
         ResourceMonitorScalePercent = ResourceMonitorScalePercent,
