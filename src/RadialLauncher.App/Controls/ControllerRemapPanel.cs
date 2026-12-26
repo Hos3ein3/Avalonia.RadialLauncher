@@ -42,6 +42,7 @@ public sealed class ControllerRemapPanel : UserControl
     private readonly StackPanel _programs = new() { Spacing = 6 };
     private readonly CheckBox _auto = new() { Content = "Switch profile by the program in front" };
     private readonly CheckBox _pause = new() { Content = "Pause the mapper while a RadialLauncher menu or this window is open" };
+    private readonly TextBlock _gameStatus = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, FontWeight = FontWeight.SemiBold };
     private readonly TextBlock _live = new() { FontFamily = new FontFamily("Menlo, Consolas, monospace"), FontSize = 13 };
     private readonly ProgressBar _barLX = Bar(-1, 1), _barLY = Bar(-1, 1), _barRX = Bar(-1, 1), _barRY = Bar(-1, 1), _barLT = Bar(0, 1), _barRT = Bar(0, 1);
     private readonly TextBlock _controllerInfo = new() { Opacity = 0.8, FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -421,14 +422,42 @@ public sealed class ControllerRemapPanel : UserControl
                 RefreshPrograms();
             }
         });
+        var newForGame = Btn("New profile for a game…", async () =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window w || await ProgramPickerWindow.PickAsync(w) is not { Length: > 0 } picked)
+                return;
+            var program = ControllerRemapSettings.NormalizeProgram(picked);
+            var existing = _s.Profiles.FirstOrDefault(p => p.Programs.Any(x => string.Equals(ControllerRemapSettings.NormalizeProgram(x), program, StringComparison.OrdinalIgnoreCase)));
+            if (existing is not null)
+            {
+                _profiles.SelectedItem = ((IEnumerable<ProfileItem>)_profiles.ItemsSource!).First(i => i.Id == existing.Id);
+                return;
+            }
+
+            // Starts as a copy of the profile you are editing, named after the game, switching on whenever the game is in front.
+            var p2 = Profile.Clone();
+            p2.Id = Guid.NewGuid();
+            p2.Name = program;
+            p2.IsBuiltIn = false;
+            p2.Programs = new List<string> { program };
+            _s.Profiles.Add(p2);
+            RefreshProfileList();
+            _profiles.SelectedItem = ((IEnumerable<ProfileItem>)_profiles.ItemsSource!).First(i => i.Id == p2.Id);
+            Touch();
+        });
+
         return new StackPanel
         {
             Spacing = 12,
             Margin = new Thickness(0, 10, 0, 0),
             Children =
             {
+                Card(new TextBlock { Text = "Mapping per game", FontSize = 17, FontWeight = FontWeight.SemiBold },
+                     new TextBlock { Text = "Give each game its own mapping: press \"New profile for a game…\", pick the game, then change its buttons, sticks and triggers in the other tabs. While that game is in front, its profile is used; for everything else the default profile applies.", FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap },
+                     new WrapPanel { Children = { newForGame } },
+                     _gameStatus),
                 Card(_auto, _pause,
-                     new TextBlock { Text = "Auto-switching (Windows) looks at the program whose window is in front. On Linux and macOS a profile applies while one of its programs is running in the foreground is not detected, so use the Next profile button instead.", FontSize = 11.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap }),
+                     new TextBlock { Text = "Auto-switching reads the program whose window is in front: Windows always, Linux with X11 (needs xdotool), macOS (asks once for permission to control System Events). Where that is not possible, a profile applies while one of its programs is running, or switch yourself with a button mapped to Next profile.", FontSize = 11.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap }),
                 Card(new TextBlock { Text = "Programs that use the selected profile", FontSize = 17, FontWeight = FontWeight.SemiBold },
                      _programs,
                      new WrapPanel { Children = { add, typed, Space(), addTyped } },
@@ -774,6 +803,10 @@ public sealed class ControllerRemapPanel : UserControl
 
     private void LiveTick(object? sender, EventArgs e)
     {
+        _gameStatus.Text = _service is null || !_s.Enabled
+            ? "Turn the mapper on (top of this page) to switch profiles by game."
+            : $"In front: {(string.IsNullOrWhiteSpace(_service.ForegroundName) ? "unknown" : _service.ForegroundName)}   →   profile in use: {_service.ActiveProfile.Name}";
+
         var s = _service?.LastSnapshot;
         if (s is null)
         {

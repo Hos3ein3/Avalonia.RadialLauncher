@@ -194,4 +194,49 @@ public class ControllerRemapEngineTests
         back.EnsureDefaults();
         Assert.Equal(s.Profiles.Count, back.Profiles.Count);
     }
+
+    private static ControllerRemapSettings TwoGames()
+    {
+        var s = new ControllerRemapSettings { Enabled = true };
+        s.EnsureDefaults();
+        s.Profiles.Add(new ControllerRemapProfile { Name = "Elden", Programs = { "C:\\Games\\eldenring.exe" } });
+        s.Profiles.Add(new ControllerRemapProfile { Name = "Racing", Programs = { "forza" } });
+        return s;
+    }
+
+    [Fact]
+    public void ProfileFollowsTheProgramInFront()
+    {
+        var s = TwoGames();
+        Assert.Equal("Elden", s.ResolveProfile(null, "eldenring", null).Name);
+        Assert.Equal("Elden", s.ResolveProfile(null, "EldenRing.exe", null).Name);
+        Assert.Equal("Racing", s.ResolveProfile(null, "forza", null).Name);
+        Assert.Equal(s.DefaultProfile!.Name, s.ResolveProfile(null, "notepad", null).Name);
+    }
+
+    [Fact]
+    public void UnknownFrontProgramFallsBackToWhatIsRunningThenDefault()
+    {
+        var s = TwoGames();
+        Assert.Equal("Racing", s.ResolveProfile(null, null, n => n == "forza").Name);
+        Assert.Equal(s.DefaultProfile!.Name, s.ResolveProfile(null, null, _ => false).Name);
+    }
+
+    [Fact]
+    public void ManualChoiceWinsAndAutoSwitchCanBeOff()
+    {
+        var s = TwoGames();
+        var racing = s.Profiles.First(p => p.Name == "Racing");
+        Assert.Equal("Racing", s.ResolveProfile(racing.Id, "eldenring", null).Name);
+        s.AutoSwitch = false;
+        Assert.Equal(s.DefaultProfile!.Name, s.ResolveProfile(null, "eldenring", null).Name);
+    }
+
+    [Theory]
+    [InlineData("C:\\Games\\Foo\\foo.exe", "foo")]
+    [InlineData("/usr/bin/foo", "foo")]
+    [InlineData("Foo.EXE", "Foo")]
+    [InlineData("  foo ", "foo")]
+    public void ProgramNamesAreNormalised(string input, string expected) =>
+        Assert.Equal(expected, ControllerRemapSettings.NormalizeProgram(input));
 }

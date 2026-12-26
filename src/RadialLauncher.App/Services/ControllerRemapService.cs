@@ -111,32 +111,12 @@ public sealed class ControllerRemapService : IDisposable
 
     // ── profiles ─────────────────────────────────────────────────────────────
 
-    private ControllerRemapProfile ResolveProfile()
-    {
-        if (_manual is not null && _settings.Profiles.Any(p => p.Id == _manual.Id))
-            return _settings.Profiles.First(p => p.Id == _manual.Id);
+    private ControllerRemapProfile ResolveProfile() =>
+        _settings.ResolveProfile(_manual?.Id, _settings.AutoSwitch ? ForegroundProcess.CurrentName() : null,
+            name => { try { return Process.GetProcessesByName(name).Length > 0; } catch { return false; } });
 
-        if (_settings.AutoSwitch)
-        {
-            var name = ForegroundProcess.CurrentName();
-            if (!string.IsNullOrEmpty(name))
-            {
-                var match = _settings.Profiles.FirstOrDefault(p => p.Programs.Any(x => string.Equals(Normalize(x), name, StringComparison.OrdinalIgnoreCase)));
-                if (match is not null)
-                    return match;
-            }
-        }
-
-        return _settings.DefaultProfile ?? new ControllerRemapProfile();
-    }
-
-    private static string Normalize(string program)
-    {
-        var n = program.Trim();
-        var slash = n.LastIndexOfAny(new[] { '/', '\\' });
-        if (slash >= 0) n = n[(slash + 1)..];
-        return n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n;
-    }
+    /// <summary>The program whose window is in front (null when the system does not say), for the Games tab.</summary>
+    public string? ForegroundName => _lastForeground;
 
     private void AutoSwitch()
     {
@@ -146,7 +126,7 @@ public sealed class ControllerRemapService : IDisposable
         ControllerRemapProfile next;
         lock (_gate)
         {
-            var fg = ForegroundProcess.CurrentName();
+            var fg = _settings.AutoSwitch ? ForegroundProcess.CurrentName() : null;
             if (!string.Equals(fg, _lastForeground, StringComparison.OrdinalIgnoreCase))
             {
                 _lastForeground = fg;
@@ -239,10 +219,25 @@ public sealed class ControllerRemapService : IDisposable
     public void Dispose() => Stop();
 }
 
-/// <summary>Name of the program whose window is in front (Windows). Elsewhere: null, so the profile's programs only match when running.</summary>
+/// <summary>
+/// Name of the program whose window is in front. Windows: GetForegroundWindow. Linux (X11): xdotool. macOS: System Events.
+/// Where the system cannot tell (Wayland, no permission) it returns null and the mapper falls back to "which listed program is running".
+/// </summary>
 internal static class ForegroundProcess
 {
+    private static string? _cached;
+    private static DateTime _cachedAt = DateTime.MinValue;
+
     public static string? CurrentName()
+    {
+        if ((DateTime.UtcNow - _cachedAt).TotalMilliseconds < 700)
+            return _cached;
+        _cached = Query();
+        _cachedAt = DateTime.UtcNow;
+        return _cached;
+    }
+
+    private static string? Query()
     {
         try
         {
@@ -255,9 +250,33 @@ internal static class ForegroundProcess
                 using var p = Process.GetProcessById((int)pid);
                 return p.ProcessName;
             }
+
+            if (OperatingSystem.IsMacOS())
+                return Run("osascript", "-e", "tell application \"System Events\" to get name of first application process whose frontmost is true");
+
+            if (OperatingSystem.IsLinux() && Run("xdotool", "getactivewindow", "getwindowpid") is { Length: > 0 } pidText && int.TryParse(pidText, out var lpid))
+            {
+                var comm = File.ReadAllText($"/proc/{lpid}/comm").Trim();
+                return comm;
+            }
         }
         catch { }
         return null;
+    }
+
+    private static string? Run(string file, params string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            if (!p.WaitForExit(800)) { try { p.Kill(); } catch { } return null; }
+            var text = p.StandardOutput.ReadToEnd().Trim();
+            return text.Length == 0 ? null : text;
+        }
+        catch { return null; }
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

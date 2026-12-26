@@ -165,6 +165,44 @@ public sealed class ControllerRemapSettings
     /// <summary>Which controller picture the editor shows (a ControllerMapView id such as "dualsense"); empty = detect.</summary>
     public string DiagramController { get; set; } = string.Empty;
 
+    /// <summary>Strips folders and ".exe" so "C:\\Games\\EldenRing\\eldenring.exe" and "eldenring" are the same program.</summary>
+    public static string NormalizeProgram(string program)
+    {
+        var n = (program ?? string.Empty).Trim();
+        var slash = n.LastIndexOfAny(new[] { '/', '\\' });
+        if (slash >= 0) n = n[(slash + 1)..];
+        return n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n[..^4] : n;
+    }
+
+    /// <summary>
+    /// Which profile applies: the one a profile-switch button chose (until another program comes to the front), otherwise the profile
+    /// listing the program in front, otherwise (when the front program is unknown) one whose program is running, otherwise the default.
+    /// </summary>
+    public ControllerRemapProfile ResolveProfile(Guid? manualId, string? foregroundProgram, Func<string, bool>? isRunning)
+    {
+        if (manualId is { } id && Profiles.FirstOrDefault(p => p.Id == id) is { } manual)
+            return manual;
+
+        if (AutoSwitch)
+        {
+            if (!string.IsNullOrWhiteSpace(foregroundProgram))
+            {
+                var fg = NormalizeProgram(foregroundProgram);
+                var hit = Profiles.FirstOrDefault(p => p.Programs.Any(x => string.Equals(NormalizeProgram(x), fg, StringComparison.OrdinalIgnoreCase)));
+                if (hit is not null)
+                    return hit;
+            }
+            else if (isRunning is not null)
+            {
+                var running = Profiles.FirstOrDefault(p => p.Programs.Any(x => isRunning(NormalizeProgram(x))));
+                if (running is not null)
+                    return running;
+            }
+        }
+
+        return DefaultProfile ?? new ControllerRemapProfile();
+    }
+
     public ControllerRemapProfile? DefaultProfile => Profiles.FirstOrDefault(p => p.Id == DefaultProfileId) ?? Profiles.FirstOrDefault();
 
     public void EnsureDefaults()
