@@ -124,7 +124,7 @@ public partial class ManageWindow : Window
 
     private async void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_allowCloseWithoutPrompt || _vm is null || !_vm.HasUnsavedChanges)
+        if (_allowCloseWithoutPrompt || _vm is null || !_vm.HasRealUnsavedChanges())
             return;
 
         e.Cancel = true;
@@ -133,7 +133,7 @@ public partial class ManageWindow : Window
         if (choice == UnsavedChoice.Save)
         {
             await _vm.SaveCommand.ExecuteAsync(null);
-            if (!_vm.HasUnsavedChanges)
+            if (!_vm.IsStatusError)         // saved: leave, whatever the dirty flag says
             {
                 _allowCloseWithoutPrompt = true;
                 Close();
@@ -2461,7 +2461,7 @@ public partial class ManageWindow : Window
         try { TestFailure.Throw(); }
         catch (Exception ex) { caught = ex; }
         log.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Error, "Developer test report sent to GitHub", caught);
-        _vm.StatusMessage = await ErrorReportWindow.SendToGitHubAsync("Developer test (Settings → Diagnostics)", caught, log.ReadLogTail(60), "Test report from the --dev button.", log, this);
+        _vm.StatusMessage = await ErrorReportWindow.SendDirectAsync("Developer test (Settings → Diagnostics)", caught, log.ReadLogTail(60), "Test report from the --dev button.", log, this);
     }
 
     private static class TestFailure

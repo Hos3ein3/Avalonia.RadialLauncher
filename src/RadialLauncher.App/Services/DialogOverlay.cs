@@ -321,7 +321,10 @@ public static class DialogOverlay
             // outer (LT / RT) = the page list; inner (LB / RB) = the tabs inside the page, the one holding the focus first
             var inner = from?.GetSelfAndVisualAncestors().OfType<TabControl>().FirstOrDefault(t => !ReferenceEquals(t, main))
                         ?? (PageRoot(w) as Control)?.GetVisualDescendants().OfType<TabControl>().FirstOrDefault(t => !ReferenceEquals(t, main));
-            tc = outer || inner is null ? main : inner;
+            // LB / RB walk the tabs inside the page (themes ...) and carry on to the next / previous page at its end, so one bumper
+            // is enough to travel the whole window; LT / RT always jump a page.
+            var innerRoom = inner is not null && inner.ItemCount > 0 && inner.SelectedIndex + direction >= 0 && inner.SelectedIndex + direction < inner.ItemCount;
+            tc = outer || !innerRoom ? main : inner;
         }
         else
         {
@@ -527,6 +530,7 @@ public static class DialogOverlay
         };
 
         PositionFullScreen(window, settings, owner);
+        WindowFocusHelper.ApplyFullScreenPage(window);
 
         ScreenScale.ResolveInto(window, settings);
         var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);

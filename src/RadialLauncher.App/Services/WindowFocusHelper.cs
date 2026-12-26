@@ -157,6 +157,13 @@ internal static class WindowFocusHelper
         window.WindowState = settings.HideTaskbarWhileMenuOpen ? WindowState.FullScreen : WindowState.Normal;
     }
 
+    /// <summary>Full-page prompts and pages (profiles, confirmations) always cover the taskbar / panel on Windows and Linux.</summary>
+    public static void ApplyFullScreenPage(Window window)
+    {
+        if (!OperatingSystem.IsMacOS())
+            window.WindowState = WindowState.FullScreen;
+    }
+
     /// <summary>Sizes and positions a window to cover the preferred (or primary) screen.</summary>
     public static void PositionFullScreen(Window window, AppSettings settings)
     {

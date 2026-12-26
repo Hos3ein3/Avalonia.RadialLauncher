@@ -89,6 +89,35 @@ public static class ErrorReportWindow
             : "Could not open the browser. The full report is on your clipboard; paste it at " + CrashReportBuilder.IssuesUrl + (zip is null ? string.Empty : $" and attach {zip}.");
     }
 
+    private static readonly ReportEndpoint Endpoint = ReportEndpoint.Load();
+
+    /// <summary>Sends the report straight to the developer (no account needed); falls back to the GitHub page when no address is set up.</summary>
+    public static async Task<string> SendDirectAsync(string source, Exception? ex, string logTail, string note, ICrashLogService crashLog, TopLevel? top)
+    {
+        if (!Endpoint.HasUrl)
+            return await SendToGitHubAsync(source, ex, logTail, note, crashLog, top);
+        var full = CrashReportBuilder.Build(source, ex, logTail, note);
+        var (ok, message) = await ReportSender.SendAsync(Endpoint, CrashReportBuilder.Title(source, ex), full);
+        if (ok)
+            return message;
+        if (top?.Clipboard is { } cb)
+            await cb.SetTextAsync(full);
+        return message + " The report is on your clipboard and in the zip you can save with the button below." + (Endpoint.HasEmail ? " You can also email it." : string.Empty);
+    }
+
+    private static async Task<string> EmailAsync(string source, Exception? ex, string logTail, string note, TopLevel? top)
+    {
+        var full = CrashReportBuilder.Build(source, ex, logTail, note);
+        if (top?.Clipboard is { } cb)
+            await cb.SetTextAsync(full);
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = ReportSender.MailtoUrl(Endpoint.Email, CrashReportBuilder.Title(source, ex), full), UseShellExecute = true });
+            return "Your mail app opened with the report. Press Send there. The full text is also on your clipboard.";
+        }
+        catch { return "Could not open a mail app. The full report is on your clipboard: paste it into an email to " + Endpoint.Email; }
+    }
+
     private static void Show(string title, string intro, string source, Exception? ex, string logTail, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
     {
         var note = new TextBox { Watermark = "What were you doing? (optional, A opens the keyboard)", MinHeight = 44, AcceptsReturn = false };
@@ -116,7 +145,17 @@ public static class ErrorReportWindow
             var path = SaveZip(crashLog);
             Say(path is null ? "Could not save the zip." : "Saved: " + path);
         };
-        send.Click += async (_, _) => Say(await SendToGitHubAsync(source, ex, logTail, note.Text ?? string.Empty, crashLog, TopLevel.GetTopLevel(send)));
+        send.Click += async (_, _) =>
+        {
+            send.IsEnabled = false;
+            Say("Sending…");
+            Say(await SendDirectAsync(source, ex, logTail, note.Text ?? string.Empty, crashLog, TopLevel.GetTopLevel(send)));
+            send.IsEnabled = true;
+        };
+        var github = new Button { Content = "Report on GitHub", MinHeight = 48, MinWidth = 140, IsVisible = Endpoint.HasUrl };
+        github.Click += async (_, _) => Say(await SendToGitHubAsync(source, ex, logTail, note.Text ?? string.Empty, crashLog, TopLevel.GetTopLevel(github)));
+        var email = new Button { Content = "Email the developer", MinHeight = 48, MinWidth = 150, IsVisible = Endpoint.HasEmail };
+        email.Click += async (_, _) => Say(await EmailAsync(source, ex, logTail, note.Text ?? string.Empty, TopLevel.GetTopLevel(email)));
 
         var card = new Border
         {
@@ -136,12 +175,12 @@ public static class ErrorReportWindow
                     preview,
                     note,
                     status,
-                    new WrapPanel { Children = { send, save, copy, close } }
+                    new WrapPanel { Children = { send, email, github, save, copy, close } }
                 }
             }
         };
         card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
-        foreach (var b in new[] { send, save, copy, close })
+        foreach (var b in new[] { send, email, github, save, copy, close })
             b.Margin = new Thickness(0, 0, 8, 6);
 
         var window = DialogOverlay.Create(title, card, settings, null);
