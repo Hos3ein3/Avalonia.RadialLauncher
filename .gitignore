@@ -13,3 +13,11 @@ dist/
 src/RadialLauncher.App/Assets/myMedia/
 src/RadialLauncher.App/Assets/MyMedia/
 src/RadialLauncher.App/Assets/MyMeida/
+
+# Personal SteamGridDB API key (default for the app; never commit)
+steamgriddb.key
+**/steamgriddb.key
+rawg.key
+**/rawg.key
+ggdeals.key
+**/ggdeals.key

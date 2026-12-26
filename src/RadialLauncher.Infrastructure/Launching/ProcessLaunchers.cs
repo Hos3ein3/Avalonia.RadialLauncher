@@ -342,7 +342,7 @@ public static class ExtendedLaunchHelper
             return true;
         }
 
-        if (app.LaunchType == LaunchType.OpenUrl)
+        if (app.LaunchType is LaunchType.OpenUrl or LaunchType.OpenBrowser)
         {
             var url = command.Contains("://") || command.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
                 ? command

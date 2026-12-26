@@ -1,0 +1,40 @@
+using RadialLauncher.Core.Models;
+using RadialLauncher.Core.Services;
+
+namespace RadialLauncher.App.Services;
+
+/// <summary>The game information to show for a menu item (nothing when it is no game, has no information, or the setting is off).</summary>
+public static class GameInfoDisplay
+{
+    private static bool Enabled => InputDeviceTracker.LatestSettings?.ShowGameInfo != false;
+
+    public static string? Headline(MenuNode? node)
+    {
+        if (!Enabled || GameInfoCache.Get(node) is not { } info)
+            return null;
+        var text = GameInfoText.Headline(info);
+        return text.Length == 0 ? null : text;
+    }
+
+    public static string? Detail(MenuNode? node)
+    {
+        if (node is { InfoText.Length: > 0 })
+            return node.InfoText;                                   // Store prices
+        if (!Enabled || GameInfoCache.Get(node) is not { } info)
+            return null;
+        var text = GameInfoText.Detail(info);
+        return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>The short description of the game (RAWG), or null.</summary>
+    public static string? Summary(MenuNode? node) =>
+        Enabled && GameInfoCache.Get(node) is { Summary: { Length: > 0 } text } ? text : null;
+
+    /// <summary>Two lines: what the game is, and the numbers about it. Null when there is nothing to show.</summary>
+    public static string? Both(MenuNode? node)
+    {
+        var h = Headline(node);
+        var d = Detail(node);
+        return h is null ? d : d is null ? h : h + "\n" + d;
+    }
+}

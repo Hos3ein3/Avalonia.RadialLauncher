@@ -36,7 +36,8 @@ public sealed record InstalledAppEntry(
     string Command,
     string? Arguments = null,
     string? IconPath = null,
-    string? SourceDescription = null);
+    string? SourceDescription = null,
+    string? Hint = null);
 
 public sealed record RingMetrics(
     double HubRadius,

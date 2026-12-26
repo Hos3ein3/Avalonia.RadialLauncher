@@ -99,10 +99,22 @@ internal static class Program
         => BuildAvaloniaApp(null, null, null);
 
     private static AppBuilder BuildAvaloniaApp(IServiceProvider? services, AppCommand? initialCommand, Guid? initialLaunchNodeId)
-        => AppBuilder.Configure(() => services is null ? new App() : new App(services, initialCommand, initialLaunchNodeId))
+    {
+        var builder = AppBuilder.Configure(() => services is null ? new App() : new App(services, initialCommand, initialLaunchNodeId))
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+        try
+        {
+            builder = RadialLauncher.App.Services.Browser.BrowserEngineSetup.Use(builder);        // the built-in browser's web engine (WebView2 / WebKitGTK)
+        }
+        catch
+        {
+            // no web engine on this computer: the browser falls back to an app window
+        }
+
+        return builder;
+    }
 
     private static AppCommand? ParseCommand(string[] args)
     {
@@ -145,6 +157,7 @@ internal static class Program
     private static ServiceProvider ConfigureServices(IPlatformService platform)
     {
         var collection = new ServiceCollection();
+        collection.AddHttpClient();          // every HTTP request gets its client from IHttpClientFactory
 
         collection.AddSingleton(platform);
         collection.AddLogging(builder =>
@@ -216,7 +229,9 @@ internal static class Program
         collection.AddSingleton<GlobalHotkeyService>();
         collection.AddSingleton<AppCoordinator>();
 
-        return collection.BuildServiceProvider();
+        var provider = collection.BuildServiceProvider();
+        RadialLauncher.Infrastructure.Http.HttpFactory.Current = provider.GetRequiredService<System.Net.Http.IHttpClientFactory>();
+        return provider;
     }
 
     private static void AttachCrashHandlers(ServiceProvider services)

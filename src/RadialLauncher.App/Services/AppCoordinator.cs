@@ -19,7 +19,7 @@ using RadialLauncher.Core.Services;
 
 namespace RadialLauncher.App.Services;
 
-public sealed class AppCoordinator
+public sealed partial class AppCoordinator
 {
     private readonly IServiceProvider _services;
     private readonly IConfigStore _configStore;
@@ -51,6 +51,25 @@ public sealed class AppCoordinator
     private readonly Dictionary<ScreenCorner, CornerDockWindow> _cornerWindows = new();
     private readonly HashSet<string> _heldGamepadButtons = new(StringComparer.OrdinalIgnoreCase);
     private bool _isGamepadMouseMode;
+    private RadialLauncher.App.Services.Browser.BrowserService? _browserService;
+
+    private bool BrowserExternalActive() => _browserService?.ExternalActive(ForegroundProcess.CurrentName()) == true;
+
+    /// <summary>Opens web pages in the browser chosen in Features &amp; System (built-in, app window or system).</summary>
+    public RadialLauncher.App.Services.Browser.BrowserService Browser => _browserService ??= CreateBrowserService();
+
+    private RadialLauncher.App.Services.Browser.BrowserService CreateBrowserService()
+    {
+        var service = new RadialLauncher.App.Services.Browser.BrowserService(() => _currentConfig.Settings, _platform.GetAppDataDirectory(),
+            (title, message) => ShowToast(title, message),
+            bookmarks =>
+            {
+                _currentConfig.Settings.BrowserBookmarks = bookmarks.Select(b => new BrowserBookmark(b.Title, b.Url)).ToList();
+                _ = _configStore.SaveAsync(_currentConfig);
+            });
+        service.AddressBarRequested += () => Dispatcher.UIThread.Post(() => { if (_currentConfig.Settings.EnableOnScreenKeyboard && _oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
+        return service;
+    }
     private bool _touchpadClickHeld;
     private bool _touchpadClickRight;
 
@@ -215,6 +234,8 @@ public sealed class AppCoordinator
         _gamepad.StickMoved += (dx, dy) =>
         {
             if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
+                InputDeviceTracker.LastGamepadActivityUtc = DateTime.UtcNow;       // keys / clicks the stick causes are not the keyboard
+            if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
                 Dispatcher.UIThread.Post(() => { _screenSaver?.NotifyControllerActivity(); if (_screenSaver?.IsShowing == true) _screenSaver.Stop(); });
             if (_oskWindow is { IsVisible: true })
             {
@@ -225,6 +246,12 @@ public sealed class AppCoordinator
             if (DialogOverlay.Top is not null)
             {
                 Dispatcher.UIThread.Post(() => DialogOverlay.HandleStick(dx, dy));
+                return;
+            }
+
+            if (_browserService?.ActiveView is not null || BrowserExternalActive())
+            {
+                Dispatcher.UIThread.Post(() => HandleMouseMoveStick(dx, dy));          // the left stick is the cursor in the browser
                 return;
             }
 
@@ -241,6 +268,8 @@ public sealed class AppCoordinator
         };
         _gamepad.RightStickMoved += (dx, dy) =>
         {
+            if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
+                InputDeviceTracker.LastGamepadActivityUtc = DateTime.UtcNow;
             if (_oskWindow is { IsVisible: true })
             {
                 Dispatcher.UIThread.Post(() => HandleOskStick(dx, dy, leftStick: false));
@@ -250,6 +279,12 @@ public sealed class AppCoordinator
             if (DialogOverlay.Top is not null)
             {
                 Dispatcher.UIThread.Post(() => DialogOverlay.HandleScroll(dy));
+                return;
+            }
+
+            if (_browserService?.ActiveView is not null || BrowserExternalActive())
+            {
+                Dispatcher.UIThread.Post(() => HandleMouseScrollStick(dy));            // the right stick scrolls the page
                 return;
             }
 
@@ -297,7 +332,7 @@ public sealed class AppCoordinator
                     _touchpadClickHeld = false;
                     _syntheticInput.MouseButton(isRightButton: _touchpadClickRight, isDown: false);
                 }
-                if (_currentConfig.Settings.EnableGamepadMouse && (_isGamepadMouseMode || _currentConfig.Settings.GamepadMouseAlwaysOn) && _oskWindow is null)
+                if ((_browserService?.ActiveView is not null || BrowserExternalActive() || (_currentConfig.Settings.EnableGamepadMouse && (_isGamepadMouseMode || _currentConfig.Settings.GamepadMouseAlwaysOn))) && _oskWindow is null)
                 {
                     if (buttonKey is "FaceBottom" or "RT")
                         _syntheticInput.MouseButton(isRightButton: false, isDown: false);
@@ -851,6 +886,24 @@ public sealed class AppCoordinator
         if (DialogOverlay.HandleButton(buttonKey))
             return;
 
+        // An app-window browser (Edge, Chrome, Firefox ... started by us) is in front: the same controller buttons
+        if (_browserService is { } externalBrowser && externalBrowser.ExternalActive(ForegroundProcess.CurrentName()))
+        {
+            if (buttonKey == "FaceTop")
+                ToggleOnScreenKeyboard();                                              // Y = the built-in keyboard types into the page
+            else if (!externalBrowser.HandleExternalButton(buttonKey, _syntheticInput))
+                HandleGamepadMouseModeButton(buttonKey);
+            return;
+        }
+
+        // The built-in browser has the focus: the bumpers change tabs, B goes back ...; A, the triggers and the left stick are the mouse
+        if (_browserService?.ActiveView is { } browserWindow)
+        {
+            if (!browserWindow.HandleButton(buttonKey))
+                HandleGamepadMouseModeButton(buttonKey);
+            return;
+        }
+
         // The loading screen goes away with the controller's back button.
         if (_loadingWindow?.IsVisible == true)
         {
@@ -891,6 +944,10 @@ public sealed class AppCoordinator
             HandleGamepadMouseModeButton(buttonKey);
             return;
         }
+
+        // Start (or Menu) on an item of a menu: the small options menu (Open file location, Change name, Cover art)
+        if (buttonKey == "Start" && ActiveNonRadialMenu() is ConsoleMenuWindow optionsWindow && optionsWindow.RequestNodeOptions())
+            return;
 
         var action = ResolveControllerAction(settings, buttonKey);
         if (action == ControllerAction.None)
@@ -958,11 +1015,17 @@ public sealed class AppCoordinator
                     _radialWindow?.HighlightByDirection(1, 0);
                 break;
             case ControllerAction.NextPage:
-                _radialMenuViewModel.NextPage();
-                break;
             case ControllerAction.PreviousPage:
-                _radialMenuViewModel.PreviousPage();
+            {
+                var step = action == ControllerAction.NextPage ? 1 : -1;
+                if (_radialWindow?.IsVisible == true)
+                    (step > 0 ? (Action)_radialMenuViewModel.NextPage : _radialMenuViewModel.PreviousPage)();
+                else if (ActiveNonRadialMenu() is ConsoleMenuWindow console)
+                    console.StepCategory(step);             // LB / RB (L1 / R1): previous / next category
+                else if (ActiveNonRadialMenu() is { } other)
+                    MenuControllerInput.Send(other, settings, MenuNavAction.SwitchTab);
                 break;
+            }
         }
     }
 
@@ -1258,7 +1321,13 @@ public sealed class AppCoordinator
 
     public async Task InitializeAsync()
     {
+        RadialLauncher.Core.Services.ProtonDbCache.Load(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "protondb.json"));
+        RadialLauncher.Core.Services.GameInfoCache.Load(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "gameinfo.json"));
+        RadialLauncher.Core.Models.StoreSites.IconFolder = System.IO.Path.Combine(_platform.GetAppDataDirectory(), "site-icons");
+        RadialLauncher.Core.Services.DealCache.ArtFolder = System.IO.Path.Combine(_platform.GetAppDataDirectory(), "store-art");
+        RadialLauncher.Core.Services.DealCache.Load(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "store.json"));
         _currentConfig = await _configStore.LoadAsync();
+        StartGameDataRefresh(4000);
         AppStrings.SetLanguage(_currentConfig.Settings.LanguageCode);
         ApplyAccessibilityAndFonts(_currentConfig.Settings);
         ApplyShellVisibility(_currentConfig.Settings);
@@ -1846,6 +1915,8 @@ public sealed class AppCoordinator
         window.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
         window.ManageRequested += () => ShowManageWindow(0);
         window.SettingsRequested += () => ShowManageWindow(1);
+        window.NodeOptionsRequested += node => _ = ShowNodeOptionsAsync(node);
+        window.BrowserRequested += url => _ = Browser.OpenAsync(url, window);
         AttachFocusLossClose(window);
         window.Closed += (_, _) =>
         {
@@ -1895,6 +1966,7 @@ public sealed class AppCoordinator
         vm.TestPopupRequested += (title, msg) => ShowToast(title, msg);
 
         _manageWindow = new ManageWindow(vm, initialTabIndex);
+        _manageWindow.OpenBrowserRequested += url => _ = Browser.OpenAsync(url);
         _manageWindow.ShowInTaskbar = _currentConfig.Settings.ShowInTaskbar;
         _manageWindow.Closed += (_, _) => { _manageWindow = null; OnTrackedWindowClosed(); };
         _manageWindow.Show();
@@ -1927,6 +1999,7 @@ public sealed class AppCoordinator
         SyncCornerDocks();
         _gameProfileCheckedUtc = DateTime.MinValue;
         RefreshUserProfileUi();
+        StartGameDataRefresh(1500);
     }
 
     // ── User profiles (whole setups: menus, theme, game + controller profiles ...) ──
@@ -2234,7 +2307,7 @@ public sealed class AppCoordinator
                 return;
 
             await Task.Delay(300);
-            if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true && DialogOverlay.Top is null)
+            if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true && DialogOverlay.Top is null && !OnScreenKeyboardWindow.IsShownOrJustClosed)
             {
                 // User switched apps while menu was open: hide without restoring focus to the old app.
                 _suppressNextRestore = true;
@@ -2753,6 +2826,14 @@ public sealed class AppCoordinator
                 : await ShowLaunchConfirmationAsync(node.Name);
             if (!confirmed)
                 return;
+        }
+
+        // web pages: the browser chosen in Features & System (built-in browser, app window or system browser)
+        if (RadialLauncher.App.Services.Browser.BrowserService.Wants(node.AppDetails, _currentConfig.Settings))
+        {
+            _suppressNextRestore = true;
+            await Dispatcher.UIThread.InvokeAsync(() => Browser.OpenAsync(node.AppDetails.Command));
+            return;
         }
 
         if (node.AppDetails.LaunchType != LaunchType.KeyboardShortcut)

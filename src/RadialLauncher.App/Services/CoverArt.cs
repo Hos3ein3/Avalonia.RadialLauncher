@@ -20,8 +20,8 @@ public static class CoverArt
 
     public static bool Has(MenuNode node) => !string.IsNullOrWhiteSpace(node.CoverArtPath) && File.Exists(node.CoverArtPath);
 
-    /// <summary>Styles that show cover art. PlayStation 4 and 3 have no place for it and keep their icons.</summary>
-    public static bool Supports(MenuStyleMode style) => style is not (MenuStyleMode.PlayStation4 or MenuStyleMode.PlayStation3);
+    /// <summary>Every console and launcher style shows cover art (where there is a poster) and the saved logos / icons.</summary>
+    public static bool Supports(MenuStyleMode style) => true;
 
     /// <summary>Decoded at a generous size (sharp even on 4K) but not full resolution, so a 8000 px poster cannot eat memory; cached by file and size.</summary>
     public static Bitmap? Load(string? path, int width = 1280)

@@ -8,7 +8,7 @@ namespace RadialLauncher.App.Services;
 /// Lets controller buttons drive every menu style. Windows other than Radial are keyboard-driven, so a controller
 /// action is delivered to the open window as the key the user configured for it (Settings → Navigation keys).
 /// </summary>
-internal static class MenuControllerInput
+public static class MenuControllerInput
 {
     public static void Send(Window window, AppSettings settings, MenuNavAction action)
     {
@@ -55,7 +55,10 @@ internal static class MenuControllerInput
             KeyModifiers = modifiers,
             Source = target
         };
-        target.RaiseEvent(args);
+        // a key the launcher makes for the controller is not "someone using the keyboard": the button pictures stay those of the pad
+        InputDeviceTracker.SyntheticDepth++;
+        try { target.RaiseEvent(args); }
+        finally { InputDeviceTracker.SyntheticDepth--; }
     }
 
     /// <summary>Turns a stick position into a direction (dominant axis, ignoring the dead zone).</summary>

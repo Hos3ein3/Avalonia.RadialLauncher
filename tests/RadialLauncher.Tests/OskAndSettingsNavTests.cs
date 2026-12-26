@@ -59,6 +59,18 @@ public class OskTypingTests
     }
 
     [AvaloniaFact]
+    public void MenusCanTellWhenTheKeyboardIsUpSoTheyDoNotCloseWhenItTakesTheFocus()
+    {
+        var osk = new OnScreenKeyboardWindow(new Rec());
+        osk.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(OnScreenKeyboardWindow.IsShown);
+        osk.Close();
+        Assert.False(OnScreenKeyboardWindow.IsShown);
+        Assert.True(OnScreenKeyboardWindow.IsShownOrJustClosed);
+    }
+
+    [AvaloniaFact]
     public void TheKeyboardHasACloseKeyAndEscapeClosesIt()
     {
         var osk = new OnScreenKeyboardWindow(new Rec());

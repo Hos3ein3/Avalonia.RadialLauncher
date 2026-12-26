@@ -18,6 +18,12 @@ public partial class OnScreenKeyboardWindow : Window
     private bool _symbols;
     private string _layout = "EN";
 
+    /// <summary>True while a virtual keyboard is on screen: menus must not close just because it took the focus.</summary>
+    public static bool IsShown { get; private set; }
+    private static DateTime _closedUtc = DateTime.MinValue;
+    /// <summary>The keyboard is up, or went away a moment ago (the focus is still moving back).</summary>
+    public static bool IsShownOrJustClosed => IsShown || (DateTime.UtcNow - _closedUtc).TotalMilliseconds < 800;
+
     public static readonly string[] Layouts = ["EN", "NL", "IT", "FA"];
 
     public string Layout => _layout;
@@ -41,8 +47,17 @@ public partial class OnScreenKeyboardWindow : Window
         // Never takes the focus: the window you are typing into stays active, so the keys land there.
         RadialLauncher.App.Services.WindowFocusHelper.ApplyOverlayWindowFlags(this, noActivate: true);
         KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) { Close(); e.Handled = true; } };
+        Closed += (_, _) =>
+        {
+            IsShown = false;
+            _closedUtc = DateTime.UtcNow;
+            // give the keyboard focus back to the window it was typing into (it may have been moved to us by the desktop)
+            if (_target is { IsVisible: true } t && !t.IsActive)
+                t.Activate();
+        };
         Opened += (_, _) =>
         {
+            IsShown = true;
             RadialLauncher.App.Services.WindowFocusHelper.ApplyOverlayWindowFlags(this, noActivate: true);
             if (Screens.Primary is { } sc)
             {

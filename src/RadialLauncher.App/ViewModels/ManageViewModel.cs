@@ -1144,6 +1144,7 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private bool _gamepadMouseInvertY;
     [ObservableProperty] private bool _gamepadMouseDpadArrows = true;
     [ObservableProperty] private bool _gamepadMouseAlwaysOn;
+    [ObservableProperty] private bool _showProtonDbBadges = true;
     [ObservableProperty] private bool _enableTouchpadMouse;
     [ObservableProperty] private double _touchpadMouseSensitivity = 1.0;
     [ObservableProperty] private bool _touchpadTapToClick = true;
@@ -1968,6 +1969,7 @@ public partial class ManageViewModel : ObservableObject
         _gamepadMouseInvertY = s.GamepadMouseInvertY;
         _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
         _gamepadMouseAlwaysOn = s.GamepadMouseAlwaysOn;
+        _showProtonDbBadges = s.ShowProtonDbBadges;
         _enableTouchpadMouse = s.EnableTouchpadMouse;
         _touchpadMouseSensitivity = s.TouchpadMouseSensitivity;
         _touchpadTapToClick = s.TouchpadTapToClick;
@@ -2125,6 +2127,8 @@ public partial class ManageViewModel : ObservableObject
         "devices" => ShowDeviceSwitcherMenu,
         "power" => ShowPowerMenu,
         "games" => ShowGameLibrary,
+        "store" => ShowStore,
+        "browser" => ShowBrowserMenu,
         "monitor" => ShowResourceMonitor,
         "gallery" => ShowGalleryMenu,
         "connected" => ShowConnectedDevices,
@@ -2145,6 +2149,8 @@ public partial class ManageViewModel : ObservableObject
             case "devices": ShowDeviceSwitcherMenu = value; break;
             case "power": ShowPowerMenu = value; break;
             case "games": ShowGameLibrary = value; break;
+            case "store": ShowStore = value; break;
+            case "browser": ShowBrowserMenu = value; break;
             case "monitor": ShowResourceMonitor = value; break;
             case "gallery": ShowGalleryMenu = value; break;
             case "connected": ShowConnectedDevices = value; break;
@@ -2256,6 +2262,7 @@ public partial class ManageViewModel : ObservableObject
             return root;
         };
         PreviewViewModel.GalleryProvider = () => Category("gallery", "Gallery", "builtin:photo", Sample("Holiday photos", "builtin:photo"), Sample("Favourite song", "builtin:music"), Sample("Trailer", "builtin:video"));
+        PreviewViewModel.StoreSampleProvider = () => Category("store", "Store", "builtin:store", Sample("Sample deal 1", "builtin:store"), Sample("Sample deal 2", "builtin:store"));
         PreviewViewModel.GamesSampleProvider = () => Category("games", "Games", "builtin:games", Sample("Sample game 1", "builtin:games"), Sample("Sample game 2", "builtin:games"));
         PreviewViewModel.RunningAppsCategory = Category("running", "Running Apps", "builtin:terminal", Sample("Running app 1", "builtin:terminal"), Sample("Running app 2", "builtin:terminal"));
         PreviewViewModel.DevicesCategory = Category("devices", "Devices", "builtin:speaker", Sample("Speakers", "builtin:speaker"), Sample("Headphones", "builtin:headphones"));
@@ -2885,6 +2892,7 @@ public partial class ManageViewModel : ObservableObject
     partial void OnGamepadMouseInvertYChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseDpadArrowsChanged(bool value) => MarkDirty();
     partial void OnGamepadMouseAlwaysOnChanged(bool value) => MarkDirty();
+    partial void OnShowProtonDbBadgesChanged(bool value) => MarkDirty();
     partial void OnEnableTouchpadMouseChanged(bool value) => MarkDirty();
     partial void OnTouchpadMouseSensitivityChanged(double value) => MarkDirty();
     partial void OnTouchpadTapToClickChanged(bool value) => MarkDirty();
@@ -3772,6 +3780,7 @@ public partial class ManageViewModel : ObservableObject
             GamepadMouseInvertY = GamepadMouseInvertY,
             GamepadMouseDpadArrows = GamepadMouseDpadArrows,
             GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+            ShowProtonDbBadges = ShowProtonDbBadges,
             EnableTouchpadMouse = EnableTouchpadMouse,
             TouchpadMouseSensitivity = TouchpadMouseSensitivity,
             TouchpadTapToClick = TouchpadTapToClick,
@@ -3953,6 +3962,18 @@ public partial class ManageViewModel : ObservableObject
             added.AppDetails.LaunchType = LaunchType.Executable;
             added.AppDetails.WorkingDirectory = workingDir;
         }
+        ReloadKeepingSelection(model, added.Id);
+    }
+
+    /// <summary>"Web page": an item that opens an address in the built-in browser (or the browser chosen in Features &amp; System).</summary>
+    [RelayCommand]
+    private void AddWebPage()
+    {
+        var model = BuildCurrentConfig();
+        var parent = GetTargetParentForSibling(model.Root);
+        var added = _treeService.AddApp(parent, "New web page", "https://");
+        added.IconPath = "builtin:globe";
+        added.AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenBrowser, Command = "https://" };
         ReloadKeepingSelection(model, added.Id);
     }
 

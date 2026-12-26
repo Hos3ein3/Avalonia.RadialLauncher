@@ -86,7 +86,7 @@ public sealed class AddProfileWindow : Window
         cancel.Click += (_, _) => Close();
 
         var hints = new PageHintsBar { Ink = new SolidColorBrush(_p.Text) };
-        hints.Set(new PageHintsBar.Hint("Move", "Tab / ↑ ↓", "Dpad"), new PageHintsBar.Hint("Select / type", "Enter", "FaceBottom"), new PageHintsBar.Hint("Cancel", "Esc", "FaceRight"));
+        hints.Set(new PageHintsBar.Hint("Move", "Tab / ↑ ↓", "Dpad"), new PageHintsBar.Hint("Select / type", "Enter", "FaceBottom"), new PageHintsBar.Hint("Back", "Esc / Backspace", "FaceRight"));
 
         _preview.Width = _preview.Height = 230;
         _preview.CornerRadius = new CornerRadius(Math.Min(_p.Radius, 115));
@@ -136,7 +136,7 @@ public sealed class AddProfileWindow : Window
 
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && !_name.IsFocused)
+            if ((e.Key == Key.Escape || e.Key == Key.Back) && !_name.IsFocused)
             {
                 Close();
                 e.Handled = true;

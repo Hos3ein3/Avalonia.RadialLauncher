@@ -219,6 +219,83 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - **Settings with a controller**: the D-pad stays on the open page (no wrapping, no jumping to other tabs); Up from the top row reaches the header buttons (Save/Cancel…), Down returns to where you were. LB/RB switch inner tabs, LT/RT the main tabs. The live preview is skipped (`DialogOverlay.SkipNavigation`).
 - **Built-in keyboard**: it no longer takes the focus (non-activating overlay), so keys reach the app you are typing into. When one of our own windows has a text box focused (add profile, Settings…) the keys are typed straight into it. It has a **Close** key (last key of the bottom row), Esc, and Back/Start/Guide or the chord close it.
 
+## 29. Scan this computer (set up the menu automatically)
+- **Settings → Features & System → Set up my menu automatically → Scan this computer…** finds installed programs (Start Menu on Windows, `.desktop` files and Flatpaks on Linux, `/Applications` on macOS) and the games of the launchers the Game Library knows (Steam, Epic, GOG, Heroic, Lutris, Bottles, itch, Ubisoft, EA, Rockstar).
+- `AppCategorizer` sorts them into Games, Launchers & stores, Browsers, Media & streaming, Chat & social, Creative, Development, Office & productivity, System & utilities and Other (a `.desktop` file's own `Categories=` first, then whole-word name rules).
+- The result page (`ScanSuggestionsWindow`, a DialogOverlay page: mouse, keyboard, controller) lists them by category with *Select all / None* per category, *Recommended* (everything except System & utilities and Other) and *Select none*. *Add selected (N)* puts each kind into its own folder of the menu (an existing folder with that name is reused); nothing is saved until Save.
+- Programs already in the menu (same command or name) are not suggested again, so the scan can be repeated.
+
+## 30. Launcher styles, header buttons and Back
+- **Manage, Settings, Task manager, Power** are round buttons in the top row of **every** console and launcher style (also Xbox 360, Xbox app, Steam, Rockstar, GOG, Epic, Ubisoft, EA, Battle.net). Up from the first row reaches them with the keyboard or controller, Left / Right choose, Enter / A opens. Except on Xbox One (centred) and PS4 (left), they sit at the right edge and the date / time comes before them.
+- The launcher's name (STEAM, ROCKSTAR GAMES ...) is no longer written in front of the menu title.
+- **Rockstar Games Launcher** has its own design: tall game posters, a big uppercase italic title with a yellow PLAY button, a yellow line under the header and a tilted yellow slab (Steam Big Picture keeps its wide capsules).
+- **Backspace = Back** on every prompt (not while typing in a text box), on the profile page and in Add profile; the controller's B / Back did this already.
+
+## 31. Many categories / apps, and distinct launcher designs
+- **Nothing runs off the screen any more.** Sidebar launchers (Xbox app, Epic, GOG, EA) scroll their category list (the old 14-item limit is gone) and their app grid / row inside clipped boxes that follow the selection; tab launchers (Steam, Rockstar, Ubisoft, Battle.net) slide the tab strip; Xbox 360 shows a sliding window of blades. A headless test (`ConsoleOverflowTests`) opens every console and launcher style with 30 categories of 45 apps and walks far along them (screenshots with `CONSOLE_SHOTS`).
+- **Similarity check** (grayscale layout and edge correlation of every launcher's screenshot): Battle.net ~ EA 88 %, Xbox app ~ Epic 85 %, Steam ~ Ubisoft 84 % were too close, so **Epic** now has a labelled sidebar + wide featured banner + portrait poster grid, **Battle.net** has tabs on top and one full-screen picture with the apps over its bottom edge, **Ubisoft Connect** has tabs on top and a scrolling wall of wide cards. All pairs are now below 65 %.
+
+## 32. Xbox 360 dashboard (2012 look)
+- The **Xbox 360** style now follows the 2012 dashboard: big light lower-case category names across the top (the chosen one bright, the others dim, sliding when there are many), and the open category as a mosaic of flat green tiles on a grey background - small tiles around a big featured one, nine to a page, sliding sideways - with a white frame on the chosen tile. D-pad / arrows move through the mosaic, Up from the top row returns to the names. The old blades layout is no longer used.
+
+## 33. Bumpers, ProtonDB, SteamGridDB art and the item options menu
+- **LB / RB (L1 / R1)** switch to the previous / next category in the console and launcher menus (Page Up / Down on the keyboard); in the other menus they act like the Switch key.
+- **Game Settings** now downloads covers, small icons and logos from SteamGridDB (API key as before) and has a **ProtonDB** card: *Fetch ProtonDB ratings* asks protondb.com about every Steam game (library and menu) and remembers the answers (`protondb.json`); a checkbox shows / hides the label.
+- Steam games show a small **ProtonDB · Platinum / Gold / ...** label on their tile in the console and launcher themes, Tiles and Classic. A logo, when one is set, replaces the name on a cover tile.
+- **Start** (or **F2 / Menu key**) on an item of a console / launcher menu opens a tiny menu: *Open file location*, *Change name*, *Cover art*. *Cover art* opens a page with SteamGridDB covers, logos and icons for that game (search by name, thumbnails, keyboard / controller friendly); the logo row starts on **Use default (no logo)**, so a logo is only used when picked. Pictures are saved under the app data folder (`artwork/<item id>/`) and the item keeps using them.
+- Not done yet: the Start menu and the ProtonDB label in Carousel, Dock, Spotlight and Radial menus.
+
+## 34. Game information (RAWG, Steam) and automatic ProtonDB
+- **Game Settings → Game information**: a RAWG key (free, rawg.io/apidocs), a Steam Web API key + your SteamID64, a checkbox and *Fetch game information*. RAWG gives release year, genres, developer, Metacritic, user rating and the average time to beat; the Steam Web API gives your time played and last played (the profile's game details must be public). Epic, GOG, Ubisoft, EA ... have no public API for this; HowLongToBeat has no public API or key (RAWG's average playtime stands in for it).
+- The information shows on the menus: the PS5 headline (it follows the focused card), the caption under the cards of Steam / Rockstar / Ubisoft / Battle.net, the hero card of the sidebar launchers, and as a tooltip on tiles in the console, Tiles and Classic menus ("via RAWG.io" credits the source).
+- ProtonDB ratings and game information are now **fetched in the background** a few seconds after start-up and after Save (only for games that lack them; Steam play time every 12 hours), so the labels appear without pressing a button. Everything is cached in the app data folder (`protondb.json`, `gameinfo.json`).
+
+## 35. Item menu with the controller, "Load more", RAWG quota
+- The item menu (Start / F2) and the Cover art page are tested with the controller (D-pad, A, B). The item menu has a fourth entry for apps and games, **Refresh game information**: it asks ProtonDB, RAWG and Steam again about that one game and shows the result in a notice.
+- Every row of the Cover art page (covers, logos, icons) ends with a **Load more** button: it shows the next twelve pictures and asks SteamGridDB for the next page of 50 when they run out; it disappears when there is nothing more.
+- **RAWG's 20 000 requests a month**: a game is asked about once and the answer is kept in `gameinfo.json` (also "RAWG does not know this game", which is not asked again for 30 days). Only *Refresh game information* asks again at once. The RAWG key can also be a git-ignored `rawg.key` next to the app, like `steamgriddb.key`.
+
+## 36. Game badge, summary and art on every console / launcher style
+- The **ProtonDB rating is now an icon on a coloured disc** (crown = Platinum, trophy = Gold, medal = Silver / Bronze, Linux penguin = Native, bug = Borked, clock = Pending) with the rating's name as tooltip - on tiles, cards, hero banners and the PS3 list, in all 13 console and launcher styles (a test opens every one).
+- Every console and launcher style now shows **saved SteamGridDB pictures**: covers on tiles and cards (PS4 and PS3 too), the logo instead of the name, and the icon (or the cover when there is no icon) wherever an icon is drawn.
+- **RAWG's short summary** (the first sentences of its description, cut at a sentence end) is shown on the PS5 headline, the sidebar / Store / full-picture hero cards and in tile tooltips, below the year / genres / ratings line. Games fetched before get their summary on the next background refresh (one request each).
+
+## 37. Store (gg.deals)
+- **Settings → Game Settings → Store (gg.deals)**: a gg.deals API key (free, gg.deals/api; also from a git-ignored `ggdeals.key`), the price region, a wishlist (Steam app ids or store links, one per line) and an option to include the Steam wishlist of the SteamID64 (public profile). A **Store** category can be switched on and moved in the Menu editor; it appears in every menu style.
+- The Store lists the wishlist cheapest first: a **price tag** on each tile (console cards, launcher tiles, PS3 list), the best shop and keyshop price and the lowest price ever in the hero / headline / tooltip ("prices by gg.deals"), the Steam cover, and a link to the deal (Enter opens the gg.deals page in the browser). It always ends with a "More deals on gg.deals" link.
+- Prices are asked in one request for up to 100 games, refreshed in the background when older than six hours (gg.deals allows about 100 requests an hour) and kept in `store.json`; covers come from Steam's image server (`store-art/`). gg.deals' by-title lookup is not available, so the Store works with Steam app ids.
+
+## 38. Store lists
+- The **Store** category now has a sub-category per list: **Your wishlist** (cheapest first), **Most popular** (Steam top sellers), **Best deals** (Steam specials, biggest discount first), **New releases** and **Historical low** (games at, or within 2 % of, their lowest price ever), plus a link to gg.deals. Each list can be switched off in Settings → Game Settings → Store.
+- Each game has its Steam cover, a green price tag, a red discount tag, a gold LOW tag at the historical low, and a line with the Steam price before / after the discount, shop and keyshop prices, the lowest ever and the bundles it is in ("prices by gg.deals").
+- The gg.deals API only offers prices and bundles per Steam app id (it has no popular / new / best-deal lists), so those lists come from Steam's public store lists (no key) and are priced through gg.deals: up to 200 games per refresh, two requests, refreshed in the background every six hours.
+
+## 39. Built-in browser
+- **Features & System → Browser**: choose where web pages open - **the built-in browser** (a real browser inside the app, using the computer's own web engine: WebView2 on Windows, WebKitGTK on Linux), **an app window of an installed browser** (Edge, Chrome, Brave, Vivaldi, Chromium or Firefox as an app / kiosk window with its own profile, optionally full screen) or **the system's default browser**. If the built-in engine cannot start, the page opens in an app window and a notice says why.
+- The built-in browser (`BrowserWindow`) has tabs (new tabs from `target=_blank`), an address / search bar, back / forward / reload / stop / home, bookmarks (star, menu, editable list in Settings), history, zoom, find in page, print, developer tools, private windows (no history, cookies cleared on close), full screen and the usual shortcuts (Ctrl+T / W / L / R / D / F / H / P, Alt+arrows, F11, F12). With a controller: bumpers = tabs, B = back (closes the tab at the start), X = new tab, Y = address bar with the on-screen keyboard, D-pad up / down scroll, left / right = back / forward, left stick = cursor, right stick = scroll, A / triggers = click, Start = menu.
+- **Menu editor**: *Add → Web page (browser)* and the new launch type **Open in the built-in browser**; a **Browser** category (home page, bookmarks, history) can be switched on. Web links of menu items (the Store, "Open a web address") open in the chosen browser unless the item names its own browser; `steam://`, `heroic://` ... links still go to their launchers.
+- Not verified here: the real web engines (WebView2 / WebKitGTK) were not run, only the browser logic with a fake engine; downloads and page permissions are handled by the engine itself. On Bazzite WebKitGTK 4.0 may have to be installed, otherwise the app-window mode is used.
+
+## 40. Store sites, one HTTP factory, browser look and controller
+- The **Store** now has a **Stores and sites** sub-category (Settings → Game Settings → Store → "Stores and sites") with three groups of icons - *Game stores* (Steam, Epic, GOG, Ubisoft, EA, Battle.net, Xbox, Rockstar, Bethesda, Square Enix, Paradox, itch.io, Humble, Fanatical, Green Man Gaming, Gamesplanet, GamersGate, IndieGala, Instant Gaming, CDKeys, Voidu, WinGameStore, DLGamer, Prime Gaming, Nintendo eShop, PlayStation Store), *Deals and price trackers* (gg.deals, IsThereAnyDeal, CheapShark, SteamDB sales, AllKeyShop, DLCompare, DekuDeals, PSPrices, Epic free games, Humble Bundles, r/GameDeals) and *Game information* (ProtonDB, HowLongToBeat, PCGamingWiki, Metacritic, OpenCritic, RAWG, SteamDB, SteamGridDB, Steam Charts, Lutris, Are We Anti-Cheat Yet?). Each opens in the browser chosen in Features & System (built-in or app window). Each site's own icon is fetched in the background from the site (apple-touch-icon / PNG favicon); until then the group's icon shows.
+- **Every HTTP request now comes from `IHttpClientFactory`** (`services.AddHttpClient()`, `HttpFactory`); no file builds its own `HttpClient` any more (a test checks the source).
+- **Browser controller + keyboard**: the built-in browser and an app-window browser started by us are both driven by the controller (bumpers = tabs, B = back, D-pad scrolls / back-forward, L3 reload, R3 / Start full screen, Back closes, left stick = cursor, right stick = scroll, A / triggers = click, Y = the built-in keyboard, which types into the address bar or, through the system, into the page).
+- **Browser look**: rounded tabs with an icon, round icon buttons with tooltips (back, forward, reload / stop, home, bookmarks, history, menu), an address pill with a lock / search icon, star and zoom badge, a loading bar, a floating find card, menus with icons and shortcuts, theme colours.
+
+## 41. Browser inside the menu, badge column, store pictures
+- With the built-in browser chosen, a web address picked in a **console or launcher menu opens as a page over that menu** (`BrowserView` inside the menu window), not as a second window; Esc / B / Back at the start returns to the menu. Menus that cannot host it (Radial, Classic ...) still use a `BrowserWindow`.
+- The web view reported the page we asked for as a "new window", and that was cancelled, so pages did not load and every report opened another tab. Such requests now load in the same tab; only a real pop-up from a loaded page opens a tab (never the same address twice in a row, at most 20 tabs). The address is applied once the web view exists.
+- A Store item's tags (LOW, -35 %, price) are one column in the bottom-right corner, so they no longer cover each other on small tiles.
+- Store games use their own picture as the tile icon and their Steam logo, not a shop symbol.
+
+- **macOS web view crash**: the package's macOS web view runs every page script through an injected helper that returns nothing and then dereferences that result in a native callback, so *any* script crashed the app (`NullReferenceException` in `MacCatalystWebViewCore`). The built-in browser now never runs scripts on macOS (`IWebEngine.SupportsScripts`): the title comes from `WKWebView.Title`, and zoom, find in page, print and scripted scrolling are unavailable there (a notice says so; the page, tabs, bookmarks and the rest work; the gamepad mouse scrolls). Windows (WebView2) runs scripts as before.
+
+
+
+
+
+
+
 ## 20. Updater documentation
 - [docs/UPDATER.md](docs/UPDATER.md) explains what the user sees, the check, asset choice, download, helper scripts, what is kept, security notes and troubleshooting.
 

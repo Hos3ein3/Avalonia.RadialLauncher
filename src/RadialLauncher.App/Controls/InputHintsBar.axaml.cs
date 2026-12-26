@@ -74,6 +74,8 @@ public partial class InputHintsBar : UserControl
             AddHint(s.NavBackKey, "Back");
             AddHint(s.NavCloseKey, "Close");
             AddHint(s.NavTabKey, "Switch");
+            if (ShowOptionsHint)
+                AddHint("F2", "Options");
             return;
         }
 
@@ -92,6 +94,17 @@ public partial class InputHintsBar : UserControl
         AddPad("Back", KeyFor(ControllerAction.Back, "FaceRight"));
         AddPad("Close", KeyFor(ControllerAction.CloseMenu, "Start"));
         AddPad("Page", KeyFor(ControllerAction.PreviousPage, "LB"), KeyFor(ControllerAction.NextPage, "RB"));
+        if (ShowOptionsHint)
+            AddPad("Options", "Start");        // the small menu: Open file location, Change name, Cover art
+    }
+
+    private bool _showOptionsHint;
+
+    /// <summary>Menus that open the small options menu on Start (F2) show that button in the hints.</summary>
+    public bool ShowOptionsHint
+    {
+        get => _showOptionsHint;
+        set { if (_showOptionsHint != value) { _showOptionsHint = value; if (IsLoaded) RefreshHints(); } }
     }
 
     /// <summary>Shows the real button picture of the controller in use (from the prompt asset pack); falls back to a text badge.</summary>

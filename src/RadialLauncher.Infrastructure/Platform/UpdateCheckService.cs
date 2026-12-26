@@ -9,11 +9,8 @@ public sealed class UpdateCheckService : IUpdateCheckService
 {
     private readonly HttpClient _http;
 
-    public UpdateCheckService()
-    {
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("RadialLauncher/1.0");
-    }
+    public UpdateCheckService(IHttpClientFactory? factory = null) =>
+        _http = RadialLauncher.Infrastructure.Http.HttpFactory.Create(factory, TimeSpan.FromSeconds(6), "RadialLauncher/1.0");
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(string? feedUrl, CancellationToken cancellationToken = default)
     {

@@ -49,10 +49,16 @@ public sealed class RemapPreviewControl : UserControl
         };
     }
 
-    public void Show(ControllerRemapProfile profile, ControllerButtonLabels.Family family)
+    private string? _mapId;
+
+    /// <summary>Shows the profile on the picture of the controller from the assets (<paramref name="mapId"/> is a controllers.json id such as "dualsense").</summary>
+    public void Show(ControllerRemapProfile profile, ControllerButtonLabels.Family family, string? mapId = null)
     {
         _profile = profile;
         _family = family;
+        _mapId = string.IsNullOrWhiteSpace(mapId)
+            ? family switch { ControllerButtonLabels.Family.PlayStation => "dualsense", ControllerButtonLabels.Family.Nintendo => "switch_pro", ControllerButtonLabels.Family.SteamDeck => "steam_deck", _ => "xbox_series" }
+            : mapId;
         ShiftLayer.IsVisible = !string.IsNullOrWhiteSpace(profile.ShiftButton) && profile.ShiftButtons.Count > 0;
         if (!ShiftLayer.IsVisible)
             ShiftLayer.IsChecked = false;
@@ -84,90 +90,112 @@ public sealed class RemapPreviewControl : UserControl
             return;
         var shift = ShiftLayer.IsChecked == true;
         _title.Text = $"{_profile.Name}{(shift ? "  (while holding " + ControllerButtonLabels.LabelFor(_profile.ShiftButton, _family) + ")" : string.Empty)}";
-
-        var bodyW = 380.0;
-        var bodyH = 300.0;
-        var ox = (CanvasWidth - bodyW) / 2;
-        var oy = 80.0;
         var accent = (Application.Current?.FindResource("ThemeAccentBrush") as IBrush) ?? Brushes.DodgerBlue;
-        
-        // the controller body: the gamepad icon enlarged
-        var body = new Avalonia.Controls.Shapes.Path
+
+        var def = RadialLauncher.App.Services.ControllerMapCatalog.FindById(_mapId);
+        if (def is null || def.Width <= 0 || def.Height <= 0)
         {
-            Data = BuiltInIcons.GetGeometry("builtin:gamepad_alt"),
-            Fill = new SolidColorBrush(Color.FromArgb(40, 128, 140, 160)),
-            Stroke = new SolidColorBrush(Color.FromArgb(120, 128, 140, 160)),
-            StrokeThickness = 0.3,
-            Width = bodyW,
-            Height = bodyH * 0.8,
-            Stretch = Stretch.Uniform
-        };
-        Canvas.SetLeft(body, ox);
-        Canvas.SetTop(body, oy + 20);
-        _canvas.Children.Add(body);
+            _canvas.Height = 80;
+            _canvas.Children.Add(new TextBlock { Text = "The controller picture could not be loaded.", Opacity = 0.7, Margin = new Thickness(20) });
+            return;
+        }
 
-        double leftY = 20, rightY = 20;
-        const double rowH = 52;
-        foreach (var (key, x, y, left) in Layout)
+        // the controller picture from the assets, scaled into the middle
+        const double boxW = 520, boxH = 340;
+        var scale = Math.Min(boxW / def.Width, boxH / def.Height);
+        var imgW = def.Width * scale;
+        var imgH = def.Height * scale;
+        var ox = (CanvasWidth - imgW) / 2;
+        var oy = 24.0;
+
+        var stage = new Grid { Width = def.Width, Height = def.Height };
+        stage.Children.Add(new Avalonia.Svg.Skia.Svg(new Uri("avares://RadialLauncher.App/")) { Path = def.Image, Stretch = Stretch.Uniform, IsHitTestVisible = false });
+        var overlay = new Canvas { Width = def.Width, Height = def.Height, IsHitTestVisible = false };
+        stage.Children.Add(overlay);
+        var view = new Viewbox { Width = imgW, Height = imgH, Stretch = Stretch.Uniform, Child = stage };
+        Canvas.SetLeft(view, ox);
+        Canvas.SetTop(view, oy);
+        _canvas.Children.Add(view);
+
+        // each control that has a spot on the picture: where it is, and what it does
+        var entries = new List<(string Key, Point Center, bool Left)>();
+        foreach (var key in Layout.Select(l => l.Key).Concat(_family == ControllerButtonLabels.Family.PlayStation ? new[] { "Touchpad" } : Array.Empty<string>()).Concat(new[] { "Guide" }).Distinct())
         {
-            var binding = BindingText(_profile, key, shift);
-            var changed = binding != "Default";
-            var gx = ox + x;
-            var gy = oy + y;
-
-            // the label box on the matching side
-            var bx = left ? 20.0 : CanvasWidth - 20 - 300;
-            var by = left ? leftY : rightY;
-            if (left) leftY += rowH; else rightY += rowH;
-
-            var line = new Line
+            var names = ControllerRemapPanel.MapProfileKeyToNormalizedAll(key).ToList();
+            var button = def.Buttons.FirstOrDefault(b => names.Contains(b.Name, StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(b.PathData));
+            if (button is null)
+                continue;
+            Geometry geometry;
+            try { geometry = Geometry.Parse(button.PathData); }
+            catch { continue; }
+            var bounds = geometry.Bounds;
+            var changed = BindingText(_profile, key, shift) != "Default";
+            overlay.Children.Add(new Avalonia.Controls.Shapes.Path
             {
-                StartPoint = new Point(left ? bx + 300 : bx, by + (rowH / 2) - 4),
-                EndPoint = new Point(gx + 15, gy + 12),
-                Stroke = changed ? accent : new SolidColorBrush(Color.FromArgb(70, 160, 170, 185)),
-                StrokeThickness = changed ? 1.6 : 1
-            };
-            _canvas.Children.Add(line);
+                Data = geometry,
+                Fill = changed ? new SolidColorBrush(Color.FromArgb(120, 56, 189, 248)) : Brushes.Transparent,
+                Stroke = changed ? accent : null,
+                StrokeThickness = changed ? 10 : 0
+            });
+            var center = new Point(ox + (bounds.Center.X * scale), oy + (bounds.Center.Y * scale));
+            entries.Add((key, center, bounds.Center.X < def.Width / 2));
+        }
 
-            var glyph = new ControllerButtonGlyph(key, _family);
-            Canvas.SetLeft(glyph, gx);
-            Canvas.SetTop(glyph, gy);
-            _canvas.Children.Add(glyph);
+        const double rowH = 50, boxWidth = 222;
+        var maxRows = Math.Max(entries.Count(e => e.Left), entries.Count(e => !e.Left)) ;
+        _canvas.Height = Math.Max(oy + imgH + 90, 20 + (maxRows * rowH)) + 70;
 
-            var label = new Border
+        foreach (var left in new[] { true, false })
+        {
+            var side = entries.Where(e => e.Left == left).OrderBy(e => e.Center.Y).ToList();
+            var by = 12.0;
+            foreach (var (key, center, _) in side)
             {
-                Width = 300,
-                Height = rowH - 8,
-                Padding = new Thickness(10, 4),
-                CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(changed ? Color.FromArgb(46, 56, 189, 248) : Color.FromArgb(20, 128, 128, 128)),
-                BorderBrush = changed ? accent : Brushes.Transparent,
-                BorderThickness = new Thickness(changed ? 1.2 : 0),
-                Child = new StackPanel
+                var binding = BindingText(_profile, key, shift);
+                var changed = binding != "Default";
+                var bx = left ? 10.0 : CanvasWidth - 10 - boxWidth;
+                var line = new Line
+                {
+                    StartPoint = new Point(left ? bx + boxWidth : bx, by + (rowH / 2) - 4),
+                    EndPoint = center,
+                    Stroke = changed ? accent : new SolidColorBrush(Color.FromArgb(80, 160, 170, 185)),
+                    StrokeThickness = changed ? 1.6 : 1
+                };
+                _canvas.Children.Add(line);
+                var glyph = new ControllerButtonGlyph(key, _family) { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Center };
+                var texts = new StackPanel
                 {
                     VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        new TextBlock { Text = ControllerButtonLabels.LabelFor(key, _family), FontSize = 11, Opacity = 0.7, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right },
-                        new TextBlock { Text = binding, FontSize = 14, FontWeight = changed ? FontWeight.SemiBold : FontWeight.Normal, Opacity = changed ? 1 : 0.6, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right }
+                        new TextBlock { Text = ControllerButtonLabels.LabelFor(key, _family), FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis },
+                        new TextBlock { Text = binding, FontSize = 13, FontWeight = changed ? FontWeight.SemiBold : FontWeight.Normal, Opacity = changed ? 1 : 0.6, TextTrimming = TextTrimming.CharacterEllipsis }
                     }
-                }
-            };
-            Canvas.SetLeft(label, bx);
-            Canvas.SetTop(label, by);
-            _canvas.Children.Add(label);
+                };
+                var label = new Border
+                {
+                    Width = boxWidth, Height = rowH - 8, Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(8),
+                    Background = new SolidColorBrush(changed ? Color.FromArgb(46, 56, 189, 248) : Color.FromArgb(24, 128, 128, 128)),
+                    BorderBrush = changed ? accent : Brushes.Transparent, BorderThickness = new Thickness(changed ? 1.2 : 0),
+                    Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { glyph, texts } }
+                };
+                Canvas.SetLeft(label, bx);
+                Canvas.SetTop(label, by);
+                _canvas.Children.Add(label);
+                by += rowH;
+            }
         }
 
-        // sticks and triggers
-        void Info(string t, double x, double y)
+        void Info(string t, double y)
         {
-            var tb = new TextBlock { Text = t, FontSize = 13, Opacity = 0.85, Width = 420, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-            Canvas.SetLeft(tb, x);
+            var tb = new TextBlock { Text = t, FontSize = 13, Opacity = 0.85, Width = 560, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            Canvas.SetLeft(tb, (CanvasWidth - 560) / 2);
             Canvas.SetTop(tb, y);
             _canvas.Children.Add(tb);
         }
 
-        Info(StickText("Left stick", _profile.LeftStick) + "   ·   " + StickText("Right stick", _profile.RightStick), (CanvasWidth - 420) / 2, 20 + (8 * rowH) + 24);
-        Info($"Triggers count as pressed at {_profile.TriggerThresholdPercent}%", (CanvasWidth - 420) / 2, 20 + (8 * rowH) + 70);
+        var info = oy + imgH + 14;
+        Info(StickText("Left stick", _profile.LeftStick) + "   ·   " + StickText("Right stick", _profile.RightStick), info);
+        Info($"Triggers count as pressed at {_profile.TriggerThresholdPercent}%", info + 44);
     }
 }

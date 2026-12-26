@@ -183,6 +183,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
         string? name = null;
         string? exec = null;
         string? icon = null;
+        string? categories = null;
         var noDisplay = false;
         var inDesktopEntry = false;
 
@@ -213,6 +214,9 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
                 case "Icon" when icon is null:
                     icon = val;
                     break;
+                case "Categories" when categories is null:
+                    categories = val;
+                    break;
                 case "NoDisplay" when val.Equals("true", StringComparison.OrdinalIgnoreCase):
                     noDisplay = true;
                     break;
@@ -233,7 +237,8 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
                 LaunchType: LaunchType.Flatpak,
                 Command: appId,
                 IconPath: icon,
-                SourceDescription: "Flatpak");
+                SourceDescription: "Flatpak",
+                Hint: categories);
         }
 
         return new InstalledAppEntry(
@@ -241,6 +246,7 @@ public sealed class InstalledAppsProvider : IInstalledAppsProvider
             LaunchType: LaunchType.DesktopOrUrl,
             Command: filePath,
             IconPath: icon,
-            SourceDescription: "Desktop Entry");
+            SourceDescription: "Desktop Entry",
+            Hint: categories);
     }
 }

@@ -437,6 +437,10 @@ public partial class RadialMenuWindow : Window
         if ((DateTime.UtcNow - _shownUtc).TotalMilliseconds < 450)
             return;
 
+        // The virtual keyboard may take the focus (typing in the search box): the menu stays.
+        if (OnScreenKeyboardWindow.IsShownOrJustClosed)
+            return;
+
         SafeClose();
     }
 

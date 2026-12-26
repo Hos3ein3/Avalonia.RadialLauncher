@@ -9,6 +9,19 @@ public sealed class MenuNode
     public string? CustomColorHex { get; set; }
     /// <summary>Picture shown on this item's tile / poster in themes that support cover art (consoles and launchers).</summary>
     public string? CoverArtPath { get; set; }
+    /// <summary>A transparent logo picture shown on the cover instead of the name (from SteamGridDB). Empty = the default look (the name).</summary>
+    public string? LogoPath { get; set; }
+    /// <summary>A price tag drawn on the tile (Store items); set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PriceBadge { get; set; }
+    /// <summary>Extra lines about the item (Store prices); set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? InfoText { get; set; }
+    /// <summary>"-80%" on a Store tile, and whether the game is at (or very near) its lowest price ever; set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DiscountBadge { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HistoricalLow { get; set; }
     public MenuNodeType Type { get; set; } = MenuNodeType.Category;
     public TileSize TileSize { get; set; } = TileSize.Auto;
     public int? MaxSlicesPerRing { get; set; }
@@ -30,6 +43,11 @@ public sealed class MenuNode
         ShortcutKey = ShortcutKey,
         CustomColorHex = CustomColorHex,
         CoverArtPath = CoverArtPath,
+        LogoPath = LogoPath,
+        PriceBadge = PriceBadge,
+        InfoText = InfoText,
+        DiscountBadge = DiscountBadge,
+        HistoricalLow = HistoricalLow,
         Type = Type,
         TileSize = TileSize,
         MaxSlicesPerRing = MaxSlicesPerRing,

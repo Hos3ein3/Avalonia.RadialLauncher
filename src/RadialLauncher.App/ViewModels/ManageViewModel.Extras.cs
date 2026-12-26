@@ -316,6 +316,58 @@ public partial class ManageViewModel
 
     // ── Game library ──
     [ObservableProperty] private bool _showGameLibrary;
+    [ObservableProperty] private bool _showStore;
+    // ── Browser ──
+    [ObservableProperty] private int _browserModeIndex;
+    [ObservableProperty] private string _browserHomeUrl = "https://duckduckgo.com/";
+    [ObservableProperty] private string _browserSearchUrl = "https://duckduckgo.com/?q={0}";
+    [ObservableProperty] private bool _browserOpenLinksInside = true;
+    [ObservableProperty] private bool _browserFullscreen = true;
+    [ObservableProperty] private bool _showBrowserMenu;
+    [ObservableProperty] private string _browserBookmarksText = string.Empty;
+    partial void OnBrowserModeIndexChanged(int value) => MarkDirty();
+    partial void OnBrowserHomeUrlChanged(string value) => MarkDirty();
+    partial void OnBrowserSearchUrlChanged(string value) => MarkDirty();
+    partial void OnBrowserOpenLinksInsideChanged(bool value) => MarkDirty();
+    partial void OnBrowserFullscreenChanged(bool value) => MarkDirty();
+    partial void OnBrowserBookmarksTextChanged(string value) => MarkDirty();
+    partial void OnShowBrowserMenuChanged(bool value)
+    {
+        MarkDirty();
+        SyncSystemPlaceholder("browser", value);
+        RefreshValidationAndPreview();
+    }
+
+    private static string BookmarksToText(IEnumerable<RadialLauncher.Core.Models.BrowserBookmark> bookmarks) =>
+        string.Join("\n", bookmarks.Select(b => b.Title + " | " + b.Url));
+
+    private static List<RadialLauncher.Core.Models.BrowserBookmark> TextToBookmarks(string? text)
+    {
+        var list = new List<RadialLauncher.Core.Models.BrowserBookmark>();
+        foreach (var line in (text ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split('|', 2, StringSplitOptions.TrimEntries);
+            var url = parts.Length == 2 ? parts[1] : parts[0];
+            var title = parts.Length == 2 && parts[0].Length > 0 ? parts[0] : RadialLauncher.Core.Services.BrowserAddress.DisplayHost(url);
+            if (RadialLauncher.Core.Services.BrowserAddress.IsWebAddress(url) || RadialLauncher.Core.Services.BrowserAddress.IsWebAddress("https://" + url))
+                list.Add(new RadialLauncher.Core.Models.BrowserBookmark(title, RadialLauncher.Core.Services.BrowserAddress.IsWebAddress(url) ? url : "https://" + url));
+        }
+
+        return list;
+    }
+    [ObservableProperty] private string _ggDealsApiKey = string.Empty;
+    [ObservableProperty] private string _ggDealsRegion = "us";
+    [ObservableProperty] private string _storeWishlist = string.Empty;
+    [ObservableProperty] private bool _storeIncludeSteamWishlist = true;
+    [ObservableProperty] private bool _storeShowWishlist = true;
+    [ObservableProperty] private bool _storeShowPopular = true;
+    [ObservableProperty] private bool _storeShowBest = true;
+    [ObservableProperty] private bool _storeShowNew = true;
+    [ObservableProperty] private bool _storeShowLow = true;
+    [ObservableProperty] private bool _storeShowSites = true;
+    [ObservableProperty] private string? _storeStatus;
+    [ObservableProperty] private bool _isFetchingStore;
+    public IReadOnlyList<string> StoreRegions { get; } = ["eu", "us", "gb", "de", "fr", "es", "it", "nl", "pl", "ca", "au", "br", "se", "no", "dk", "fi", "ch", "at", "be", "ie", "pt", "nz", "jp"];
     [ObservableProperty] private bool _gameLibraryFolderPerLauncher;
     partial void OnGameLibraryFolderPerLauncherChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); }
     [ObservableProperty] private string _steamGridDbApiKey = string.Empty;
@@ -334,6 +386,35 @@ public partial class ManageViewModel
     }
 
     partial void OnSteamGridDbApiKeyChanged(string value) => MarkDirty();
+
+    partial void OnShowStoreChanged(bool value)
+    {
+        MarkDirty();
+        SyncSystemPlaceholder("store", value);
+        RefreshValidationAndPreview();
+    }
+    partial void OnGgDealsApiKeyChanged(string value) => MarkDirty();
+    partial void OnGgDealsRegionChanged(string value) => MarkDirty();
+    partial void OnStoreWishlistChanged(string value) => MarkDirty();
+    partial void OnStoreIncludeSteamWishlistChanged(bool value) => MarkDirty();
+    partial void OnStoreShowWishlistChanged(bool value) => MarkDirty();
+    partial void OnStoreShowPopularChanged(bool value) => MarkDirty();
+    partial void OnStoreShowBestChanged(bool value) => MarkDirty();
+    partial void OnStoreShowNewChanged(bool value) => MarkDirty();
+    partial void OnStoreShowLowChanged(bool value) => MarkDirty();
+    partial void OnStoreShowSitesChanged(bool value) => MarkDirty();
+
+    // ── RAWG and Steam: game information ──
+    [ObservableProperty] private string _rawgApiKey = string.Empty;
+    [ObservableProperty] private string _steamApiKey = string.Empty;
+    [ObservableProperty] private string _steamId64 = string.Empty;
+    [ObservableProperty] private bool _showGameInfo = true;
+    [ObservableProperty] private string? _gameInfoStatus;
+    [ObservableProperty] private bool _isFetchingInfo;
+    partial void OnRawgApiKeyChanged(string value) => MarkDirty();
+    partial void OnSteamApiKeyChanged(string value) => MarkDirty();
+    partial void OnSteamId64Changed(string value) => MarkDirty();
+    partial void OnShowGameInfoChanged(bool value) => MarkDirty();
 
     private void InitGameLibrary(GameLibraryService? service)
     {
@@ -355,8 +436,30 @@ public partial class ManageViewModel
         _contextProfilesChangeMenu = s.ContextProfilesChangeMenu;
         _contextProfilesChangeTheme = s.ContextProfilesChangeTheme;
         _showGameLibrary = s.ShowGameLibrary;
+        _showStore = s.ShowStore;
+        _browserModeIndex = (int)s.BrowserMode;
+        _browserHomeUrl = s.BrowserHomeUrl;
+        _browserSearchUrl = s.BrowserSearchUrl;
+        _browserOpenLinksInside = s.BrowserOpenLinksInside;
+        _browserFullscreen = s.BrowserFullscreen;
+        _showBrowserMenu = s.ShowBrowserMenu;
+        _browserBookmarksText = BookmarksToText(s.BrowserBookmarks);
+        _ggDealsApiKey = s.GgDealsApiKey ?? string.Empty;
+        _ggDealsRegion = string.IsNullOrWhiteSpace(s.GgDealsRegion) ? "eu" : s.GgDealsRegion;
+        _storeWishlist = s.StoreWishlist ?? string.Empty;
+        _storeIncludeSteamWishlist = s.StoreIncludeSteamWishlist;
+        _storeShowWishlist = s.StoreShowWishlist;
+        _storeShowPopular = s.StoreShowPopular;
+        _storeShowBest = s.StoreShowBest;
+        _storeShowNew = s.StoreShowNew;
+        _storeShowLow = s.StoreShowLow;
+        _storeShowSites = s.StoreShowSites;
         _gameLibraryFolderPerLauncher = s.GameLibraryFolderPerLauncher;
         _steamGridDbApiKey = s.SteamGridDbApiKey;
+        _rawgApiKey = s.RawgApiKey ?? string.Empty;
+        _steamApiKey = s.SteamApiKey ?? string.Empty;
+        _steamId64 = s.SteamId64 ?? string.Empty;
+        _showGameInfo = s.ShowGameInfo;
 
         GameProfiles.Clear();
         foreach (var g in s.GameControllerProfiles)
@@ -380,8 +483,30 @@ public partial class ManageViewModel
         OnPropertyChanged(nameof(ContextProfilesChangeMenu));
         OnPropertyChanged(nameof(ContextProfilesChangeTheme));
         OnPropertyChanged(nameof(ShowGameLibrary));
+        OnPropertyChanged(nameof(ShowStore));
+        OnPropertyChanged(nameof(BrowserModeIndex));
+        OnPropertyChanged(nameof(BrowserHomeUrl));
+        OnPropertyChanged(nameof(BrowserSearchUrl));
+        OnPropertyChanged(nameof(BrowserOpenLinksInside));
+        OnPropertyChanged(nameof(BrowserFullscreen));
+        OnPropertyChanged(nameof(ShowBrowserMenu));
+        OnPropertyChanged(nameof(BrowserBookmarksText));
+        OnPropertyChanged(nameof(GgDealsApiKey));
+        OnPropertyChanged(nameof(GgDealsRegion));
+        OnPropertyChanged(nameof(StoreWishlist));
+        OnPropertyChanged(nameof(StoreIncludeSteamWishlist));
+        OnPropertyChanged(nameof(StoreShowWishlist));
+        OnPropertyChanged(nameof(StoreShowPopular));
+        OnPropertyChanged(nameof(StoreShowBest));
+        OnPropertyChanged(nameof(StoreShowNew));
+        OnPropertyChanged(nameof(StoreShowLow));
+        OnPropertyChanged(nameof(StoreShowSites));
         OnPropertyChanged(nameof(GameLibraryFolderPerLauncher));
         OnPropertyChanged(nameof(SteamGridDbApiKey));
+        OnPropertyChanged(nameof(RawgApiKey));
+        OnPropertyChanged(nameof(SteamApiKey));
+        OnPropertyChanged(nameof(SteamId64));
+        OnPropertyChanged(nameof(ShowGameInfo));
         RefreshFloatingChordPickers();
     }
 
@@ -397,8 +522,31 @@ public partial class ManageViewModel
         settings.ContextProfilesChangeMenu = ContextProfilesChangeMenu;
         settings.ContextProfilesChangeTheme = ContextProfilesChangeTheme;
         settings.ShowGameLibrary = ShowGameLibrary;
+        settings.ShowStore = ShowStore;
+        settings.BrowserMode = (RadialLauncher.Core.Models.BrowserMode)Math.Clamp(BrowserModeIndex, 0, 2);
+        settings.BrowserHomeUrl = string.IsNullOrWhiteSpace(BrowserHomeUrl) ? "https://duckduckgo.com/" : BrowserHomeUrl.Trim();
+        settings.BrowserSearchUrl = BrowserSearchUrl;
+        settings.BrowserOpenLinksInside = BrowserOpenLinksInside;
+        settings.BrowserFullscreen = BrowserFullscreen;
+        settings.ShowBrowserMenu = ShowBrowserMenu;
+        settings.BrowserBookmarks = TextToBookmarks(BrowserBookmarksText);
+        settings.GgDealsApiKey = GgDealsApiKey ?? string.Empty;
+        settings.GgDealsRegion = string.IsNullOrWhiteSpace(GgDealsRegion) ? "eu" : GgDealsRegion;
+        settings.GgDealsRegionChosen = settings.GgDealsRegion != "eu";
+        settings.StoreWishlist = StoreWishlist ?? string.Empty;
+        settings.StoreIncludeSteamWishlist = StoreIncludeSteamWishlist;
+        settings.StoreShowWishlist = StoreShowWishlist;
+        settings.StoreShowPopular = StoreShowPopular;
+        settings.StoreShowBest = StoreShowBest;
+        settings.StoreShowNew = StoreShowNew;
+        settings.StoreShowLow = StoreShowLow;
+        settings.StoreShowSites = StoreShowSites;
         settings.GameLibraryFolderPerLauncher = GameLibraryFolderPerLauncher;
         settings.SteamGridDbApiKey = SteamGridDbApiKey ?? string.Empty;
+        settings.RawgApiKey = RawgApiKey ?? string.Empty;
+        settings.SteamApiKey = SteamApiKey ?? string.Empty;
+        settings.SteamId64 = SteamId64 ?? string.Empty;
+        settings.ShowGameInfo = ShowGameInfo;
     }
 
     private List<GameLibraryEntry> GameLibrarySnapshot() => GameLibraryEntries.Select(g => g.ToEntry()).ToList();
@@ -509,7 +657,8 @@ public partial class ManageViewModel
         if (_gameLibraryService is null || IsScanningGames)
             return;
 
-        if (string.IsNullOrWhiteSpace(SteamGridDbApiKey))
+        var sgdbKey = RadialLauncher.Core.Services.SteamGridDbKey.Resolve(SteamGridDbApiKey, PlatformService?.GetAppDataDirectory());
+        if (string.IsNullOrWhiteSpace(sgdbKey))
         {
             GameLibraryStatus = "Enter a SteamGridDB API key first (steamgriddb.com → Preferences → API).";
             return;
@@ -520,9 +669,9 @@ public partial class ManageViewModel
         {
             var library = GameLibrarySnapshot();
             var progress = new Progress<string>(m => GameLibraryStatus = m);
-            var saved = await _gameLibraryService.FetchArtworkAsync(library, SteamGridDbApiKey, replaceExisting: false, progress);
+            var saved = await _gameLibraryService.FetchArtworkAsync(library, sgdbKey, replaceExisting: false, progress);
             ReplaceGameLibrary(library);
-            GameLibraryStatus = $"SteamGridDB: downloaded {saved} cover(s). Press Save to keep the changes.";
+            GameLibraryStatus = $"SteamGridDB: {saved} game(s) got new covers, icons or logos. Press Save to keep the changes.";
         }
         catch (Exception ex)
         {
@@ -531,6 +680,152 @@ public partial class ManageViewModel
         finally
         {
             IsScanningGames = false;
+        }
+    }
+
+    private string GameInfoCachePath => Path.Combine(PlatformService?.GetAppDataDirectory() ?? Path.GetTempPath(), "gameinfo.json");
+
+    /// <summary>The games the menus can show information for: the library and every Steam game in the menu.</summary>
+    private List<RadialLauncher.Infrastructure.GameArt.GameRef> CollectGameRefs()
+    {
+        var refs = new List<RadialLauncher.Infrastructure.GameArt.GameRef>();
+        foreach (var g in GameLibraryEntries)
+        {
+            var e = g.ToEntry();
+            refs.Add(new(e.Name, e.Source == "steam" ? e.ExternalId : null));
+        }
+
+        void Walk(MenuNode n)
+        {
+            if (n.Type == MenuNodeType.App && RadialLauncher.Core.Services.ProtonDbCache.SteamAppIdOf(n) is { } id)
+                refs.Add(new(n.Name, id));
+            foreach (var c in n.Children) Walk(c);
+        }
+        Walk(BuildCurrentConfig().Root);
+        return refs;
+    }
+
+    [RelayCommand]
+    private async Task FetchGameInfoAsync()
+    {
+        if (IsFetchingInfo)
+            return;
+        var rawgKey = RadialLauncher.Core.Services.RawgKey.Resolve(RawgApiKey, PlatformService?.GetAppDataDirectory());
+        if (string.IsNullOrWhiteSpace(rawgKey) && (string.IsNullOrWhiteSpace(SteamApiKey) || string.IsNullOrWhiteSpace(SteamId64)))
+        {
+            GameInfoStatus = "Enter a RAWG key, or a Steam key with your SteamID64, first.";
+            return;
+        }
+
+        IsFetchingInfo = true;
+        try
+        {
+            var refs = CollectGameRefs();
+            if (refs.Count == 0)
+            {
+                GameInfoStatus = "No games found yet. Scan a launcher first.";
+                return;
+            }
+
+            var progress = new Progress<string>(m => GameInfoStatus = m);
+            var service = new RadialLauncher.Infrastructure.GameArt.GameInfoService();
+            var count = await service.FetchAsync(refs, rawgKey, SteamApiKey, SteamId64, progress);
+            RadialLauncher.Core.Services.GameInfoCache.Save(GameInfoCachePath);
+            GameInfoStatus = $"Game information found for {count} of {refs.Count} game(s). It shows in the menu the next time it opens.";
+        }
+        catch (Exception ex)
+        {
+            GameInfoStatus = "Fetching game information failed: " + ex.Message;
+        }
+        finally
+        {
+            IsFetchingInfo = false;
+        }
+    }
+
+    private string StoreCachePath => Path.Combine(PlatformService?.GetAppDataDirectory() ?? Path.GetTempPath(), "store.json");
+
+    /// <summary>Asks gg.deals for the prices of the wishlist (and Steam's image server for the covers) and keeps them for the Store category.</summary>
+    [RelayCommand]
+    private async Task FetchStoreAsync()
+    {
+        if (IsFetchingStore)
+            return;
+        var key = RadialLauncher.Core.Services.GgDealsKey.Resolve(GgDealsApiKey, PlatformService?.GetAppDataDirectory());
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            StoreStatus = "Enter a gg.deals API key first (gg.deals/api).";
+            return;
+        }
+
+        IsFetchingStore = true;
+        try
+        {
+            var service = new RadialLauncher.Infrastructure.GameArt.StoreService();
+            var settings = BuildCurrentConfig().Settings;
+            var progress = new Progress<string>(m => StoreStatus = m);
+            var result = await service.RefreshAllAsync(settings, key, RadialLauncher.Core.Services.DealCache.ArtFolder, TimeSpan.Zero, progress);
+            RadialLauncher.Core.Services.DealCache.Save(StoreCachePath);
+            StoreStatus = $"gg.deals: prices for {result.Priced} game(s) ({result.Wishlist} on your wishlist, {result.Listed} from Steam's lists), {result.Covers} new cover(s). The Store shows them the next time the menu opens.";
+        }
+        catch (Exception ex)
+        {
+            StoreStatus = "Fetching prices failed: " + ex.Message;
+        }
+        finally
+        {
+            IsFetchingStore = false;
+        }
+    }
+
+    // ── ProtonDB ──
+    [ObservableProperty] private string? _protonDbStatus;
+    [ObservableProperty] private bool _isFetchingProton;
+
+    private string ProtonCachePath => Path.Combine(PlatformService?.GetAppDataDirectory() ?? Path.GetTempPath(), "protondb.json");
+
+    /// <summary>Asks ProtonDB for the rating of every Steam game in the library and in the menu, and keeps the answers for the tiles.</summary>
+    [RelayCommand]
+    private async Task FetchProtonDbAsync()
+    {
+        if (IsFetchingProton)
+            return;
+        IsFetchingProton = true;
+        try
+        {
+            var ids = new HashSet<string>();
+            foreach (var g in GameLibraryEntries)
+                if (g.SourceLabel == GameSources.DisplayName("steam"))
+                {
+                    var e = g.ToEntry();
+                    if (!string.IsNullOrWhiteSpace(e.ExternalId)) ids.Add(e.ExternalId!);
+                }
+            void Walk(MenuNode n)
+            {
+                if (RadialLauncher.Core.Services.ProtonDbCache.SteamAppIdOf(n) is { } id) ids.Add(id);
+                foreach (var c in n.Children) Walk(c);
+            }
+            Walk(BuildCurrentConfig().Root);
+            if (ids.Count == 0)
+            {
+                ProtonDbStatus = "No Steam games found yet. Scan the Steam library first.";
+                return;
+            }
+
+            ProtonDbStatus = $"Asking ProtonDB about {ids.Count} game(s)…";
+            var service = new RadialLauncher.Infrastructure.GameArt.ProtonDbService();
+            var progress = new Progress<string>(m => ProtonDbStatus = m);
+            var found = await service.FetchAsync(ids, progress);
+            RadialLauncher.Core.Services.ProtonDbCache.Save(ProtonCachePath);
+            ProtonDbStatus = $"ProtonDB: {found} of {ids.Count} game(s) have a rating. It shows on their tiles the next time the menu opens.";
+        }
+        catch (Exception ex)
+        {
+            ProtonDbStatus = "ProtonDB lookup failed: " + ex.Message;
+        }
+        finally
+        {
+            IsFetchingProton = false;
         }
     }
 }

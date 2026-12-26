@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using RadialLauncher.App.Resources;
+using RadialLauncher.App.Services;
 using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
 using RadialLauncher.Core.Services;
@@ -105,6 +106,7 @@ public partial class RadialMenuViewModel : ObservableObject
     public MenuStyleMode? StyleOverride { get; set; }
     /// <summary>Example Games category for the Menu editor's live preview when the library is empty.</summary>
     public Func<MenuNode?>? GamesSampleProvider { get; set; }
+    public Func<MenuNode?>? StoreSampleProvider { get; set; }
 
     /// <summary>Puts the items of a built-in category in the order the user chose in the Menu editor (by item name; the rest keep their order and go last).</summary>
     private void ApplyBuiltInOrder(string key, MenuNode node)
@@ -201,6 +203,12 @@ public partial class RadialMenuViewModel : ObservableObject
         if (Settings.ShowGameLibrary)
             AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher) ?? GamesSampleProvider?.Invoke());
 
+        if (Settings.ShowBrowserMenu)
+            AddLive("browser", BuildBrowserCategory(Settings));
+
+        if (Settings.ShowStore)
+            AddLive("store", BuildStoreCategory(Settings) ?? StoreSampleProvider?.Invoke());
+
 
 
         var placed = new HashSet<Guid>();
@@ -243,6 +251,135 @@ public partial class RadialMenuViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The Store: lists as sub-categories - Your wishlist, Most popular (Steam top sellers), Best deals (Steam specials, biggest discount first),
+    /// New releases and Historical low - each game with its cover, price, discount, lowest price and bundles. Each opens its gg.deals page.
+    /// </summary>
+    public static MenuNode BuildStoreCategory(AppSettings settings)
+    {
+        var category = new MenuNode { Name = "Store", IconPath = "builtin:store", Type = MenuNodeType.Category, IsEnabled = true };
+
+        MenuNode Item(DealInfo d, string list) => new()
+        {
+            Id = GameNodeId($"store:{list}:{d.AppId}"),
+            Name = string.IsNullOrWhiteSpace(d.Title) ? "Game " + d.AppId : d.Title,
+            IconPath = DealCache.CoverPath(d.AppId) ?? "builtin:store",          // the game's own picture, not a shop symbol
+            CoverArtPath = DealCache.CoverPath(d.AppId),
+            LogoPath = DealCache.LogoPath(d.AppId),
+            PriceBadge = DealCache.Badge(d),
+            DiscountBadge = d.DiscountPercent > 0 ? $"-{d.DiscountPercent}%" : null,
+            HistoricalLow = d.AtHistoricalLow,
+            InfoText = DealCache.Detail(d),
+            Type = MenuNodeType.App,
+            IsEnabled = true,
+            AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = d.Url }
+        };
+
+        void AddList(string key, string name, string icon, IEnumerable<string> ids, bool on, bool cheapestFirst = false)
+        {
+            if (!on)
+                return;
+            var deals = ids.Select(DealCache.Get).Where(d => d is not null && !string.IsNullOrWhiteSpace(d.Url)).Select(d => d!).ToList();
+            if (cheapestFirst)
+                deals = deals.OrderBy(d => d.BestNow ?? d.SteamPrice ?? decimal.MaxValue).ToList();
+            if (deals.Count == 0)
+                return;
+            category.Children.Add(new MenuNode
+            {
+                Id = GameNodeId("store:list:" + key),
+                Name = name,
+                IconPath = icon,
+                CoverArtPath = deals.Select(d => DealCache.CoverPath(d.AppId)).FirstOrDefault(c => c is not null),
+                Type = MenuNodeType.Category,
+                IsEnabled = true,
+                Children = deals.Select(d => Item(d, key)).ToList()
+            });
+        }
+
+        AddList("wishlist", "Your wishlist", "builtin:heart", DealCache.WishlistIds(settings), settings.StoreShowWishlist, cheapestFirst: true);
+        AddList("popular", "Most popular", "builtin:crown", DealCache.List("popular"), settings.StoreShowPopular);
+        AddList("best", "Best deals", "builtin:award", DealCache.List("best"), settings.StoreShowBest);
+        AddList("new", "New releases", "builtin:rocket", DealCache.List("new"), settings.StoreShowNew);
+        AddList("low", "Historical low", "builtin:trophy", DealCache.List("low"), settings.StoreShowLow, cheapestFirst: true);
+
+        if (settings.StoreShowSites)
+            category.Children.Add(BuildStoreSites());
+
+        category.Children.Add(new MenuNode
+        {
+            Id = GameNodeId("store:site"),
+            Name = category.Children.Count == 0 ? "Open gg.deals (add games to your wishlist in Settings)" : "More deals on gg.deals",
+            IconPath = "builtin:globe",
+            InfoText = "Prices by gg.deals",
+            Type = MenuNodeType.App,
+            IsEnabled = true,
+            AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenUrl, Command = "https://gg.deals/deals/" }
+        });
+        return category;
+    }
+
+    /// <summary>"Stores and deals sites": game stores, deal trackers and game-information sites, each with its own icon; they open in the chosen browser.</summary>
+    public static MenuNode BuildStoreSites()
+    {
+        var all = new MenuNode { Id = GameNodeId("store:sites"), Name = "Stores and sites", IconPath = "builtin:globe", Type = MenuNodeType.Category, IsEnabled = true };
+        foreach (var group in StoreSites.All.GroupBy(s => s.Group))
+            all.Children.Add(new MenuNode
+            {
+                Id = GameNodeId("store:sites:" + group.Key),
+                Name = group.Key,
+                IconPath = StoreSites.GroupIcon(group.Key),
+                Type = MenuNodeType.Category,
+                IsEnabled = true,
+                Children = group.Select(site => new MenuNode
+                {
+                    Id = GameNodeId("store:site:" + site.Url),
+                    Name = site.Name,
+                    IconPath = StoreSites.IconPath(site) ?? StoreSites.GroupIcon(group.Key),
+                    InfoText = StoreSites.Domain(site),
+                    Type = MenuNodeType.App,
+                    IsEnabled = true,
+                    AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenBrowser, Command = site.Url }
+                }).ToList()
+            });
+        return all;
+    }
+
+    /// <summary>The Browser category: the home page, the bookmarks and the recently visited pages; each opens in the browser chosen in Features &amp; System.</summary>
+    public static MenuNode BuildBrowserCategory(AppSettings settings)
+    {
+        static MenuNode Page(string key, string title, string url, string icon) => new()
+        {
+            Id = GameNodeId("browser:" + key),
+            Name = title,
+            IconPath = icon,
+            InfoText = BrowserAddress.DisplayHost(url),
+            Type = MenuNodeType.App,
+            IsEnabled = true,
+            AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenBrowser, Command = url }
+        };
+
+        var category = new MenuNode { Name = "Browser", IconPath = "builtin:globe", Type = MenuNodeType.Category, IsEnabled = true };
+        category.Children.Add(Page("home", "Home page", settings.BrowserHomeUrl, "builtin:home"));
+        var bookmarks = settings.BrowserBookmarks.Where(b => BrowserAddress.IsWebAddress(b.Url)).ToList();
+        if (bookmarks.Count > 0)
+            category.Children.Add(new MenuNode
+            {
+                Id = GameNodeId("browser:bookmarks"), Name = "Bookmarks", IconPath = "builtin:bookmark", Type = MenuNodeType.Category, IsEnabled = true,
+                Children = bookmarks.Select((b, i) => Page("bookmark:" + i + b.Url, b.Title, b.Url, "builtin:star")).ToList()
+            });
+        var recent = BrowserHistory.Shared.Recent(15);
+        if (recent.Count > 0)
+            category.Children.Add(new MenuNode
+            {
+                Id = GameNodeId("browser:history"), Name = "History", IconPath = "builtin:clock", Type = MenuNodeType.Category, IsEnabled = true,
+                Children = recent.Select((h, i) => Page("history:" + i + h.Url, h.Title, h.Url, "builtin:globe")).ToList()
+            });
+        return category;
+    }
+
+    /// <summary>The menu id of a game of the library (the same every time, so a change can be found again).</summary>
+    public static Guid GameNodeId(string key) => new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("game:" + key)));
+
     /// <summary>The Games category: one entry per visible game, optionally grouped into a folder per launcher.</summary>
     private static MenuNode? BuildGamesCategory(IReadOnlyList<GameLibraryEntry>? library, bool folderPerLauncher)
     {
@@ -250,13 +387,16 @@ public partial class RadialMenuViewModel : ObservableObject
         if (games.Count == 0)
             return null;
 
-        static Guid IdFor(string key) => new(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes("game:" + key)));
+        static Guid IdFor(string key) => GameNodeId(key);
 
         static MenuNode ToNode(GameLibraryEntry g) => new()
         {
             Id = IdFor(g.Id),
             Name = g.Name,
-            IconPath = !string.IsNullOrWhiteSpace(g.ArtworkPath) && File.Exists(g.ArtworkPath) ? g.ArtworkPath : "builtin:games",
+            IconPath = !string.IsNullOrWhiteSpace(g.IconPath) && File.Exists(g.IconPath) ? g.IconPath
+                : !string.IsNullOrWhiteSpace(g.ArtworkPath) && File.Exists(g.ArtworkPath) ? g.ArtworkPath : "builtin:games",
+            CoverArtPath = !string.IsNullOrWhiteSpace(g.ArtworkPath) && File.Exists(g.ArtworkPath) ? g.ArtworkPath : null,
+            LogoPath = !string.IsNullOrWhiteSpace(g.LogoPath) && File.Exists(g.LogoPath) ? g.LogoPath : null,
             Type = MenuNodeType.App,
             IsEnabled = true,
             AppDetails = new AppItemDetails

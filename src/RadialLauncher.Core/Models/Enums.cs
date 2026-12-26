@@ -85,7 +85,9 @@ public enum LaunchType
     /// <summary>Activates a context-aware profile by hand (Command = the profile id, or empty for automatic).</summary>
     SwitchContextProfile = 16,
     /// <summary>Opens the themed "who is using this?" page.</summary>
-    OpenProfilePicker = 17
+    OpenProfilePicker = 17,
+    /// <summary>Opens a web page in the built-in browser (or the browser chosen in Features &amp; System). Empty = the home page.</summary>
+    OpenBrowser = 18
 }
 
 public enum MediaAction

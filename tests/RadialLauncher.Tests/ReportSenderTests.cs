@@ -1,3 +1,4 @@
+using RadialLauncher.Infrastructure.Http;
 using System.Net;
 using RadialLauncher.Infrastructure.Platform;
 using Xunit;
@@ -20,7 +21,7 @@ public class ReportSenderTests
     public async Task ThePostCarriesTheReportAndAnAccessKeyWhenThereIsOne()
     {
         var fake = new Fake(HttpStatusCode.OK);
-        var (ok, _) = await ReportSender.SendAsync(new ReportEndpoint("https://example.test/f/1", "key123", ""), "Crash", "the report", fake);
+        var (ok, _) = await ReportSender.SendAsync(new ReportEndpoint("https://example.test/f/1", "key123", ""), "Crash", "the report", new SimpleHttpClientFactory(fake));
         Assert.True(ok);
         Assert.Contains("the report", fake.Body);
         Assert.Contains("key123", fake.Body);
@@ -29,7 +30,7 @@ public class ReportSenderTests
     [Fact]
     public async Task AServerErrorOrNoAddressIsReportedNotThrown()
     {
-        Assert.False((await ReportSender.SendAsync(new ReportEndpoint("https://example.test/f/1", "", ""), "s", "r", new Fake(HttpStatusCode.InternalServerError))).Ok);
+        Assert.False((await ReportSender.SendAsync(new ReportEndpoint("https://example.test/f/1", "", ""), "s", "r", new SimpleHttpClientFactory(new Fake(HttpStatusCode.InternalServerError)))).Ok);
         Assert.False((await ReportSender.SendAsync(new ReportEndpoint("", "", ""), "s", "r")).Ok);
         Assert.False(new ReportEndpoint("http://insecure.test", "", "").HasUrl);
     }

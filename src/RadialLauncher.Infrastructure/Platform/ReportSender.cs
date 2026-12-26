@@ -39,14 +39,13 @@ public static class ReportSender
 {
     public const int MaxChars = 60_000;
 
-    public static async Task<(bool Ok, string Message)> SendAsync(ReportEndpoint endpoint, string subject, string report, HttpMessageHandler? handler = null, CancellationToken ct = default)
+    public static async Task<(bool Ok, string Message)> SendAsync(ReportEndpoint endpoint, string subject, string report, IHttpClientFactory? factory = null, CancellationToken ct = default)
     {
         if (!endpoint.HasUrl)
             return (false, "No report address is set up in this build.");
         try
         {
-            using var http = handler is null ? new HttpClient() : new HttpClient(handler);
-            http.Timeout = TimeSpan.FromSeconds(15);
+            using var http = RadialLauncher.Infrastructure.Http.HttpFactory.Create(factory, TimeSpan.FromSeconds(15));
             if (report.Length > MaxChars)
                 report = report[..MaxChars] + "\n…(shortened)";
             // field names that Formspree, Web3Forms, Getform and most form relays understand

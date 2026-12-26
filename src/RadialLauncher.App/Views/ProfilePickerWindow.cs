@@ -79,7 +79,7 @@ public sealed class ProfilePickerWindow : Window
                 case Key.Up: Move(0, -1); break;
                 case Key.Down: Move(0, 1); break;
                 case Key.Enter or Key.Space: Choose(); break;
-                case Key.Escape: Close(); break;
+                case Key.Escape or Key.Back: Close(); break;
                 default: return;
             }
 
@@ -227,7 +227,7 @@ public sealed class ProfilePickerWindow : Window
         };
         var hint = new PageHintsBar { Ink = new SolidColorBrush(_p.Text), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 28) };
         var move = _layout == ProfilePageLayout.Sidebar ? new PageHintsBar.Hint("Choose", "↑ ↓", "Dpad") : new PageHintsBar.Hint("Choose", "← →", "Dpad");
-        hint.Set(move, new PageHintsBar.Hint("Select", "Enter", "FaceBottom"), new PageHintsBar.Hint("Close", "Esc", "FaceRight"));
+        hint.Set(move, new PageHintsBar.Hint("Select", "Enter", "FaceBottom"), new PageHintsBar.Hint("Back", "Esc / Backspace", "FaceRight"));
         var body = _entries.Count == 0
             ? Label("No profiles yet. Add users or context-aware profiles in Settings → Profiles.", 20 * ku + 6)
             : _layout switch

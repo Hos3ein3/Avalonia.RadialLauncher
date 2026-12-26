@@ -304,3 +304,30 @@ public class ConfirmPromptTests
         Assert.DoesNotContain(images, i => i.IsBuiltIn && i.ResourceUri is { } u && u.AbsolutePath.Contains("/Avatars/", StringComparison.OrdinalIgnoreCase));
     }
 }
+
+public class BackKeyTests
+{
+    [AvaloniaFact]
+    public void BackspaceGoesBackOnEveryPromptButNotWhileTyping()
+    {
+        var no = new Button { Content = "Cancel" };
+        var box = new TextBox();
+        var dialog = DialogOverlay.Create("Prompt", new StackPanel { Children = { box, no } }, new AppSettings(), null);
+        var closed = false;
+        dialog.Closed += (_, _) => closed = true;
+        dialog.Show();
+        for (var i = 0; i < 3; i++) Dispatcher.UIThread.RunJobs();
+
+        box.Focus();
+        Dispatcher.UIThread.RunJobs();
+        dialog.KeyPress(Avalonia.Input.Key.Back, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Backspace, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(closed);                       // in a text box Backspace deletes a letter
+
+        no.Focus();
+        Dispatcher.UIThread.RunJobs();
+        dialog.KeyPress(Avalonia.Input.Key.Back, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Backspace, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(closed);
+    }
+}
