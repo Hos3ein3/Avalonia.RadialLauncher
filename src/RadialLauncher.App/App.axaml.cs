@@ -70,7 +70,7 @@ public partial class App : Application
                 var logger = _services.GetRequiredService<ILogger<App>>();
 
                 await coordinator.InitializeAsync();
-                var splashDone = StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>());
+                var splashDone = StartupSplashWindow.ShowIfAvailable(coordinator.CurrentSettings, _services.GetService<IPlatformService>(), _services.GetService<ICapabilityService>()?.ResolveEffectiveStyle(coordinator.CurrentSettings.MenuStyle));
 
                 var trayInitialized = trayService.TryInitialize(
                     this,

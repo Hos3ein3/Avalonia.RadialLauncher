@@ -20,8 +20,8 @@ public class MediaFoldersTests
     public void CatalogHasOneSeparateFolderPerFeature()
     {
         var all = MediaFolderCatalog.All(null);
-        Assert.Equal(new[] { "startup", "gallery", "screensaver", "menu-sound" }, all.Select(f => f.Id).ToArray());
-        Assert.Equal(4, all.Select(f => f.Path).Distinct().Count());
+        Assert.Equal(new[] { "startup", "gallery", "screensaver", "themes", "menu-sound" }, all.Select(f => f.Id).ToArray());
+        Assert.Equal(5, all.Select(f => f.Path).Distinct().Count());
     }
 
     [Fact]
@@ -81,11 +81,11 @@ public class MediaFoldersTests
         for (var i = 0; i < 4; i++) { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); }
 
         var toggles = FindButtons(panel).Where(b => (b.Content as string)?.StartsWith("Show files") == true).ToList();
-        Assert.Equal(3, toggles.Count);                      // startup starts expanded; the other three are collapsed
+        Assert.Equal(4, toggles.Count);                      // startup starts expanded; the other four are collapsed
         toggles[0].Focus(Avalonia.Input.NavigationMethod.Directional);
         DialogOverlay.HandleButton("FaceBottom");           // A expands the gallery section
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(2, FindButtons(panel).Count(b => (b.Content as string)?.StartsWith("Show files") == true));
+        Assert.Equal(3, FindButtons(panel).Count(b => (b.Content as string)?.StartsWith("Show files") == true));
         win.Close();
     }
 
