@@ -24,6 +24,9 @@ public static class InputDeviceTracker
 
     /// <summary>Name of the controller that is actually connected (empty when none, or when the system does not give a name).</summary>
     public static string ConnectedControllerName { get; set; } = string.Empty;
+    /// <summary>Your controllers with their names, colours and battery, for the menus' status line (empty when switched off).</summary>
+    public static IReadOnlyList<ControllerStatus> ControllerStatuses { get; set; } = Array.Empty<ControllerStatus>();
+
     /// <summary>Profile of the controller mapper in use, and the smart menu profile (empty when default / off).</summary>
     public static string ActiveMapperProfileName { get; set; } = string.Empty;
     public static string ActiveMenuProfileName { get; set; } = string.Empty;

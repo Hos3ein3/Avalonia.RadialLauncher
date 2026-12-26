@@ -42,6 +42,10 @@ public partial class ManageWindow : Window
         AddControllerHintBar();
         _vm = viewModel;
         DataContext = viewModel;
+        var previewClock = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        previewClock.Tick += (_, _) => viewModel.RefreshPreviewClock();
+        Opened += (_, _) => previewClock.Start();
+        Closed += (_, _) => previewClock.Stop();
         viewModel.RequestClose += () => Close();
         var screenNames = Screens.All
             .Select((s, i) => string.IsNullOrWhiteSpace(s.DisplayName) ? $"Screen {i + 1}" : s.DisplayName!)
@@ -86,6 +90,15 @@ public partial class ManageWindow : Window
             GalleryPanelView.Load(_vm.PlatformService, null);
             MediaFoldersPanelView.Load(_vm.PlatformService);
             MediaFoldersPanelView.Changed += () => { _vm.NotifySplashAssetsModified(); };
+            void LoadControllers() => RemapPanel.MyControllers.Load(_vm.Controllers, _vm.ShowControllerStatusInMenus, _vm.GamepadService);
+            RemapPanel.MyControllers.Changed += _vm.MarkControllersChanged;
+            RemapPanel.MyControllers.ShowInMenusChanged += on => { _vm.ShowControllerStatusInMenus = on; _vm.MarkControllersChanged(); };
+            _vm.ControllerRemapReloaded += LoadControllers;
+            LoadControllers();
+            void LoadChords() => ControllerChordsPanelView.Load(_vm.ControllerChords, _vm.BuildCurrentConfig().Settings, _vm.ActiveControllerProfileKey);
+            ControllerChordsPanelView.Changed += _vm.MarkControllerChordsChanged;
+            _vm.ControllerRemapReloaded += LoadChords;
+            LoadChords();
             var themePanels = new[] { ThemeMediaRadial, ThemeMediaClassic, ThemeMediaTiles, ThemeMediaSpotlight, ThemeMediaDock, ThemeMediaCarousel, ThemeMediaConsoles, ThemeMediaLaunchers };
             void LoadThemeMedia() { foreach (var tp in themePanels) tp.Load(_vm.ThemeMedia, _vm.PlatformService, () => _vm.BuildCurrentConfig().Settings, _vm.MenuStyle); }
             foreach (var tp in themePanels) tp.Changed += _vm.MarkThemeMediaChanged;
@@ -670,6 +683,59 @@ public partial class ManageWindow : Window
 
         if (files.Count > 0)
             _vm.SelectedNode.IconPath = files[0].Path.LocalPath;
+    }
+
+    /// <summary>Change picture for a user: a built-in picture, an uploaded one, or none.</summary>
+    private async void OnChooseUserPictureClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.DataContext is not ViewModels.UserProfileItemViewModel user)
+            return;
+        var choice = await AvatarPickerWindow.ShowAsync(this, _vm.BuildCurrentConfig().Settings, canRemove: user.HasPicture);
+        if (choice is null)
+            return;
+        if (choice.Remove)
+        {
+            if (_vm.ClearUserPictureCommand.CanExecute(user))
+                _vm.ClearUserPictureCommand.Execute(user);
+            return;
+        }
+
+        var file = choice.File ?? (choice.Default is { } uri ? ProfilePictureStore.ExtractDefault(_vm.PlatformService, uri) : null);
+        if (file is not null)
+            await _vm.SetUserPictureAsync(user, file);
+    }
+
+    /// <summary>Change picture for a context-aware profile.</summary>
+    private async void OnChooseProfilePictureClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.DataContext is not ViewModels.ProfileSlot slot)
+            return;
+        var choice = await AvatarPickerWindow.ShowAsync(this, _vm.BuildCurrentConfig().Settings, canRemove: slot.HasPicture);
+        if (choice is null)
+            return;
+        if (choice.Remove)
+        {
+            ProfilePictureStore.Delete(_vm.PlatformService, slot.ImagePath);
+            slot.ImagePath = null;
+            return;
+        }
+
+        var path = choice.File is { } f ? ProfilePictureStore.Import(_vm.PlatformService, slot.Id, f)
+            : choice.Default is { } uri ? ProfilePictureStore.ExtractDefault(_vm.PlatformService, uri) : null;
+        if (path is not null)
+        {
+            if (!string.Equals(slot.ImagePath, path, StringComparison.Ordinal))
+                ProfilePictureStore.Delete(_vm.PlatformService, slot.ImagePath);
+            slot.ImagePath = path;
+        }
+    }
+
+    private void OnClearProfilePictureClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || (sender as Control)?.DataContext is not ViewModels.ProfileSlot slot)
+            return;
+        ProfilePictureStore.Delete(_vm.PlatformService, slot.ImagePath);
+        slot.ImagePath = null;
     }
 
     private async void OnUserNameLostFocus(object? sender, RoutedEventArgs e)
@@ -2379,6 +2445,18 @@ public partial class ManageWindow : Window
             log.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Error, "Developer test of the error screen", ex);
             ErrorReportWindow.ShowException("Developer test (Settings → Diagnostics)", ex, log, _vm.BuildCurrentConfig().Settings, _vm.PlatformService, force: true);
         }
+    }
+
+    /// <summary>Developer mode: raises a test exception and reports it straight to the GitHub page (a pre-filled issue opens in the browser).</summary>
+    private async void OnReportTestExceptionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.CrashLogService is not { } log)
+            return;
+        Exception? caught = null;
+        try { TestFailure.Throw(); }
+        catch (Exception ex) { caught = ex; }
+        log.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Error, "Developer test report sent to GitHub", caught);
+        _vm.StatusMessage = await ErrorReportWindow.SendToGitHubAsync("Developer test (Settings → Diagnostics)", caught, log.ReadLogTail(60), "Test report from the --dev button.", log, this);
     }
 
     private static class TestFailure

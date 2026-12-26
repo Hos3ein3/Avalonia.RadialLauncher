@@ -26,8 +26,8 @@
     <StackPanel Spacing="12">
       <!-- Top Search Bar -->
       <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <Button x:Name="BackButton"
-                Grid.Column="0"
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="BackButton"
                 IsVisible="False"
                 MinWidth="40"
                 MinHeight="40"
@@ -35,6 +35,8 @@
                 Click="OnBackClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="14" Height="14" />
         </Button>
+          <controls:ProfileCornerButton ButtonSize="40" />
+        </StackPanel>
         <PathIcon x:Name="SpotlightSearchIcon" Grid.Column="1"
                   Data="{x:Static controls:BuiltInIcons.SearchIcon}"
                   Width="18"
@@ -58,15 +60,17 @@
                 Background="{DynamicResource ThemeCardBrush}">
           <TextBlock x:Name="TimerBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeAccentBrush}" />
         </Border>
-        <Button x:Name="SpotlightManageBtn" Grid.Column="4" MinWidth="40" MinHeight="40" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="SpotlightManageBtn" MinWidth="40" MinHeight="40" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="14" Height="14" />
         </Button>
-        <Button x:Name="SpotlightSettingsBtn" Grid.Column="5" MinWidth="40" MinHeight="40" ToolTip.Tip="Settings" Click="OnSettingsClicked">
+        </StackPanel>
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="SpotlightSettingsBtn" MinWidth="40" MinHeight="40" ToolTip.Tip="Settings" Click="OnSettingsClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="14" Height="14" />
         </Button>
-        <Button x:Name="SpotlightCloseBtn" Grid.Column="6" MinWidth="40" MinHeight="40" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
-          <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
-        </Button>
+          <controls:HeaderActionsBar IncludeProfile="False" ButtonSize="40" Radius="8" IconSize="14" />
+        </StackPanel>
       </Grid>
 
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">

@@ -119,11 +119,10 @@ public partial class SpotlightMenuWindow : Window
             var utility = _vm.Settings.SpotlightShowUtilityButtons;
             SpotlightManageBtn.IsVisible = utility;
             SpotlightSettingsBtn.IsVisible = utility;
-            SpotlightCloseBtn.IsVisible = utility;
         }
         _clockTimer?.Stop();
         ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
-        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 15.0);
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 15.0, format: _vm?.Settings.ClockFormat ?? ClockFormat.Full);
         RefreshResults();
         UpdateTimerBadge();
         Show();
@@ -235,7 +234,8 @@ public partial class SpotlightMenuWindow : Window
             return;
         }
 
-        Close();
+        if (!entry.Node.KeepsMenuOpen())
+            Close();
         AppLaunchRequested?.Invoke(entry.Node);
     }
 

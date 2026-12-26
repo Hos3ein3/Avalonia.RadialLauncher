@@ -86,7 +86,7 @@ public partial class CarouselMenuWindow : Window
             WindowFocusHelper.ConfigureWindowBlur(this, SurfaceBorder, _vm.Settings, _capabilities, fullScreenBlurBackdrop: true);
             _clockTimer?.Stop();
             ProfileBadgeText.Text = $"Profile: {_vm.ActiveProfileName}";
-            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0);
+            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0, format: _vm.Settings.ClockFormat);
         }
 
         Rebuild();
@@ -161,8 +161,9 @@ public partial class CarouselMenuWindow : Window
         var s = _vm.Settings;
 
         BackButton.IsEnabled = _vm.CanGoBack;
+        BackButton.IsVisible = _vm.CanGoBack;            // no Back button on the Home screen
         var buttons = s.ClassicShowHeaderButtons; // header buttons follow the shared header-button preference
-        ManageBtn.IsVisible = SettingsBtn.IsVisible = CloseBtn.IsVisible = buttons;
+        ManageBtn.IsVisible = SettingsBtn.IsVisible = buttons;
 
         var current = _vm.OpenRingCategories.Count > 0 ? _vm.OpenRingCategories[^1] : null;
         TitleText.Text = _vm.OpenRingCategories.Count <= 1 || current is null || string.IsNullOrWhiteSpace(current.Name)
@@ -440,6 +441,8 @@ public partial class CarouselMenuWindow : Window
         PlayClick();
         if (node.Type == MenuNodeType.Category)
             _vm.OpenCategory(node);
+        else if (node.KeepsMenuOpen())
+            AppLaunchRequested?.Invoke(node);
         else
             AnimatedClose(() => AppLaunchRequested?.Invoke(node));
     }

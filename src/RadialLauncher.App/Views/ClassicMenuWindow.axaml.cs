@@ -63,7 +63,7 @@ public partial class ClassicMenuWindow : Window
             : 1.0;
         _clockTimer?.Stop();
         ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
-        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 16.0);
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 16.0, format: _vm?.Settings.ClockFormat ?? ClockFormat.Full);
         RebuildItems();
         if (_vm is not null)
         {
@@ -117,11 +117,12 @@ public partial class ClassicMenuWindow : Window
             return;
 
         BackButton.IsEnabled = _vm.CanGoBack;
+        BackButton.IsVisible = _vm.CanGoBack;            // no Back button on the Home screen
         BreadcrumbScroll.IsVisible = _vm.Settings.ClassicShowBreadcrumbs;
         SearchBox.IsVisible = _vm.Settings.ClassicShowSearchBox;
         ContentRoot.Margin = new Thickness(Math.Clamp(_vm.Settings.ClassicContentMarginPx, 0, 60));
         HeaderBorder.CornerRadius = new CornerRadius(Math.Clamp(_vm.Settings.ClassicHeaderCornerRadiusPx, 0, 28));
-        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.ClassicShowHeaderButtons;
+        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = _vm.Settings.ClassicShowHeaderButtons;
 
         BreadcrumbPanel.Children.Clear();
         for (var i = 0; i < _vm.OpenRingCategories.Count; i++)
@@ -370,7 +371,8 @@ public partial class ClassicMenuWindow : Window
         }
         else
         {
-            Close();
+            if (!node.KeepsMenuOpen())
+                Close();
             AppLaunchRequested?.Invoke(node);
         }
     }

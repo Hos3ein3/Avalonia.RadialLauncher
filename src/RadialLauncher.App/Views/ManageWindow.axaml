@@ -314,6 +314,20 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                      <StackPanel Spacing="8" Margin="0,10,0,0">
+                        <TextBlock Text="Date &amp; time look" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                                   Text="Turn Date &amp; time on above, and choose which themes show it with 'In this theme'. Pick how it is written and how big it is." />
+                        <ComboBox ItemsSource="{Binding ClockFormatItems}" SelectedItem="{Binding SelectedClockFormat, Mode=TwoWay}" MinHeight="40" HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:ClockFormatItem">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{Binding ClockScalePercent, StringFormat='Clock size ({0}%)'}" />
+                        <Slider Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding ClockScalePercent, Mode=TwoWay}" IsEnabled="{Binding ShowDateAndTime}" />
+                      </StackPanel>
                     </StackPanel>
                   </Expander>
                   <StackPanel Spacing="8" IsVisible="{Binding IsSelectedSystemPlaceholder}">
@@ -1228,20 +1242,6 @@
                                   <TextBlock Grid.Row="1" Text="{Binding CornerRadiusPx, StringFormat='Roundness ({0} px)'}" VerticalAlignment="Center" />
                                   <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="2" Value="{Binding CornerRadiusPx, Mode=TwoWay}" />
                                 </Grid>
-                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                  <TextBlock Text="Startup video" VerticalAlignment="Center" />
-                                  <TextBlock Grid.Column="1" Text="{Binding StartupVideoLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
-                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeVideoClicked" MinHeight="34" />
-                                  <Button Grid.Column="3" Content="Preview" Click="OnPreviewThemeVideoClicked" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
-                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearStartupVideoCommand}" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
-                                </Grid>
-                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                  <TextBlock Text="Menu background sound" VerticalAlignment="Center" />
-                                  <TextBlock Grid.Column="1" Text="{Binding BackgroundSoundLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
-                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeSoundClicked" MinHeight="34" />
-                                  <Button Grid.Column="3" Content="Preview" Tag="theme" Click="OnPreviewMenuSoundClicked" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
-                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearBackgroundSoundCommand}" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
-                                </Grid>
                               </StackPanel>
                             </Border>
                           </DataTemplate>
@@ -1297,20 +1297,6 @@
                                   <Slider Grid.Row="0" Grid.Column="1" Minimum="72" Maximum="280" TickFrequency="8" Value="{Binding TileSizePx, Mode=TwoWay}" />
                                   <TextBlock Grid.Row="1" Text="{Binding CornerRadiusPx, StringFormat='Roundness ({0} px)'}" VerticalAlignment="Center" />
                                   <Slider Grid.Row="1" Grid.Column="1" Minimum="0" Maximum="40" TickFrequency="2" Value="{Binding CornerRadiusPx, Mode=TwoWay}" />
-                                </Grid>
-                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                  <TextBlock Text="Startup video" VerticalAlignment="Center" />
-                                  <TextBlock Grid.Column="1" Text="{Binding StartupVideoLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
-                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeVideoClicked" MinHeight="34" />
-                                  <Button Grid.Column="3" Content="Preview" Click="OnPreviewThemeVideoClicked" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
-                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearStartupVideoCommand}" IsEnabled="{Binding HasStartupVideo}" MinHeight="34" />
-                                </Grid>
-                                <Grid ColumnDefinitions="170,*,Auto,Auto,Auto" ColumnSpacing="8">
-                                  <TextBlock Text="Menu background sound" VerticalAlignment="Center" />
-                                  <TextBlock Grid.Column="1" Text="{Binding BackgroundSoundLabel}" VerticalAlignment="Center" Opacity="0.75" TextTrimming="CharacterEllipsis" />
-                                  <Button Grid.Column="2" Content="Upload…" Click="OnChooseThemeSoundClicked" MinHeight="34" />
-                                  <Button Grid.Column="3" Content="Preview" Tag="theme" Click="OnPreviewMenuSoundClicked" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
-                                  <Button Grid.Column="4" Content="Clear" Command="{Binding ClearBackgroundSoundCommand}" IsEnabled="{Binding HasBackgroundSound}" MinHeight="34" />
                                 </Grid>
                               </StackPanel>
                             </Border>
@@ -1553,17 +1539,50 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:UserProfileItemViewModel">
                           <Border Classes="card" Margin="0,0,0,10">
-                            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-                              <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBox Text="{Binding Name, Mode=TwoWay}" MinHeight="38" LostFocus="OnUserNameLostFocus" />
-                                <TextBlock Text="In use now" IsVisible="{Binding IsActive}" Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                              <StackPanel Grid.Column="0" Spacing="4" Width="96">
+                                <Border Width="72" Height="72" CornerRadius="36" ClipToBounds="True" HorizontalAlignment="Center" Background="{DynamicResource ThemeAccentBrush}">
+                                  <Grid>
+                                    <TextBlock Text="{Binding Initials}" IsVisible="{Binding NoPicture}" FontSize="26" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="UniformToFill" />
+                                  </Grid>
+                                </Border>
+                                <Button Content="Change picture…" Click="OnChooseUserPictureClicked" MinHeight="32" HorizontalAlignment="Stretch" ToolTip.Tip="Choose a built-in picture or upload your own" />
+                                <Button Content="Remove" IsVisible="{Binding HasPicture}" MinHeight="30" HorizontalAlignment="Stretch"
+                                        Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ClearUserPictureCommand}" CommandParameter="{Binding}" />
                               </StackPanel>
-                              <Button Grid.Column="1" Content="Switch to this user" IsEnabled="{Binding CanSwitch}" MinHeight="38" Classes="accent"
-                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SwitchUserCommand}" CommandParameter="{Binding}" />
-                              <Button Grid.Column="3" Content="Copy" MinHeight="38"
-                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DuplicateUserCommand}" CommandParameter="{Binding}" />
-                              <Button Grid.Column="4" Content="Delete" IsEnabled="{Binding CanSwitch}" MinHeight="38"
-                                      Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DeleteUserCommand}" CommandParameter="{Binding}" />
+                              <StackPanel Grid.Column="1" Spacing="8">
+                                <!-- name and the buttons: one row, aligned at the top -->
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                  <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBox Text="{Binding Name, Mode=TwoWay}" MinHeight="38" LostFocus="OnUserNameLostFocus" />
+                                    <TextBlock Text="In use now" IsVisible="{Binding IsActive}" Foreground="{DynamicResource ThemeAccentBrush}" FontSize="12" FontWeight="SemiBold" />
+                                  </StackPanel>
+                                  <Button Grid.Column="1" Content="Switch to this user" IsEnabled="{Binding CanSwitch}" MinHeight="38" VerticalAlignment="Top" Classes="accent"
+                                          Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).SwitchUserCommand}" CommandParameter="{Binding}" />
+                                  <Button Grid.Column="2" Content="Copy" MinHeight="38" VerticalAlignment="Top"
+                                          Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DuplicateUserCommand}" CommandParameter="{Binding}" />
+                                  <Button Grid.Column="3" Content="Delete" IsEnabled="{Binding CanSwitch}" MinHeight="38" VerticalAlignment="Top"
+                                          Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).DeleteUserCommand}" CommandParameter="{Binding}" />
+                                </Grid>
+                                <!-- what changes when switching to this user -->
+                                <StackPanel Spacing="4">
+                                  <TextBlock Text="When switching to this user" FontSize="11" Opacity="0.7" />
+                                  <ComboBox ItemsSource="{x:Static vm:UserProfileItemViewModel.ScopeOptions}" SelectedIndex="{Binding ScopeIndex, Mode=TwoWay}" MinHeight="36" HorizontalAlignment="Stretch" />
+                                  <WrapPanel IsVisible="{Binding ShowCustomParts}">
+                                    <CheckBox Content="Menu" IsChecked="{Binding OwnMenu, Mode=TwoWay}" Margin="0,0,12,0" />
+                                    <CheckBox Content="Menu style" IsChecked="{Binding OwnMenuStyle, Mode=TwoWay}" Margin="0,0,12,0" />
+                                    <CheckBox Content="Colours" IsChecked="{Binding OwnColors, Mode=TwoWay}" Margin="0,0,12,0" />
+                                    <CheckBox Content="Sounds &amp; startup" IsChecked="{Binding OwnSounds, Mode=TwoWay}" Margin="0,0,12,0" />
+                                    <CheckBox Content="Controller" IsChecked="{Binding OwnController, Mode=TwoWay}" Margin="0,0,12,0" />
+                                    <CheckBox Content="Games" IsChecked="{Binding OwnGames, Mode=TwoWay}" />
+                                  </WrapPanel>
+                                  <StackPanel IsVisible="{Binding ShowBase}" Spacing="2">
+                                    <TextBlock Text="Everything else is shared with" FontSize="11" Opacity="0.7" />
+                                    <ComboBox ItemsSource="{Binding BaseOptions}" SelectedItem="{Binding SelectedBase, Mode=TwoWay}" MinHeight="34" HorizontalAlignment="Stretch" />
+                                  </StackPanel>
+                                </StackPanel>
+                              </StackPanel>
                             </Grid>
                           </Border>
                         </DataTemplate>
@@ -1581,7 +1600,7 @@
                 <StackPanel Spacing="8">
                   <TextBlock Text="What a context-aware profile may change" FontSize="17" FontWeight="SemiBold" />
                   <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
-                             Text="For example a Night time profile can darken the theme without swapping your menu. These profiles belong to the user profile in use and never switch the user." />
+                             Text="For example a Night time profile can darken the theme without swapping your menu, or two people can share one menu but each get their own menu style. Each profile can follow these two switches or decide for itself below. These profiles belong to the user profile in use and never switch the user." />
                   <CheckBox Content="Let context-aware profiles change the menu layout" IsChecked="{Binding ContextProfilesChangeMenu, Mode=TwoWay}" MinHeight="40" />
                   <CheckBox Content="Let context-aware profiles change the theme and accent color" IsChecked="{Binding ContextProfilesChangeTheme, Mode=TwoWay}" MinHeight="40" />
                 </StackPanel>
@@ -1719,6 +1738,31 @@
                                 </ItemsControl.ItemTemplate>
                               </ItemsControl>
 
+                              <!-- What this profile changes, its menu style and its picture -->
+                              <Border Padding="8" CornerRadius="8" Background="{DynamicResource ThemeCardBrush}" Margin="0,6,0,0">
+                                <StackPanel Spacing="8">
+                                  <TextBlock Text="Same menu, different look? Choose what this profile changes." FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+                                  <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+                                    <TextBlock Grid.Row="0" Text="Swap the menu layout" VerticalAlignment="Center" FontSize="12" />
+                                    <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileChangeOptions}" SelectedItem="{Binding SelectedChangeMenu, Mode=TwoWay}" MinHeight="36" HorizontalAlignment="Stretch" />
+                                    <TextBlock Grid.Row="1" Text="Change the look" VerticalAlignment="Center" FontSize="12" />
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileChangeOptions}" SelectedItem="{Binding SelectedChangeTheme, Mode=TwoWay}" MinHeight="36" HorizontalAlignment="Stretch" />
+                                    <TextBlock Grid.Row="2" Text="Menu style (theme)" VerticalAlignment="Center" FontSize="12" />
+                                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ProfileMenuStyleOptions}" SelectedItem="{Binding SelectedMenuStyle, Mode=TwoWay}" MinHeight="36" HorizontalAlignment="Stretch" />
+                                  </Grid>
+                                  <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Border Width="44" Height="44" CornerRadius="22" ClipToBounds="True" Background="{DynamicResource ThemeAccentBrush}">
+                                      <Grid>
+                                        <TextBlock Text="{Binding Initials}" IsVisible="{Binding NoPicture}" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="UniformToFill" />
+                                      </Grid>
+                                    </Border>
+                                    <Button Content="Change picture…" Click="OnChooseProfilePictureClicked" MinHeight="36" />
+                                    <Button Content="Remove picture" Click="OnClearProfilePictureClicked" IsVisible="{Binding HasPicture}" MinHeight="36" />
+                                  </StackPanel>
+                                </StackPanel>
+                              </Border>
+
                               <!-- Per-profile activation splash image & sound -->
                               <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,4,0,0">
                                 <StackPanel Grid.Column="0" Spacing="4">
@@ -1768,6 +1812,16 @@
                 </StackPanel>
               </Border>
 
+              <!-- Profile at startup -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Profile at startup" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                             Text="Off: RadialLauncher starts with the profile used last time. On: it shows the profile page when it starts and asks who is using it (the page matches your menu style; with only one profile it is skipped)." />
+                  <CheckBox Content="Ask who is using RadialLauncher every time it starts" IsChecked="{Binding AskForProfileAtStartup, Mode=TwoWay}" MinHeight="44" />
+                </StackPanel>
+              </Border>
+
               <!-- Navigation sound (on / off here; the sound itself is chosen per theme) -->
               <Border Classes="card">
                 <StackPanel Spacing="12">
@@ -1775,6 +1829,16 @@
                   <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
                              Text="A short sound when you move between icons and when you choose one. Switch it on or off here; choose which sound each theme uses (with a preview) at the end of that theme's tab in Settings → Themes." />
                   <CheckBox Content="Play a sound when moving between icons and choosing" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="44" />
+                </StackPanel>
+              </Border>
+
+              <!-- Built-in (virtual) keyboard on / off; the buttons that open it are set per controller in Input & Controls -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Built-in keyboard" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                             Text="RadialLauncher's own on-screen keyboard, for typing with a controller (for example in Settings or a sign-in window). Switch it on or off here; set the controller buttons that open it at the bottom of Settings → Input &amp; Controls." />
+                  <CheckBox Content="Enable the built-in keyboard" IsChecked="{Binding EnableOnScreenKeyboard, Mode=TwoWay}" MinHeight="44" />
                 </StackPanel>
               </Border>
 
@@ -1803,19 +1867,6 @@
                   <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
                              Text="When you open an app from the menu, a full-screen loading page in the look of the current theme is shown while the app starts. RadialLauncher watches the running programs and their memory and hides the page as soon as the app appears. Backspace, Escape or the controller's back button hides it at any time." />
                   <CheckBox Content="Show a loading screen while an app starts" IsChecked="{Binding ShowLoadingScreen, Mode=TwoWay}" MinHeight="44" />
-                  <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowLoadingScreen}">
-                    <TextBlock Grid.Column="0" Text="Loading screen" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Spacing="4">
-                      <ComboBox ItemsSource="{Binding LoadingScreenChoices}" SelectedItem="{Binding SelectedLoadingScreen, Mode=TwoWay}" MinHeight="44" HorizontalAlignment="Stretch">
-                        <ComboBox.ItemTemplate>
-                          <DataTemplate x:DataType="models:SplashAnimationInfo">
-                            <TextBlock Text="{Binding Name}" />
-                          </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                      </ComboBox>
-                      <TextBlock Text="{Binding SelectedLoadingScreen.Description}" Opacity="0.65" FontSize="11.5" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Grid>
                   <Grid ColumnDefinitions="210,*" ColumnSpacing="14" IsEnabled="{Binding ShowLoadingScreen}">
                     <TextBlock Grid.Column="0" Text="{Binding LoadingScreenSeconds, StringFormat='Hide after at most ({0} s)'}" VerticalAlignment="Center" />
                     <Slider Grid.Column="1" Minimum="3" Maximum="120" TickFrequency="1" Value="{Binding LoadingScreenSeconds, Mode=TwoWay}" />
@@ -1882,12 +1933,6 @@
 
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="Built-in categories" VerticalAlignment="Center" />
                     <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Opacity="0.85" Text="Power, Media, Recent, Running apps, Timer, Present / Focus, Devices, Games and Task manager are now switched on or off, and chosen per theme, in the Menu editor (Built-in categories)." />
-                    <TextBlock Grid.Row="9" Grid.Column="0" Text="Show date and time" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="9" Grid.Column="1" Content="Show live system date and time in all menu styles" IsChecked="{Binding ShowDateAndTime, Mode=TwoWay}" MinHeight="48" />
-
-                    <TextBlock Grid.Row="10" Grid.Column="0" Text="{Binding ClockScalePercent, StringFormat='Clock scale ({0}%)'}" VerticalAlignment="Center" />
-                    <Slider Grid.Row="10" Grid.Column="1" Minimum="50" Maximum="250" TickFrequency="10" Value="{Binding ClockScalePercent, Mode=TwoWay}" IsEnabled="{Binding ShowDateAndTime}" />
-
                     <TextBlock Grid.Row="11" Grid.Column="0" Text="Show in taskbar" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="11" Grid.Column="1" Content="Show RadialLauncher in the OS taskbar / Dock (Windows/Linux/macOS)" IsChecked="{Binding ShowInTaskbar, Mode=TwoWay}" MinHeight="48" />
 
@@ -1928,84 +1973,6 @@
                                  Text="Hold these buttons together to send the controller to the floating control (D-pad moves, confirm presses, bumpers switch tabs) and again to give it back. None = mouse and touch only." />
                     </StackPanel>
                   </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card: Game library -->
-              <Border Classes="card">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Game Library" FontSize="17" FontWeight="SemiBold" />
-                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
-                             Text="Adds a Games category to the menu with the games installed through your launchers. Scan each launcher you use, then edit anything you like: name, command, cover picture, or hide a game. Edited games are left alone by later scans." />
-                  <CheckBox Content="Show the Games category in the menu (move it in the Menu editor)" IsChecked="{Binding ShowGameLibrary, Mode=TwoWay}" MinHeight="44" />
-                  <CheckBox Content="Games per launcher: put each launcher's games in its own folder (Steam, Heroic, Lutris ...)" IsChecked="{Binding GameLibraryFolderPerLauncher, Mode=TwoWay}" IsEnabled="{Binding ShowGameLibrary}" Margin="24,0,0,0" MinHeight="40" />
-
-                  <StackPanel Spacing="10" IsEnabled="{Binding ShowGameLibrary}">
-                    <ItemsControl ItemsSource="{Binding GameSourceButtons}">
-                      <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                          <WrapPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                      </ItemsControl.ItemsPanel>
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:GameSourceButton">
-                          <Button Content="{Binding Label, StringFormat='Scan {0}'}"
-                                  Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ScanGameSourceCommand}"
-                                  CommandParameter="{Binding Key}"
-                                  IsEnabled="{Binding !$parent[Window].((vm:ManageViewModel)DataContext).IsScanningGames}"
-                                  MinHeight="40" Margin="0,0,8,8" />
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <WrapPanel Orientation="Horizontal">
-                      <Button Content="Scan all libraries" Command="{Binding ScanAllGamesCommand}" IsEnabled="{Binding !IsScanningGames}" Classes="accent" MinHeight="40" Margin="0,0,8,8" />
-                      <Button Content="Add a game by hand" Command="{Binding AddGameCommand}" MinHeight="40" Margin="0,0,8,8" />
-                      <Button Content="Download covers (SteamGridDB)" Command="{Binding FetchGameArtworkCommand}" IsEnabled="{Binding !IsScanningGames}" MinHeight="40" Margin="0,0,8,8" />
-                    </WrapPanel>
-                    <TextBlock Text="{Binding GameLibraryStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding GameLibraryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-                    <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
-                      <TextBlock Grid.Column="0" Text="SteamGridDB API key" VerticalAlignment="Center" />
-                      <TextBox Grid.Column="1" Text="{Binding SteamGridDbApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="optional, from steamgriddb.com/profile/preferences/api" />
-                    </Grid>
-                    <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11.5"
-                               Text="Steam games automatically use the covers Steam already has, including the ones the SteamGridDB plugin for Decky Loader saves. With an API key, 'Download covers' fetches covers for every game that has none (only the game name or Steam id is sent to steamgriddb.com)." />
-
-                    <TextBlock Text="Your games" FontWeight="SemiBold" Margin="0,6,0,0" IsVisible="{Binding HasGameEntries}" />
-                    <ItemsControl ItemsSource="{Binding GameLibraryEntries}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:GameEntryViewModel">
-                          <Border Padding="10" Margin="0,0,0,8" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                              <Border Grid.Column="0" Width="54" Height="72" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource ThemeSurfaceBrush}" VerticalAlignment="Top">
-                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                              </Border>
-                              <StackPanel Grid.Column="1" Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                  <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" Watermark="Name" MinHeight="36" />
-                                  <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:GameEntryViewModel.LaunchTypeOptions}" SelectedItem="{Binding LaunchType, Mode=TwoWay}" MinHeight="36" MinWidth="150" />
-                                  <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" Opacity="0.7" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBox Text="{Binding Command, Mode=TwoWay}" Watermark="Command, path or address (steam://rungameid/…)" MinHeight="36" />
-                                <TextBox Text="{Binding Arguments, Mode=TwoWay}" Watermark="Arguments (optional)" MinHeight="36" />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                  <TextBox Grid.Column="0" Text="{Binding ArtworkPath, Mode=TwoWay}" Watermark="Cover picture (PNG / JPG)" MinHeight="36" />
-                                  <Button Grid.Column="1" Content="Pick…" Click="OnPickGameArtworkClicked" MinHeight="36" />
-                                </Grid>
-                              </StackPanel>
-                              <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Top">
-                                <CheckBox Content="Hide" IsChecked="{Binding Hidden, Mode=TwoWay}" />
-                                <Button Content="Delete"
-                                        Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).RemoveGameCommand}"
-                                        CommandParameter="{Binding}"
-                                        MinHeight="36" />
-                              </StackPanel>
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
                 </StackPanel>
               </Border>
 
@@ -2113,12 +2080,90 @@
               </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Game-Safe Mode">
+            <TabItem Header="Game Settings">
               <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
                 <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
+              <!-- Card: Game library -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Game Library" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                             Text="Adds a Games category to the menu with the games installed through your launchers. Scan each launcher you use, then edit anything you like: name, command, cover picture, or hide a game. Edited games are left alone by later scans." />
+                  <CheckBox Content="Show the Games category in the menu (move it in the Menu editor)" IsChecked="{Binding ShowGameLibrary, Mode=TwoWay}" MinHeight="44" />
+                  <CheckBox Content="Games per launcher: put each launcher's games in its own folder (Steam, Heroic, Lutris ...)" IsChecked="{Binding GameLibraryFolderPerLauncher, Mode=TwoWay}" IsEnabled="{Binding ShowGameLibrary}" Margin="24,0,0,0" MinHeight="40" />
+
+                  <StackPanel Spacing="10" IsEnabled="{Binding ShowGameLibrary}">
+                    <ItemsControl ItemsSource="{Binding GameSourceButtons}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameSourceButton">
+                          <Button Content="{Binding Label, StringFormat='Scan {0}'}"
+                                  Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).ScanGameSourceCommand}"
+                                  CommandParameter="{Binding Key}"
+                                  IsEnabled="{Binding !$parent[Window].((vm:ManageViewModel)DataContext).IsScanningGames}"
+                                  MinHeight="40" Margin="0,0,8,8" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Content="Scan all libraries" Command="{Binding ScanAllGamesCommand}" IsEnabled="{Binding !IsScanningGames}" Classes="accent" MinHeight="40" Margin="0,0,8,8" />
+                      <Button Content="Add a game by hand" Command="{Binding AddGameCommand}" MinHeight="40" Margin="0,0,8,8" />
+                      <Button Content="Download covers (SteamGridDB)" Command="{Binding FetchGameArtworkCommand}" IsEnabled="{Binding !IsScanningGames}" MinHeight="40" Margin="0,0,8,8" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding GameLibraryStatus}" TextWrapping="Wrap" FontWeight="SemiBold" IsVisible="{Binding GameLibraryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                    <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                      <TextBlock Grid.Column="0" Text="SteamGridDB API key" VerticalAlignment="Center" />
+                      <TextBox Grid.Column="1" Text="{Binding SteamGridDbApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="optional, from steamgriddb.com/profile/preferences/api" />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11.5"
+                               Text="Steam games automatically use the covers Steam already has, including the ones the SteamGridDB plugin for Decky Loader saves. With an API key, 'Download covers' fetches covers for every game that has none (only the game name or Steam id is sent to steamgriddb.com)." />
+
+                    <TextBlock Text="Your games" FontWeight="SemiBold" Margin="0,6,0,0" IsVisible="{Binding HasGameEntries}" />
+                    <ItemsControl ItemsSource="{Binding GameLibraryEntries}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:GameEntryViewModel">
+                          <Border Padding="10" Margin="0,0,0,8" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource ThemeBorderBrush}" Background="{DynamicResource ThemeCardBrush}">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                              <Border Grid.Column="0" Width="54" Height="72" CornerRadius="6" ClipToBounds="True" Background="{DynamicResource ThemeSurfaceBrush}" VerticalAlignment="Top">
+                                <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                              </Border>
+                              <StackPanel Grid.Column="1" Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                  <TextBox Grid.Column="0" Text="{Binding Name, Mode=TwoWay}" Watermark="Name" MinHeight="36" />
+                                  <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:GameEntryViewModel.LaunchTypeOptions}" SelectedItem="{Binding LaunchType, Mode=TwoWay}" MinHeight="36" MinWidth="150" />
+                                  <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" Opacity="0.7" VerticalAlignment="Center" />
+                                </Grid>
+                                <TextBox Text="{Binding Command, Mode=TwoWay}" Watermark="Command, path or address (steam://rungameid/…)" MinHeight="36" />
+                                <TextBox Text="{Binding Arguments, Mode=TwoWay}" Watermark="Arguments (optional)" MinHeight="36" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                  <TextBox Grid.Column="0" Text="{Binding ArtworkPath, Mode=TwoWay}" Watermark="Cover picture (PNG / JPG)" MinHeight="36" />
+                                  <Button Grid.Column="1" Content="Pick…" Click="OnPickGameArtworkClicked" MinHeight="36" />
+                                </Grid>
+                              </StackPanel>
+                              <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Top">
+                                <CheckBox Content="Hide" IsChecked="{Binding Hidden, Mode=TwoWay}" />
+                                <Button Content="Delete"
+                                        Command="{Binding $parent[Window].((vm:ManageViewModel)DataContext).RemoveGameCommand}"
+                                        CommandParameter="{Binding}"
+                                        MinHeight="36" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
                   <Border Classes="card">
                     <StackPanel Spacing="14">
-                      <TextBlock Text="Game-Safe Mode (Anti-Cheat Compatibility)" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Game-safe mode (anti-cheat compatibility)" FontSize="17" FontWeight="SemiBold" />
                       <TextBlock Text="Games on this list (such as EA FC / FIFA with EA Javelin anticheat) are handled using documented OS window APIs only — zero DLL injection, zero global hooks, and zero synthetic input."
                                  Opacity="0.82"
                                  TextWrapping="Wrap"
@@ -2552,13 +2597,6 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </StackPanel>
-              </ScrollViewer>
-            </TabItem>
-
-            <TabItem Header="{x:Static res:AppStrings.DeveloperPublishTab}" IsVisible="{Binding IsDevLaunch}">
-              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
-                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
                   <Border Classes="card">
                     <StackPanel Spacing="14">
                       <TextBlock Text="Crash Logs &amp; Diagnostics" FontSize="17" FontWeight="SemiBold" />
@@ -2573,7 +2611,8 @@
                           <Button Content="Export diagnostics (zip)" Click="OnExportDiagnosticsClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Send diagnostics to the developer" Click="OnSendDiagnosticsClicked" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clean up old logs" Click="OnPruneLogsClicked" MinHeight="40" Margin="0,0,8,4" />
-                          <Button Content="Test the error screen (--dev)" Click="OnTestErrorScreenClicked" IsVisible="{Binding IsDevLogsVisible}" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Report a test exception to GitHub (--dev)" Click="OnReportTestExceptionClicked" IsVisible="{Binding IsDevCommandLaunch}" Background="#DC2626" Foreground="White" FontWeight="SemiBold" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Test the error screen (--dev)" Click="OnTestErrorScreenClicked" IsVisible="{Binding IsDevCommandLaunch}" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clear logs" Command="{Binding ClearLogsCommand}" MinHeight="40" Margin="0,0,0,4" />
                         </WrapPanel>
                       </Grid>
@@ -2581,6 +2620,13 @@
                                  Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="{x:Static res:AppStrings.DeveloperPublishTab}" IsVisible="{Binding IsDevLaunch}">
+              <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled" IsScrollInertiaEnabled="True" Background="Transparent">
+                <StackPanel Spacing="16" MaxWidth="740" Margin="4,8,18,48">
 
                   <Border Classes="card">
                     <StackPanel Spacing="14">
@@ -2636,26 +2682,8 @@
                             IsEnabled="{Binding EnableGamepad}"
                             Margin="24,0,0,0"
                             MinHeight="38" />
-                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10" IsEnabled="{Binding EnableGamepad}">
-                    <TextBlock Grid.Column="0" Text="Controller menu chord" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding ChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
-                      <TextBlock Text="+" VerticalAlignment="Center" />
-                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding ChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
-                    </StackPanel>
-                  </Grid>
-                  <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10" IsEnabled="{Binding EnableGamepad}">
-                    <TextBlock Grid.Column="0" Text="Virtual keyboard chord" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding OskChordButton1, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
-                      <TextBlock Text="+" VerticalAlignment="Center" />
-                      <ComboBox ItemsSource="{Binding ChordButtonOptions}" SelectedItem="{Binding OskChordButton2, Mode=TwoWay}" MinWidth="190" MinHeight="36" />
-                    </StackPanel>
-                  </Grid>
                   <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
-                             Text="Hold these two buttons together to open or close the on-screen keyboard from anywhere, like Steam's PS + X: for example Share + Y. Pick None for both to turn it off. Button names follow the selected controller profile." />
-                  <TextBlock Margin="24,0,0,0" FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
-                             Text="Button names follow the selected controller profile. Pick two buttons to hold together, one button, or None to disable the chord (a button mapped to Open Menu in the controller mapper still works)." />
+                             Text="The buttons that open the menu and the built-in keyboard are set per controller at the bottom of this page." />
                   <Grid ColumnDefinitions="210,*" Margin="24,0,0,0" ColumnSpacing="10">
                     <TextBlock Grid.Column="0" Text="{Binding InputHintsScalePercent, StringFormat='Button hints size ({0}%, 0 = hidden)'}" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <Slider Grid.Column="1" Minimum="0" Maximum="300" TickFrequency="10" Value="{Binding InputHintsScalePercent, Mode=TwoWay}" />
@@ -2763,6 +2791,7 @@
                       </Grid>
                     </StackPanel>
                   </Border>
+              <controls:ControllerChordsPanel x:Name="ControllerChordsPanelView" />
                   </StackPanel>
                 </TabItem>
 
@@ -2987,6 +3016,11 @@
                                 HorizontalContentAlignment="Stretch"
                                 VerticalContentAlignment="Stretch" />
               </Grid>
+              <!-- Date & time badge, written the way the chosen format says -->
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" Padding="10,5" CornerRadius="10"
+                      IsHitTestVisible="False" IsVisible="{Binding PreviewClockVisible}" Background="#B0000000">
+                <TextBlock Text="{Binding PreviewClockText}" FontSize="{Binding PreviewClockFontSize}" FontWeight="SemiBold" Foreground="White" />
+              </Border>
             </Grid>
           </Border>
         </DockPanel>

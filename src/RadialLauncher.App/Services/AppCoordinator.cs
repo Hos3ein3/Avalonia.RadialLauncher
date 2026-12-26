@@ -169,7 +169,7 @@ public sealed class AppCoordinator
     // that thread (Avalonia throws, which used to end the polling loop for good): everything is posted to the UI thread first.
     private void WireGamepadEvents()
     {
-        DialogOverlay.TextInputRequested += () => Dispatcher.UIThread.Post(() => { if (_oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
+        DialogOverlay.TextInputRequested += () => Dispatcher.UIThread.Post(() => { if (_currentConfig.Settings.EnableOnScreenKeyboard && _oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
         _gamepad.StickMoved += (dx, dy) =>
         {
             if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
@@ -319,7 +319,14 @@ public sealed class AppCoordinator
     }
 
     /// <summary>True when every button of the configured open-menu chord is held and <paramref name="buttonKey"/> is one of them.</summary>
-    private bool IsOpenChordTriggered(string buttonKey) => IsChordTriggered(_currentConfig.Settings.ControllerMenuChord, buttonKey);
+    private bool IsOpenChordTriggered(string buttonKey) =>
+        IsChordTriggered(_currentConfig.Settings.MenuChordFor(_currentConfig.Settings.ActiveControllerProfileKey), buttonKey);
+
+    private bool IsOskChordTriggered(string buttonKey)
+    {
+        var s = _currentConfig.Settings;
+        return IsChordTriggered(s.OskChordFor(s.ActiveControllerProfileKey), buttonKey);
+    }
 
     private bool IsChordTriggered(string? chord, string buttonKey)
     {
@@ -723,7 +730,7 @@ public sealed class AppCoordinator
         // The virtual keyboard owns the controller while it is open (it types into whatever has the focus, e.g. a Settings text box).
         if (_oskWindow is { IsVisible: true })
         {
-            if (IsChordTriggered(settings.OskToggleChord, buttonKey))
+            if (IsOskChordTriggered(buttonKey))
                 ToggleOnScreenKeyboard();           // the same chord closes it again
             else
                 HandleOskButton(buttonKey);
@@ -731,7 +738,7 @@ public sealed class AppCoordinator
         }
 
         // The keyboard chord works anywhere, also on top of an open menu (for typing in Spotlight search and similar).
-        if (IsChordTriggered(settings.OskToggleChord, buttonKey))
+        if (settings.EnableOnScreenKeyboard && IsOskChordTriggered(buttonKey))
         {
             ToggleOnScreenKeyboard();
             return;
@@ -902,6 +909,9 @@ public sealed class AppCoordinator
             _oskWindow = null;
             return;
         }
+
+        if (!_currentConfig.Settings.EnableOnScreenKeyboard)
+            return;          // switched off in Settings → Features & System
 
         _oskWindow = new OnScreenKeyboardWindow(
             _syntheticInput,
@@ -1232,8 +1242,18 @@ public sealed class AppCoordinator
         _radialMenuViewModel.SetActiveProfileName(activeProfile?.Name);
         InputDeviceTracker.ActiveContextProfileName = activeProfile?.Name ?? string.Empty;
         // Settings → Profiles → Context-aware: a context profile may be allowed to change the theme and/or the menu, or neither.
-        var allowTheme = _currentConfig.Settings.ContextProfilesChangeTheme;
-        var allowMenu = _currentConfig.Settings.ContextProfilesChangeMenu;
+        // Each profile can decide for itself (Settings → Profiles → Context-aware): change the menu layout, and/or the look incl. the menu style.
+        var effects = ProfileEffects.Resolve(_currentConfig.Settings, activeProfile);
+        var allowTheme = effects.ChangeTheme;
+        var allowMenu = effects.ChangeMenu;
+        var styleBefore = _menuStyleOverride;
+        _menuStyleOverride = effects.StyleOverride;
+        _radialMenuViewModel.StyleOverride = effects.StyleOverride;
+        if (styleBefore != _menuStyleOverride)
+        {
+            ResetCachedMenuWindows();          // a different menu style needs a different window
+            ApplyNavigationSound();
+        }
         var themeProfile = allowTheme ? activeProfile : null;
         var theme = themeProfile?.ThemeOverride ?? _currentConfig.Settings.Theme;
         var accent = !string.IsNullOrWhiteSpace(themeProfile?.AccentColorHexOverride)
@@ -1469,6 +1489,11 @@ public sealed class AppCoordinator
             InputDeviceTracker.LatestSettings = settings;
             var pads = _gamepad.GetConnectedControllers();
             InputDeviceTracker.SyncConnected(_gamepad.HasConnectedController, settings.ActiveControllerProfileKey, pads);
+            // new controllers get a name and colour of their own; the menus show the ones you chose to show
+            settings.Controllers = ControllerRoster.Merge(settings.Controllers, pads);
+            InputDeviceTracker.ControllerStatuses = settings.ShowControllerStatusInMenus
+                ? ControllerRoster.Status(settings.Controllers, pads).Where(c => c.ShowInMenus && c.Connected).ToList()
+                : Array.Empty<ControllerStatus>();
             InputDeviceTracker.ActiveMapperProfileName = settings.ControllerRemap.Enabled && _remap is not null ? _remap.ActiveProfile.Name : string.Empty;
             InputDeviceTracker.ActiveMenuProfileName = _radialMenuViewModel.ActiveProfileName is { Length: > 0 } n && !string.Equals(n, "Default", StringComparison.OrdinalIgnoreCase) ? n : string.Empty;
         }
@@ -1539,7 +1564,8 @@ public sealed class AppCoordinator
             return;
         }
 
-        var effectiveStyle = _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle);
+        ResolveAndApplyActiveProfile(showPopupIfChanged: true);     // a profile may ask for another menu style, so decide it before choosing the window
+        var effectiveStyle = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
 
         if (effectiveStyle == MenuStyleMode.Windows8Tiles)
         {
@@ -1573,7 +1599,7 @@ public sealed class AppCoordinator
 
         if (effectiveStyle == MenuStyleMode.Classic)
         {
-            var reason = _currentConfig.Settings.MenuStyle == MenuStyleMode.Auto && !_capabilities.IsTransparencySupported()
+            var reason = CurrentMenuStyle == MenuStyleMode.Auto && !_capabilities.IsTransparencySupported()
                 ? "Transparency is not supported on this desktop; using Classic UI."
                 : null;
             ShowClassicMenu(reason);
@@ -1776,6 +1802,11 @@ public sealed class AppCoordinator
     private async Task ApplyConfigAsync(MenuConfig updatedConfig)
     {
         _currentConfig = updatedConfig;
+        // A different user (or reloaded setup): forget what the previous one's context-aware profile asked for, then work it out again
+        _lastActiveProfileId = null;
+        _menuStyleOverride = null;
+        _radialMenuViewModel.StyleOverride = null;
+        ResolveAndApplyActiveProfile(showPopupIfChanged: false);
         ApplyNavigationSound();
         AppStrings.SetLanguage(updatedConfig.Settings.LanguageCode);
         ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
@@ -1825,6 +1856,245 @@ public sealed class AppCoordinator
         });
     }
 
+    // ── Built-in menus: Connected devices and Profile ──
+    private static MenuNode InfoRow(string text, string icon) => new()
+    {
+        Name = text,
+        IconPath = icon,
+        Type = MenuNodeType.App,
+        IsEnabled = true,
+        AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" }      // an information row: choosing it does nothing
+    };
+
+    public static string BatteryText(string name, int? percent, bool charging) =>
+        percent is { } p ? $"{name} — {p}%{(charging ? " · charging" : string.Empty)}" : $"{name} — {(charging ? "charging" : "connected")}";
+
+    private static string BatteryIcon(int? percent, bool charging) => charging ? "builtin:battery_charging" : "builtin:battery";
+
+    /// <summary>Connected devices with their battery and charging state: this PC's battery, game controllers and other devices the OS reports.</summary>
+    private MenuNode? BuildConnectedDevicesCategory()
+    {
+        var node = new MenuNode { Name = "Connected devices", IconPath = "builtin:battery_charging", Type = MenuNodeType.Category, IsEnabled = true };
+        try
+        {
+            var snap = _services.GetService<IBatteryStatusService>()?.GetStatus();
+            if (snap is not null)
+            {
+                if (snap.LaptopBatteryPercent is { } laptop)
+                    node.Children.Add(InfoRow(BatteryText("This computer", laptop, snap.LaptopIsCharging), BatteryIcon(laptop, snap.LaptopIsCharging)));
+                foreach (var c in snap.Controllers)
+                    node.Children.Add(InfoRow(BatteryText(c.Name, c.BatteryPercent, c.IsCharging), c.IsCharging ? "builtin:battery_charging" : "builtin:games"));
+                foreach (var d in snap.Peripherals)
+                    node.Children.Add(InfoRow(BatteryText(d.Name, d.BatteryPercent, d.IsCharging), BatteryIcon(d.BatteryPercent, d.IsCharging)));
+            }
+        }
+        catch { }
+
+        if (node.Children.Count == 0)
+            node.Children.Add(InfoRow("No device reports a battery right now", "builtin:usb"));
+        return node;
+    }
+
+    private List<ProfilePickerEntry> BuildProfileEntries()
+    {
+        var entries = new List<ProfilePickerEntry>();
+        if (_userProfiles is not null)
+        {
+            foreach (var u in _userProfiles.Users)
+                entries.Add(new ProfilePickerEntry(ProfileEntryKind.User, u.Id.ToString(), u.Name, u.ImagePath, u.Id == _userProfiles.ActiveId, "User"));
+        }
+
+        var settings = _currentConfig.Settings;
+        if (_currentConfig.Profiles.Count > 0)
+        {
+            entries.Add(new ProfilePickerEntry(ProfileEntryKind.Automatic, string.Empty, "Automatic", null, settings.ActiveProfileOverrideId is null, "Chosen by context (time, gamepad, app …)"));
+            foreach (var p in _currentConfig.Profiles)
+                entries.Add(new ProfilePickerEntry(ProfileEntryKind.Look, p.Id.ToString(), p.Name, p.ImagePath, settings.ActiveProfileOverrideId == p.Id,
+                    p.MenuStyleOverride is { } st && st != MenuStyleMode.Auto ? "Look: " + ThemeMediaPanelName(st) : "Look"));
+        }
+
+        // the last card of the page: add a profile (names it with the virtual keyboard)
+        entries.Add(new ProfilePickerEntry(ProfileEntryKind.AddNew, string.Empty, "Add profile", null, false, "Create a new profile"));
+        return entries;
+    }
+
+    private static string ThemeMediaPanelName(MenuStyleMode s) => RadialLauncher.App.Controls.ThemeMediaPanel.PrettyName(s);
+
+    /// <summary>The Profile menu: choose a profile on the themed page, or pick a user / look straight from the list.</summary>
+    private MenuNode? BuildProfileCategory()
+    {
+        var node = new MenuNode { Name = "Profile", IconPath = "builtin:user", Type = MenuNodeType.Category, IsEnabled = true };
+        node.Children.Add(new MenuNode { Name = "Choose profile…", IconPath = "builtin:users", Type = MenuNodeType.App, IsEnabled = true, AppDetails = new AppItemDetails { LaunchType = LaunchType.OpenProfilePicker, Command = "page" } });
+        foreach (var e in BuildProfileEntries())
+        {
+            var hasImage = !string.IsNullOrWhiteSpace(e.ImagePath) && File.Exists(e.ImagePath);
+            node.Children.Add(new MenuNode
+            {
+                Name = e.IsActive ? e.Name + "  ●" : e.Name,
+                IconPath = hasImage ? e.ImagePath : (e.Kind == ProfileEntryKind.User ? "builtin:user" : "builtin:palette"),
+                Type = MenuNodeType.App,
+                IsEnabled = true,
+                AppDetails = new AppItemDetails
+                {
+                    LaunchType = e.Kind == ProfileEntryKind.User ? LaunchType.SwitchUser : LaunchType.SwitchContextProfile,
+                    Command = e.Id
+                }
+            });
+        }
+
+        return node;
+    }
+
+    private ProfilePickerWindow? _profilePicker;
+
+    /// <summary>Connects the Task manager / Profile / Power buttons of every menu header.</summary>
+    private void WireHeaderActions()
+    {
+        HeaderActions.Settings = () => _currentConfig.Settings;
+        HeaderActions.CurrentStyle = () => _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
+        HeaderActions.Avatar = () =>
+        {
+            var u = _userProfiles?.Users.FirstOrDefault(x => x.Id == _userProfiles.ActiveId);
+            return RadialLauncher.App.Services.ProfilePictureStore.Load(u?.ImagePath, 96);
+        };
+        HeaderActions.UserName = () => _userProfiles?.ActiveName is { Length: > 0 } name ? name : "Profile";
+        HeaderActions.Invoke = kind => Dispatcher.UIThread.Post(() => OnHeaderAction(kind));
+    }
+
+    private void OnHeaderAction(HeaderActionKind kind)
+    {
+        switch (kind)
+        {
+            case HeaderActionKind.Profile:
+                HideAllMenus();
+                ShowProfilePicker();
+                break;
+            case HeaderActionKind.TaskManager:
+                _radialMenuViewModel.OpenHeaderCategory("monitor");      // opens in the menu itself, like any folder
+                break;
+            default:
+                _radialMenuViewModel.OpenHeaderCategory("power");
+                break;
+        }
+    }
+
+
+    /// <summary>
+    /// Runs the choice made on the profile page. Returns true when something happened (a profile is being switched or added), false when the
+    /// profile in use was chosen again.
+    /// </summary>
+    private bool HandleProfileEntry(ProfilePickerEntry entry)
+    {
+        switch (entry.Kind)
+        {
+            case ProfileEntryKind.AddNew:
+                ShowAddProfileDialog();
+                return true;
+            case ProfileEntryKind.User:
+                if (!Guid.TryParse(entry.Id, out var id) || id == _userProfiles?.ActiveId)
+                    return false;
+                _ = SwitchUserFromTrayAsync(id);
+                return true;
+            default:
+                _ = SwitchContextProfileAsync(entry.Id);
+                return true;
+        }
+    }
+
+    /// <summary>
+    /// "Ask who is using RadialLauncher" (Features &amp; System): when it starts, the profile page opens first. Returns true when a profile was
+    /// switched or added (the menu is then opened by that), false when the normal start can go on.
+    /// </summary>
+    public async Task<bool> AskForProfileAtStartupAsync()
+    {
+        if (!_currentConfig.Settings.AskForProfileAtStartup || _userProfiles is null)
+            return false;
+        var choices = BuildProfileEntries().Count(e => e.Kind != ProfileEntryKind.AddNew);
+        if (choices < 2)
+            return false;                                  // nobody to choose between
+
+        var tcs = new TaskCompletionSource<bool>();
+        var changed = false;
+        var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
+        var picker = new ProfilePickerWindow(_currentConfig.Settings, style, BuildProfileEntries(), entry => changed = HandleProfileEntry(entry));
+        _profilePicker = picker;
+        picker.Closed += (_, _) => { if (ReferenceEquals(_profilePicker, picker)) _profilePicker = null; tcs.TrySetResult(changed); };
+        picker.Show();
+        return await tcs.Task;
+    }
+
+    /// <summary>Shows the "who is using this?" page in the look of the menu style in use.</summary>
+    private void ShowProfilePicker()
+    {
+        if (_profilePicker is { IsVisible: true })
+            return;
+        var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
+        var picker = new ProfilePickerWindow(_currentConfig.Settings, style, BuildProfileEntries(), entry =>
+        {
+            HandleProfileEntry(entry);
+        });
+        _profilePicker = picker;
+        picker.Closed += (_, _) => { if (ReferenceEquals(_profilePicker, picker)) _profilePicker = null; };
+        picker.Show();
+    }
+
+    /// <summary>Adding a profile from the profile page: a themed page with a name, how it should work and a picture.</summary>
+    private void ShowAddProfileDialog()
+    {
+        if (_userProfiles is null)
+            return;
+        var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
+        var page = new AddProfileWindow(_currentConfig.Settings, style, _platform, result => _ = CreateProfileAsync(result), ShowProfilePicker);
+        page.Show();
+    }
+
+    private async Task CreateProfileAsync(AddProfileResult result)
+    {
+        if (_userProfiles is null)
+            return;
+        try
+        {
+            var info = await _userProfiles.AddAsync(result.Name, _currentConfig);
+            if (result.OnlyLook)
+                await _userProfiles.SetScopeAsync(info.Id, UserSwitchScope.LookOnly, SettingParts.MenuStyle | SettingParts.Colors, _userProfiles.ActiveId);
+            var file = result.PictureFile ?? (result.DefaultPicture is { } uri ? ProfilePictureStore.ExtractDefault(_platform, uri) : null);
+            if (file is not null)
+                await _userProfiles.SetImageAsync(info.Id, file);
+            ShowToast("Profile added", $"“{info.Name}” was added.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Adding a profile failed.");
+            ShowToast("Could not add the profile", ex.Message);
+        }
+
+        ShowProfilePicker();                      // back to the profile page, now with the new profile
+    }
+
+    /// <summary>After a profile switch: the themed loading screen for a few seconds, then the menu again with the new profile's settings.</summary>
+    private async Task PlayProfileLoadingAsync(string name)
+    {
+        HideAllMenus();
+        ShowLoadingScreen(name);
+        await Task.Delay(3600);
+        HideLoadingScreen();
+        ShowRadialMenu();
+    }
+
+    /// <summary>Activates a context-aware profile by hand (empty = back to automatic). Whether it changes the menu or only the look is decided by the profile.</summary>
+    private async Task SwitchContextProfileAsync(string id)
+    {
+        Guid? target = Guid.TryParse(id, out var g) ? g : null;
+        if (target is not null && _currentConfig.Profiles.All(p => p.Id != target))
+            return;
+        _currentConfig.Settings.ActiveProfileOverrideId = target;
+        try { await _configStore.SaveAsync(_currentConfig); } catch { }
+        ResolveAndApplyActiveProfile(showPopupIfChanged: false);
+        ResetCachedMenuWindows();
+        var name = target is null ? "automatic" : _currentConfig.Profiles.First(p => p.Id == target).Name;
+        await PlayProfileLoadingAsync(target is null ? "automatic profiles" : name);
+    }
+
     private async Task SwitchUserFromTrayAsync(Guid userId)
     {
         if (_userProfiles is null)
@@ -1843,7 +2113,7 @@ public sealed class AppCoordinator
                 return;
 
             await ApplyConfigAsync(config);
-            ShowToast("User profile", $"Now using “{_userProfiles.ActiveName}”.");
+            await PlayProfileLoadingAsync(_userProfiles.ActiveName);
         }
         catch (Exception ex)
         {
@@ -1861,7 +2131,7 @@ public sealed class AppCoordinator
                 return;
 
             await Task.Delay(300);
-            if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true)
+            if (window.IsVisible && !window.IsActive && _manageWindow?.IsActive != true && DialogOverlay.Top is null)
             {
                 // User switched apps while menu was open: hide without restoring focus to the old app.
                 _suppressNextRestore = true;
@@ -1923,6 +2193,9 @@ public sealed class AppCoordinator
     {
         StartScreenSaver();
         _radialMenuViewModel.GalleryProvider = () => GalleryService.BuildCategory(GalleryService.Folder(_platform));
+        WireHeaderActions();
+        _radialMenuViewModel.ConnectedDevicesProvider = BuildConnectedDevicesCategory;
+        _radialMenuViewModel.ProfileProvider = BuildProfileCategory;
         if (_autoFill is not null)
             return;
         _autoFill = _services.GetService<CredentialAutoFillService>();
@@ -2032,8 +2305,12 @@ public sealed class AppCoordinator
     }
 
     // ── Loading screen after launching an app ──
+    /// <summary>The menu style a context-aware profile asked for (never saved); null = the style in the settings.</summary>
+    private MenuStyleMode? _menuStyleOverride;
+    private MenuStyleMode CurrentMenuStyle => _menuStyleOverride ?? _currentConfig.Settings.MenuStyle;
+
     private EffectiveThemeMedia EffectiveThemeMedia(Func<string, bool>? exists = null) =>
-        ThemeMediaResolver.Resolve(_currentConfig.Settings, _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle), exists);
+        ThemeMediaResolver.Resolve(_currentConfig.Settings, _capabilities.ResolveEffectiveStyle(CurrentMenuStyle), exists);
 
     private LoadingScreenWindow? _loadingWindow;
     private CancellationTokenSource? _loadingCts;
@@ -2042,7 +2319,7 @@ public sealed class AppCoordinator
     {
         HideLoadingScreen();
         var fx = EffectiveThemeMedia();
-        var window = new LoadingScreenWindow(_currentConfig.Settings, appName, _capabilities.ResolveEffectiveStyle(_currentConfig.Settings.MenuStyle), fx.LoadingAnimationId);
+        var window = new LoadingScreenWindow(_currentConfig.Settings, appName, _capabilities.ResolveEffectiveStyle(CurrentMenuStyle), fx.LoadingAnimationId);
         _loadingWindow = window;
         _loadingCts = new CancellationTokenSource();
         var cts = _loadingCts;
@@ -2367,7 +2644,8 @@ public sealed class AppCoordinator
 
         if (node.AppDetails.RequireConfirmation)
         {
-            var confirmed = await ShowLaunchConfirmationAsync(node.Name);
+            var power = PowerQuestions.For(node.Name);
+            var confirmed = await ShowLaunchConfirmationAsync(node.Name, power);
             if (!confirmed)
                 return;
         }
@@ -2399,6 +2677,22 @@ public sealed class AppCoordinator
         else if (node.AppDetails.LaunchType == LaunchType.TimerAction)
         {
             result = await HandleTimerActionAsync(node.AppDetails.Command);
+        }
+        else if (node.AppDetails.LaunchType == LaunchType.OpenProfilePicker)
+        {
+            await Dispatcher.UIThread.InvokeAsync(ShowProfilePicker);
+            result = LaunchResult.Ok();
+        }
+        else if (node.AppDetails.LaunchType == LaunchType.SwitchUser)
+        {
+            if (Guid.TryParse(node.AppDetails.Command, out var userId))
+                await Dispatcher.UIThread.InvokeAsync(() => _ = SwitchUserFromTrayAsync(userId));
+            result = LaunchResult.Ok();
+        }
+        else if (node.AppDetails.LaunchType == LaunchType.SwitchContextProfile)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() => _ = SwitchContextProfileAsync(node.AppDetails.Command));
+            result = LaunchResult.Ok();
         }
         else if (node.AppDetails.LaunchType == LaunchType.OpenGallery)
         {
@@ -2470,7 +2764,7 @@ public sealed class AppCoordinator
             }
         }
 
-        if (result.Success && _currentConfig.Settings.ShowLaunchToast && node.AppDetails.LaunchType is not (LaunchType.EndTask or LaunchType.OpenGallery))
+        if (result.Success && _currentConfig.Settings.ShowLaunchToast && node.AppDetails.LaunchType is not (LaunchType.EndTask or LaunchType.OpenGallery or LaunchType.OpenProfilePicker or LaunchType.SwitchUser or LaunchType.SwitchContextProfile))
             ShowToast("Launched", node.Name);
 
         if (!result.Success)
@@ -2622,7 +2916,7 @@ public sealed class AppCoordinator
         });
     }
 
-    private Task<bool> ShowLaunchConfirmationAsync(string appName)
+    private Task<bool> ShowLaunchConfirmationAsync(string appName, PowerQuestions.Question? power = null)
     {
         if (_currentConfig.Settings.EnableNarration)
             _narration.Speak($"Confirm running {appName}", _currentConfig.Settings.LanguageCode);
@@ -2717,7 +3011,7 @@ public sealed class AppCoordinator
 
             var confirmBtn = new Button
             {
-                Content = "Confirm",
+                Content = power?.ConfirmLabel ?? "Confirm",
                 MinHeight = 48,
                 CornerRadius = new CornerRadius(10),
                 Background = accentBrush,
@@ -2793,7 +3087,7 @@ public sealed class AppCoordinator
                 Background = cardBrush,
                 Child = new TextBlock
                 {
-                    Text = string.Format(AppStrings.Translate("Are you sure you want to run \"{0}\"?"), appName),
+                    Text = power?.Text ?? string.Format(AppStrings.Translate("Are you sure you want to run \"{0}\"?"), appName),
                     FontSize = 14.5,
                     Foreground = textBrush,
                     TextWrapping = TextWrapping.Wrap
@@ -2811,18 +3105,19 @@ public sealed class AppCoordinator
                 BorderThickness = new Thickness(1.5),
                 Child = contentStack
             };
+            (power is null ? confirmBtn : cancelBtn).Tag = "default-focus";
             dialog = DialogOverlay.Create("Confirm Action", card, _currentConfig.Settings, _capabilities);
             dialog.Closed += (_, _) => tcs.TrySetResult(false);
             MenuNavigationKeyHelper.AttachButtonRowNavigation(
                 dialog,
                 _currentConfig.Settings,
-                initialIndex: 1,
+                initialIndex: power is null ? 1 : 0,          // a power action starts on Cancel, so a stray press never shuts the computer down
                 onCancel: () => { tcs.TrySetResult(false); dialog.Close(); },
                 cancelBtn,
                 confirmBtn);
 
             dialog.Show();
-            WindowFocusHelper.BringToFront(dialog, confirmBtn);
+            WindowFocusHelper.BringToFront(dialog, power is null ? confirmBtn : cancelBtn);
             return await tcs.Task;
         });
     }

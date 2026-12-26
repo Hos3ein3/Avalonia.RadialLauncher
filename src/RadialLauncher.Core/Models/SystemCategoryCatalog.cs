@@ -16,8 +16,15 @@ public static class SystemCategoryCatalog
         new("monitor", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0009"), "Task manager",   "builtin:desktop",  s => s.ShowResourceMonitor),
         new("games",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0008"), "Games",          "builtin:games",    s => s.ShowGameLibrary),
         new("gallery", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee000a"), "Gallery",         "builtin:photo",    s => s.ShowGalleryMenu),
+        new("connected", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee000b"), "Connected devices", "builtin:battery_charging", s => s.ShowConnectedDevices),
+        new("profile", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee000c"), "Profile", "builtin:user", s => s.ShowProfileMenu),
         new("power",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0001"), "Power",          "builtin:shutdown", s => s.ShowPowerMenu),
     ];
+
+    /// <summary>Task manager, Profile and Power are buttons in the menu header (next to Manage and Settings), not cards.</summary>
+    public static readonly IReadOnlySet<string> HeaderKeys = new HashSet<string> { "monitor", "profile", "power" };
+
+    public static bool IsHeaderOnly(string key) => HeaderKeys.Contains(key);
 
     public static Entry? Find(Guid id) => All.FirstOrDefault(e => e.Id == id);
 

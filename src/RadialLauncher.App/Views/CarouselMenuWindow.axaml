@@ -25,9 +25,12 @@
     <DockPanel Margin="44,36">
       <!-- Header -->
       <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" Margin="0,0,0,12">
-        <Button x:Name="BackButton" Grid.Column="0" MinWidth="44" MinHeight="44" CornerRadius="22" Click="OnBackClicked">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="BackButton" MinWidth="44" MinHeight="44" CornerRadius="22" Click="OnBackClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.ArrowLeftIcon}" Width="16" Height="16" />
         </Button>
+          <controls:ProfileCornerButton ButtonSize="44" />
+        </StackPanel>
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
           <TextBlock x:Name="TitleText" FontSize="26" FontWeight="Light" />
@@ -56,15 +59,19 @@
           </Border>
         </StackPanel>
 
-        <Button x:Name="ManageBtn" Grid.Column="4" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+
+          <Button x:Name="ManageBtn" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Manage Menu" Click="OnManageClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />
         </Button>
-        <Button x:Name="SettingsBtn" Grid.Column="5" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Settings" Click="OnSettingsClicked">
+
+        </StackPanel>
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="SettingsBtn" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Settings" Click="OnSettingsClicked">
           <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="15" Height="15" />
         </Button>
-        <Button x:Name="CloseBtn" Grid.Column="6" MinWidth="44" MinHeight="44" CornerRadius="22" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
-          <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="14" Height="14" />
-        </Button>
+          <controls:HeaderActionsBar IncludeProfile="False" ButtonSize="44" Radius="22" IconSize="15" />
+        </StackPanel>
       </Grid>
 
       <controls:InputHintsBar DockPanel.Dock="Bottom" Margin="0,12,0,0" />

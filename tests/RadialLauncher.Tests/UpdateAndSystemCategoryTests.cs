@@ -30,17 +30,17 @@ public class UpdateAndSystemCategoryTests
     [Fact]
     public void ThemeCanHideABuiltInCategory()
     {
-        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = MenuStyleMode.PlayStation5, ShowResourceMonitor = true } };
-        config.Root.Children.Add(SystemCategoryCatalog.CreatePlaceholder(SystemCategoryCatalog.All.First(e => e.Key == "monitor")));
+        var config = new MenuConfig { Settings = new AppSettings { MenuStyle = MenuStyleMode.PlayStation5, ShowGalleryMenu = true } };
+        config.Root.Children.Add(SystemCategoryCatalog.CreatePlaceholder(SystemCategoryCatalog.All.First(e => e.Key == "gallery")));
 
         var vm = new RadialMenuViewModel
         {
-            TaskManagerProvider = () => new MenuNode { Name = "Task manager", Type = MenuNodeType.Category, Children = { new MenuNode { Name = "x", Type = MenuNodeType.App } } }
+            GalleryProvider = () => new MenuNode { Name = "Task manager", Type = MenuNodeType.Category, Children = { new MenuNode { Name = "x", Type = MenuNodeType.App } } }
         };
         vm.LoadConfig(config);
         Assert.Contains(vm.CurrentItems, n => n.Name == "Task manager");
 
-        config.Settings.HiddenSystemCategoriesByStyle["PlayStation5"] = new List<string> { "monitor" };
+        config.Settings.HiddenSystemCategoriesByStyle["PlayStation5"] = new List<string> { "gallery" };
         vm.LoadConfig(config);
         Assert.DoesNotContain(vm.CurrentItems, n => n.Name == "Task manager");
 

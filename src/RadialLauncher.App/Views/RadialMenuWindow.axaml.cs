@@ -133,7 +133,7 @@ public partial class RadialMenuWindow : Window
             ConfigureTransparencyAndBlur(vm.Settings);
             _clockTimer?.Stop();
             ProfileBadgeText.Text = $"Profile: {vm.ActiveProfileName}";
-            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, vm.Settings.ShowDateAndTime, vm.Settings.ClockScalePercent, 18.0);
+            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, vm.Settings.ShowDateAndTime, vm.Settings.ClockScalePercent, 18.0, format: vm.Settings.ClockFormat);
         }
         else
         {
@@ -424,7 +424,8 @@ public partial class RadialMenuWindow : Window
             return;
         }
 
-        SafeClose();
+        if (!entry.Node.KeepsMenuOpen())
+            SafeClose();
         AppLaunchRequested?.Invoke(entry.Node);
     }
 
@@ -446,7 +447,8 @@ public partial class RadialMenuWindow : Window
 
     private void OnAppActivated(MenuNode node)
     {
-        SafeClose();
+        if (!node.KeepsMenuOpen())
+            SafeClose();
         AppLaunchRequested?.Invoke(node);
     }
 

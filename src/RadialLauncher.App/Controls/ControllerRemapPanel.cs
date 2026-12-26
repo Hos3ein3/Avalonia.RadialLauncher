@@ -64,6 +64,10 @@ public sealed class ControllerRemapPanel : UserControl
     private readonly TextBlock _controllerInfo = new() { Opacity = 0.8, FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private DispatcherTimer? _liveTimer;
 
+    private readonly RemapPreviewControl _preview = new();
+
+    /// <summary>The list of your controllers (names, colours, battery): part of the Controller section.</summary>
+    public ControllersPanel MyControllers { get; } = new();
     private string _selectedId = string.Empty;           // profile key: FaceBottom, LB, LStickUp ...
     private bool _capturing;
 
@@ -191,11 +195,13 @@ public sealed class ControllerRemapPanel : UserControl
         // 3. tabs
         var tabs = new TabControl();
         tabs.Classes.Add("level2");
+        tabs.Items.Add(new TabItem { Header = "My controllers", Content = MyControllers });
         tabs.Items.Add(new TabItem { Header = "Buttons", Content = ButtonsTab() });
         tabs.Items.Add(new TabItem { Header = "Sticks & triggers", Content = SticksTab() });
         tabs.Items.Add(new TabItem { Header = "Light bar & rumble", Content = LightTab() });
         tabs.Items.Add(new TabItem { Header = "Games", Content = GamesTab() });
         tabs.Items.Add(new TabItem { Header = "Live view", Content = LiveTab() });
+        tabs.Items.Add(new TabItem { Header = "Mapping preview", Content = new ScrollViewer { Content = new StackPanel { Margin = new Thickness(0, 10, 14, 24), Children = { _preview } } } });
         root.Children.Add(tabs);
         root.Margin = new Thickness(0, 0, 14, 48);
         return new ScrollViewer { Content = root, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
@@ -591,6 +597,7 @@ public sealed class ControllerRemapPanel : UserControl
         _loading = wasLoading;
 
         foreach (var r in _stickRefresh) r();
+        RefreshPreview();
         RefreshPrograms();
         RefreshChips();
         RefreshDiagram();
@@ -598,6 +605,13 @@ public sealed class ControllerRemapPanel : UserControl
             ClearSelection();
         else
             LoadEditor();
+    }
+
+    private void RefreshPreview()
+    {
+        var id = (_s.DiagramController ?? string.Empty).ToLowerInvariant();
+        var key = id.Contains("dualsense") ? "PS5" : id.Contains("dualshock") || id.Contains("ps4") ? "PS4" : id.Contains("switch") || id.Contains("joycon") ? "SwitchPro" : id.Contains("steam") ? "SteamDeck" : "Xbox";
+        _preview.Show(Profile, ControllerButtonLabels.FamilyOf(key));
     }
 
     // ── editing ──────────────────────────────────────────────────────────────
@@ -743,6 +757,7 @@ public sealed class ControllerRemapPanel : UserControl
 
     private void RefreshChips()
     {
+        RefreshPreview();
         _chips.Children.Clear();
         foreach (var (key, b) in Layer.OrderBy(k => Array.IndexOf(ControllerRemapDefaults.AllButtons, k.Key)))
         {

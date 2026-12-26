@@ -51,6 +51,44 @@ public static class ErrorReportWindow
         Show("Send diagnostics", "Share your recent log with the developer. You see everything before it is sent.",
             "Manual report from Settings", null, crashLog.ReadLogTail(80), crashLog, settings, platform);
 
+    /// <summary>Saves a diagnostics zip on the Desktop (or the temp folder).</summary>
+    private static string? SaveZip(ICrashLogService crashLog)
+    {
+        try
+        {
+            var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                dir = Path.GetTempPath();
+            var path = Path.Combine(dir, $"RadialLauncher-Diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip");
+            crashLog.ExportDiagnosticsZip(path);
+            return path;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Reports to the developer's GitHub page: copies the full report to the clipboard, saves a diagnostics zip and opens a pre-filled
+    /// "new issue" page (the user presses Submit). Returns the message to show.
+    /// </summary>
+    public static async Task<string> SendToGitHubAsync(string source, Exception? ex, string logTail, string note, ICrashLogService crashLog, TopLevel? top)
+    {
+        var full = CrashReportBuilder.Build(source, ex, logTail, note);
+        if (top?.Clipboard is { } cb)
+            await cb.SetTextAsync(full);
+        var zip = SaveZip(crashLog);
+        var url = CrashReportBuilder.IssueUrl(CrashReportBuilder.Title(source, ex), full);
+        var opened = false;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+            opened = true;
+        }
+        catch { }
+        return opened
+            ? "A GitHub page opened with the report filled in. Press Submit there (a free GitHub login is needed)." + (zip is null ? string.Empty : $" For more detail attach {zip}.") + " The full text is also on your clipboard."
+            : "Could not open the browser. The full report is on your clipboard; paste it at " + CrashReportBuilder.IssuesUrl + (zip is null ? string.Empty : $" and attach {zip}.");
+    }
+
     private static void Show(string title, string intro, string source, Exception? ex, string logTail, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
     {
         var note = new TextBox { Watermark = "What were you doing? (optional, A opens the keyboard)", MinHeight = 44, AcceptsReturn = false };
@@ -65,20 +103,6 @@ public static class ErrorReportWindow
 
         string FullReport() => CrashReportBuilder.Build(source, ex, logTail, note.Text ?? string.Empty);
 
-        string? SaveZip()
-        {
-            try
-            {
-                var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
-                    dir = Path.GetTempPath();
-                var path = Path.Combine(dir, $"RadialLauncher-Diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip");
-                crashLog.ExportDiagnosticsZip(path);
-                return path;
-            }
-            catch { return null; }
-        }
-
         void Say(string text) { status.Text = text; status.IsVisible = true; }
 
         copy.Click += async (_, _) =>
@@ -89,27 +113,10 @@ public static class ErrorReportWindow
         };
         save.Click += (_, _) =>
         {
-            var path = SaveZip();
+            var path = SaveZip(crashLog);
             Say(path is null ? "Could not save the zip." : "Saved: " + path);
         };
-        send.Click += async (_, _) =>
-        {
-            var full = FullReport();
-            if (TopLevel.GetTopLevel(send)?.Clipboard is { } cb)
-                await cb.SetTextAsync(full);
-            var zip = SaveZip();
-            var url = CrashReportBuilder.IssueUrl(CrashReportBuilder.Title(source, ex), full);
-            var opened = false;
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
-                opened = true;
-            }
-            catch { }
-            Say(opened
-                ? "A GitHub page opened with the report filled in. Press Submit there (a free GitHub login is needed)." + (zip is null ? string.Empty : $" For more detail attach {zip}.") + " The full text is also on your clipboard."
-                : "Could not open the browser. The full report is on your clipboard; paste it at " + CrashReportBuilder.IssuesUrl + (zip is null ? string.Empty : $" and attach {zip}."));
-        };
+        send.Click += async (_, _) => Say(await SendToGitHubAsync(source, ex, logTail, note.Text ?? string.Empty, crashLog, TopLevel.GetTopLevel(send)));
 
         var card = new Border
         {

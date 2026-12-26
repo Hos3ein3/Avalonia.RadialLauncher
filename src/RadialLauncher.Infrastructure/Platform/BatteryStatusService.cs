@@ -18,7 +18,34 @@ public sealed partial class BatteryStatusService : IBatteryStatusService
     {
         var (laptopPct, laptopCharging) = ReadLaptopBattery();
         var controllers = _gamepad.GetConnectedControllers();
-        return new SystemBatterySnapshot(laptopPct, laptopCharging, controllers);
+        return new SystemBatterySnapshot(laptopPct, laptopCharging, controllers) { Peripherals = ReadPeripherals(controllers) };
+    }
+
+    /// <summary>Linux lists wireless mice, keyboards, headsets and pads as power supplies with scope "Device".</summary>
+    public static IReadOnlyList<ControllerBatteryInfo> ReadPeripherals(IReadOnlyList<ControllerBatteryInfo> alreadyListed, string powerRoot = "/sys/class/power_supply")
+    {
+        var result = new List<ControllerBatteryInfo>();
+        try
+        {
+            if (!Directory.Exists(powerRoot))
+                return result;
+            foreach (var dir in Directory.GetDirectories(powerRoot))
+            {
+                string Read(string f) { var p = Path.Combine(dir, f); return File.Exists(p) ? File.ReadAllText(p).Trim() : string.Empty; }
+                if (!string.Equals(Read("scope"), "Device", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var name = Read("model_name");
+                if (string.IsNullOrWhiteSpace(name))
+                    name = Path.GetFileName(dir);
+                if (alreadyListed.Any(c => c.Name.Contains(name, StringComparison.OrdinalIgnoreCase) || name.Contains(c.Name, StringComparison.OrdinalIgnoreCase)))
+                    continue;                       // a game controller that is already in the controller list
+                int? pct = int.TryParse(Read("capacity"), out var cap) ? Math.Clamp(cap, 0, 100) : null;
+                var status = Read("status");
+                result.Add(new ControllerBatteryInfo(name, pct, string.Equals(status, "Charging", StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+        catch { }
+        return result;
     }
 
     private static (int? Percent, bool IsCharging) ReadLaptopBattery()

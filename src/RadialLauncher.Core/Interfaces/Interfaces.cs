@@ -73,12 +73,20 @@ public interface IInstalledAppsProvider
     Task<IReadOnlyList<InstalledAppEntry>> GetInstalledAppsAsync(CancellationToken cancellationToken = default);
 }
 
-public sealed record ControllerBatteryInfo(string Name, int? BatteryPercent, bool IsCharging);
+public sealed record ControllerBatteryInfo(string Name, int? BatteryPercent, bool IsCharging)
+{
+    /// <summary>Tells two controllers of the same model apart: the device serial when the OS gives one, otherwise "slot:name:number".</summary>
+    public string Id { get; init; } = string.Empty;
+}
 
 public sealed record SystemBatterySnapshot(
     int? LaptopBatteryPercent,
     bool LaptopIsCharging,
-    IReadOnlyList<ControllerBatteryInfo> Controllers);
+    IReadOnlyList<ControllerBatteryInfo> Controllers)
+{
+    /// <summary>Other connected devices that report a battery (wireless mouse, keyboard, headset...). Only read where the OS exposes them (Linux).</summary>
+    public IReadOnlyList<ControllerBatteryInfo> Peripherals { get; init; } = Array.Empty<ControllerBatteryInfo>();
+}
 
 public interface IBatteryStatusService
 {
@@ -104,6 +112,8 @@ public interface IGamepadInputService : IAsyncDisposable
     Task StopAsync();
     void Rumble(float strength = 0.4f, int durationMs = 45);
     void SetLightbarColor(byte r, byte g, byte b);
+    /// <summary>Colours the light bar of one controller and buzzes it, so you can tell which one it is. False when not supported.</summary>
+    bool IdentifyController(string controllerId, byte r, byte g, byte b) => false;
     IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers();
     string ActiveBackendName { get; }
 }

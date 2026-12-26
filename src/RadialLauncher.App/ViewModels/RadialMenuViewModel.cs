@@ -99,6 +99,10 @@ public partial class RadialMenuViewModel : ObservableObject
 
     /// <summary>Builds the live "Gallery" folder (the files in Assets/myMedia/gallery).</summary>
     public Func<MenuNode?>? GalleryProvider { get; set; }
+    public Func<MenuNode?>? ConnectedDevicesProvider { get; set; }
+    public Func<MenuNode?>? ProfileProvider { get; set; }
+    /// <summary>The menu style a context-aware profile asks for (not saved); null = the one in the settings.</summary>
+    public MenuStyleMode? StyleOverride { get; set; }
     /// <summary>Example Games category for the Menu editor's live preview when the library is empty.</summary>
     public Func<MenuNode?>? GamesSampleProvider { get; set; }
 
@@ -135,6 +139,11 @@ public partial class RadialMenuViewModel : ObservableObject
         _root = (effectiveRoot ?? config.Root).Clone();
         Settings = config.Settings.Clone();
         Settings.Normalize();
+        if (StyleOverride is { } styleFromProfile)
+            Settings.MenuStyle = styleFromProfile;
+        // the Date & time badge can be switched off for single themes (Menu editor → Built-in categories)
+        if (Settings.HiddenSystemCategoriesByStyle.TryGetValue(Settings.MenuStyle.ToString(), out var hiddenClock) && hiddenClock.Contains("clock"))
+            Settings.ShowDateAndTime = false;
         if (Settings.MenuOrderPerTheme && MenuOrderService.StyleKey(Settings.MenuStyle) is { } orderKey &&
             config.StyleMenuOrders.TryGetValue(orderKey, out var themeOrder))
             MenuOrderService.Apply(_root, themeOrder);
@@ -181,17 +190,18 @@ public partial class RadialMenuViewModel : ObservableObject
         if (Settings.ShowDeviceSwitcherMenu && DevicesCategory is { Children.Count: > 0 })
             AddLive("devices", DevicesCategory.Clone());
 
-        if (Settings.ShowResourceMonitor && TaskManagerProvider is not null)
-            AddLive("monitor", TaskManagerProvider());
-
         if (Settings.ShowGalleryMenu && GalleryProvider is not null)
             AddLive("gallery", GalleryProvider());
+
+        if (Settings.ShowConnectedDevices && ConnectedDevicesProvider is not null)
+            AddLive("connected", ConnectedDevicesProvider());
+
+
 
         if (Settings.ShowGameLibrary)
             AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher) ?? GamesSampleProvider?.Invoke());
 
-        if (Settings.ShowPowerMenu && _powerMenuProvider is not null)
-            AddLive("power", _powerMenuProvider.CreatePowerCategory());
+
 
         var placed = new HashSet<Guid>();
         ReplaceSystemPlaceholders(_root, live, placed);
@@ -213,9 +223,14 @@ public partial class RadialMenuViewModel : ObservableObject
             _openRingCategories.Add(_root);
 
             var treeService = new MenuTreeService();
+            MenuNode? headerRoot = null;          // Task manager / Power are not in the tree: their folders are searched inside them
             foreach (var id in oldIds.Skip(1))
             {
                 var match = treeService.FindNode(_root, id);
+                if (match is null && SystemCategoryCatalog.Find(id) is { } hdr && SystemCategoryCatalog.IsHeaderOnly(hdr.Key))
+                    match = headerRoot = BuildHeaderCategory(hdr.Key);
+                else if (match is null && headerRoot is not null)
+                    match = treeService.FindNode(headerRoot, id);
                 if (match is { Type: MenuNodeType.Category })
                     _openRingCategories.Add(match);
                 else
@@ -340,6 +355,35 @@ public partial class RadialMenuViewModel : ObservableObject
         CurrentCategory = _openRingCategories[^1];
         CurrentPageIndex = 0;
         NotifyLayerChanged();
+    }
+
+    /// <summary>
+    /// Task manager and Power are buttons in the header, but their content is the same menu folder as before: this opens it in place
+    /// (Back returns to where you were), so it is navigated with keyboard and controller like any other folder.
+    /// </summary>
+    public void OpenHeaderCategory(string key)
+    {
+        var node = BuildHeaderCategory(key);
+        if (node is null)
+            return;
+        CollapseOuterRingsAfter(0);
+        OpenCategoryInRing(node, 0);
+    }
+
+    private MenuNode? BuildHeaderCategory(string key)
+    {
+        var entry = SystemCategoryCatalog.All.FirstOrDefault(e => e.Key == key);
+        if (entry is null)
+            return null;
+        var node = key switch
+        {
+            "monitor" => TaskManagerProvider?.Invoke(),
+            "power" => _powerMenuProvider?.CreatePowerCategory(),
+            _ => null
+        };
+        if (node is not null)
+            node.Id = entry.Id;
+        return node;
     }
 
     public void OpenCategory(MenuNode category) =>
