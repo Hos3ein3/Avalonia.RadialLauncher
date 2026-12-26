@@ -476,14 +476,22 @@ public sealed class AppCoordinator
         }
 
         var node = new MenuNode { Name = "Task manager", IconPath = "builtin:desktop", Type = MenuNodeType.Category, IsEnabled = true };
+
+        // Two separate groups so every theme shows them apart: "Consumption" (the whole machine) and "Applications" (each program).
+        var consumption = new MenuNode { Id = TaskConsumptionId, Name = "Consumption", IconPath = "builtin:chart_bar", Type = MenuNodeType.Category, IsEnabled = true };
+        var apps = new MenuNode { Id = TaskApplicationsId, Name = "Applications", IconPath = "builtin:apps", Type = MenuNodeType.Category, IsEnabled = true };
+        node.Children.Add(consumption);
+        node.Children.Add(apps);
+
         var snap = _taskSnapshot;
         if (snap is null)
         {
-            node.Children.Add(new MenuNode { Name = "Reading running programs…", IconPath = "builtin:cpu", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
+            consumption.Children.Add(new MenuNode { Name = "Reading the system…", IconPath = "builtin:cpu", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
+            apps.Children.Add(new MenuNode { Name = "Reading running programs…", IconPath = "builtin:cpu", Type = MenuNodeType.App, IsEnabled = false, AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" } });
             return node;
         }
 
-        // The whole machine first: total CPU, RAM, GPU and network use (information rows; they do nothing when chosen).
+        // The whole machine: total CPU, RAM, GPU and network use (information rows; they do nothing when chosen).
         if (snap.Totals is { } t)
         {
             MenuNode Total(string text, string icon) => new()
@@ -495,14 +503,14 @@ public sealed class AppCoordinator
                 AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" }
             };
 
-            node.Children.Add(Total($"CPU total — {t.CpuPercent:0}%", "builtin:cpu"));
-            node.Children.Add(Total(t.RamTotalBytes > 0
-                ? $"RAM total — {FormatBytes(t.RamUsedBytes)} of {FormatBytes(t.RamTotalBytes)} ({(t.RamUsedBytes * 100.0 / t.RamTotalBytes):0}%)"
-                : $"RAM total — {FormatBytes(t.RamUsedBytes)}", "builtin:database"));
-            node.Children.Add(Total(t.GpuPercent is { } g ? $"GPU total — {g:0}%" : "GPU total — not available on this system", "builtin:games"));
-            node.Children.Add(Total(t.NetBytesPerSecond is { } nb
-                ? $"Network total — {(nb >= 1024 * 1024 ? $"{nb / 1048576:0.0} MB/s" : $"{nb / 1024:0} KB/s")}"
-                : "Network total — not available on this system", "builtin:wifi"));
+            consumption.Children.Add(Total($"CPU — {t.CpuPercent:0}%", "builtin:cpu"));
+            consumption.Children.Add(Total(t.RamTotalBytes > 0
+                ? $"RAM — {FormatBytes(t.RamUsedBytes)} of {FormatBytes(t.RamTotalBytes)} ({(t.RamUsedBytes * 100.0 / t.RamTotalBytes):0}%)"
+                : $"RAM — {FormatBytes(t.RamUsedBytes)}", "builtin:database"));
+            consumption.Children.Add(Total(t.GpuPercent is { } g ? $"GPU — {g:0}%" : "GPU — not available on this system", "builtin:games"));
+            consumption.Children.Add(Total(t.NetBytesPerSecond is { } nb
+                ? $"Network — {(nb >= 1024 * 1024 ? $"{nb / 1048576:0.0} MB/s" : $"{nb / 1024:0} KB/s")}"
+                : "Network — not available on this system", "builtin:wifi"));
         }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -516,7 +524,7 @@ public sealed class AppCoordinator
                 parts.Add($"GPU {p.GpuPercent:0}%");
             if (p.NetBytesPerSecond >= 1024)
                 parts.Add($"Net {p.NetBytesPerSecond / 1024:0} KB/s");
-            node.Children.Add(new MenuNode
+            apps.Children.Add(new MenuNode
             {
                 Name = $"{p.Name} — {string.Join(" · ", parts)}",
                 IconPath = TaskIcon(p.Name),
@@ -526,9 +534,12 @@ public sealed class AppCoordinator
             });
         }
 
-        node.Children = node.Children.Take(24).ToList();
+        apps.Children = apps.Children.Take(20).ToList();
         return node;
     }
+
+    private static readonly Guid TaskConsumptionId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0101");
+    private static readonly Guid TaskApplicationsId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0102");
 
     private async Task<LaunchResult> EndTaskWithConfirmationAsync(string command, string label)
     {
@@ -1142,6 +1153,7 @@ public sealed class AppCoordinator
         SyncResourceMonitor(_currentConfig.Settings);
         StartBackgroundSoundWatcher();
         SyncControllerRemap(_currentConfig.Settings);
+        StartCredentialAutoFill();
         await InitUserProfilesAsync();
         ScheduleMemoryTrim(10);
         StartProfileMonitorTimer();
@@ -1857,6 +1869,70 @@ public sealed class AppCoordinator
         WindowFocusHelper.BringToFront(_helpWindow);
     }
 
+    // ── Saved logins for launchers ──
+    private CredentialAutoFillService? _autoFill;
+    private bool _fillPromptOpen;
+
+    private void StartCredentialAutoFill()
+    {
+        if (_autoFill is not null)
+            return;
+        _autoFill = _services.GetService<CredentialAutoFillService>();
+        if (_autoFill is null)
+            return;
+        _autoFill.Notify += msg => ShowToast("Saved logins", msg);
+        _autoFill.OfferFill += entry => _ = OfferFillAsync(entry);
+        _autoFill.Start();
+    }
+
+    /// <summary>"Sign in to Steam?" - a prompt the controller can answer; Fill types the saved login into the launcher.</summary>
+    private async Task OfferFillAsync(CredentialEntry entry)
+    {
+        if (_fillPromptOpen || _autoFill is null)
+            return;
+        _fillPromptOpen = true;
+        try
+        {
+            var settings = _currentConfig.Settings;
+            var accent = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4DA3FF"));
+            var tcs = new TaskCompletionSource<bool>();
+            Window dialog = null!;
+            var fill = new Button { Content = "Fill my login", MinWidth = 160, MinHeight = 48, CornerRadius = new CornerRadius(24), FontWeight = FontWeight.SemiBold, Background = accent, Foreground = Brushes.White, BorderThickness = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center, Tag = "default-focus" };
+            var no = new Button { Content = "Not now", MinWidth = 110, MinHeight = 48, CornerRadius = new CornerRadius(24), Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Center };
+            fill.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
+            no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+            var card = new Border
+            {
+                Width = 440,
+                Padding = new Thickness(28),
+                CornerRadius = new CornerRadius(26),
+                Background = DialogOverlay.CardSurfaceBrush(settings),
+                BorderThickness = new Thickness(1),
+                Child = new StackPanel
+                {
+                    Spacing = 14,
+                    Children =
+                    {
+                        new TextBlock { Text = $"Sign in to {entry.Name}?", FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                        new TextBlock { Text = $"Type your saved login ({entry.Username}) into the sign-in window.", Opacity = 0.75, TextWrapping = TextWrapping.Wrap },
+                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, fill } }
+                    }
+                }
+            };
+            card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+            dialog = DialogOverlay.Create("Saved login", card, settings, _capabilities);
+            dialog.Closed += (_, _) => tcs.TrySetResult(false);
+            dialog.Show();
+            WindowFocusHelper.BringToFront(dialog, fill);
+            if (await tcs.Task)
+                await _autoFill.FillAsync(entry);
+        }
+        finally
+        {
+            _fillPromptOpen = false;
+        }
+    }
+
     // ── Controller mapper (DS4Windows-style) ──
     private ControllerRemapService? _remap;
 
@@ -1963,6 +2039,37 @@ public sealed class AppCoordinator
     public static Func<UpdateCheckResult, Task>? UpdateInstallHandler { get; private set; }
 
     /// <summary>"A new version exists - download and install it?" Yes: download, replace the files and restart.</summary>
+    private string JustUpdatedFile => Path.Combine(_platform.GetAppDataDirectory(), "just-updated.txt");
+
+    /// <summary>Written just before the updater restarts the app, so the new version opens Settings once.</summary>
+    private void MarkJustUpdated(string? version)
+    {
+        try
+        {
+            Directory.CreateDirectory(_platform.GetAppDataDirectory());
+            File.WriteAllText(JustUpdatedFile, version ?? "new version");
+        }
+        catch { }
+    }
+
+    /// <summary>After an update installed by the updater: opens Settings one time (and says which version this is).</summary>
+    public void ShowSettingsAfterUpdateIfNeeded()
+    {
+        try
+        {
+            if (!File.Exists(JustUpdatedFile))
+                return;
+            var version = File.ReadAllText(JustUpdatedFile).Trim();
+            File.Delete(JustUpdatedFile);
+            Dispatcher.UIThread.Post(() =>
+            {
+                ShowManageWindow(0);
+                ShowToast("Updated", $"RadialLauncher was updated to {version}.");
+            }, DispatcherPriority.Background);
+        }
+        catch { }
+    }
+
     public Task PromptInstallUpdateAsync(UpdateCheckResult res, bool automatic = false)
     {
         UpdateInstallHandler = r => PromptInstallUpdateAsync(r);
@@ -2024,6 +2131,7 @@ public sealed class AppCoordinator
                 if (ok && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
                 {
                     status.Text = "Installing… RadialLauncher restarts in a moment.";
+                    MarkJustUpdated(res.LatestVersion);
                     progress.Value = 1;
                     await Task.Delay(900);
                     tcs.TrySetResult(true);

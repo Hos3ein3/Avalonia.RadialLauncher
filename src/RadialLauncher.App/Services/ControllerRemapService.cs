@@ -237,6 +237,27 @@ internal static class ForegroundProcess
         return _cached;
     }
 
+    /// <summary>Title of the window in front (Windows, Linux X11 with xdotool); null when unknown.</summary>
+    public static string? CurrentTitle()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var hwnd = GetForegroundWindow();
+                if (hwnd == IntPtr.Zero)
+                    return null;
+                var sb = new System.Text.StringBuilder(256);
+                return GetWindowText(hwnd, sb, sb.Capacity) > 0 ? sb.ToString() : null;
+            }
+
+            if (OperatingSystem.IsLinux())
+                return Run("xdotool", "getactivewindow", "getwindowname");
+        }
+        catch { }
+        return null;
+    }
+
     private static string? Query()
     {
         try
@@ -279,6 +300,7 @@ internal static class ForegroundProcess
         catch { return null; }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }

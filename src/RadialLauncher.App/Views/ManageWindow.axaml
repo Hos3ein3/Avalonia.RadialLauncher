@@ -2887,6 +2887,10 @@
         <TabItem Header="Controller">
           <controls:ControllerRemapPanel x:Name="RemapPanel" />
         </TabItem>
+
+        <TabItem Header="Credentials">
+          <controls:CredentialsPanel x:Name="CredentialsPanelView" />
+        </TabItem>
       </TabControl>
 
       <!-- Live Preview Panel -->

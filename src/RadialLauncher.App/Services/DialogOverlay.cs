@@ -2,7 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using System.Runtime.CompilerServices;
+using Avalonia.Animation;
 using Avalonia.Controls.Primitives;
+using Avalonia.Media.Transformation;
+using Avalonia.Styling;
 using Avalonia.Input;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -24,6 +28,36 @@ public static class DialogOverlay
     private static DateTime _lastStickUtc;
     private static string? _lastStickDir;
 
+    // The control the controller has selected. Tracked here as well as in Avalonia's focus manager: a prompt that is not the active
+    // window (or whose focus the platform has not applied) must still react to A, and the selection must be visibly highlighted.
+    private static readonly ConditionalWeakTable<Window, Control> Tracked = new();
+
+    private static Control? Current(Window w)
+    {
+        var fm = w.FocusManager?.GetFocusedElement() as Control;
+        if (fm is not null && fm.IsEffectivelyVisible)
+            return fm;
+        return Tracked.TryGetValue(w, out var t) && t.IsEffectivelyVisible && t.IsEffectivelyEnabled ? t : null;
+    }
+
+    private static void Mark(Window w, Control c)
+    {
+        if (Tracked.TryGetValue(w, out var old))
+            old.Classes.Remove("ctrl-focus");
+        Tracked.AddOrUpdate(w, c);
+        c.Classes.Add("ctrl-focus");
+    }
+
+    private static Style FocusHighlightStyle()
+    {
+        var accent = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4DA3FF"));
+        var style = new Style(x => x.Class("ctrl-focus"));
+        style.Setters.Add(new Setter(TemplatedControl.BorderBrushProperty, accent));
+        style.Setters.Add(new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(3)));
+        style.Setters.Add(new Setter(Visual.RenderTransformProperty, TransformOperations.Parse("scale(1.04)")));
+        return style;
+    }
+
     /// <summary>Raised when the controller presses A on a text box: the coordinator opens the virtual keyboard.</summary>
     public static event Action? TextInputRequested;
 
@@ -32,6 +66,7 @@ public static class DialogOverlay
     /// </summary>
     public static void Register(Window window, bool always = false)
     {
+        window.Styles.Add(FocusHighlightStyle());
         window.Opened += (_, _) =>
         {
             lock (OpenDialogs) OpenDialogs.Add((window, always));
@@ -73,6 +108,7 @@ public static class DialogOverlay
 
     private static void FocusControl(Window w, Control c)
     {
+        Mark(w, c);
         switch (c)
         {
             case ListBox lb:
@@ -112,7 +148,7 @@ public static class DialogOverlay
         var all = Targets(w);
         if (all.Count == 0)
             return;
-        var cur = w.FocusManager?.GetFocusedElement() as Control;
+        var cur = Current(w);
         // An item inside a list or tree counts as that list.
         if (cur is not null && !all.Contains(cur))
             cur = (Control?)cur.FindAncestorOfType<ListBox>() ?? cur.FindAncestorOfType<TreeView>() ?? cur;
@@ -176,7 +212,7 @@ public static class DialogOverlay
         if (Top is not { } w)
             return false;
 
-        var focused = w.FocusManager?.GetFocusedElement() as Control;
+        var focused = Current(w);
         // Controls built from parts (a number box has a text box inside, a combo box a button): act on the whole control.
         focused = (Control?)focused?.FindAncestorOfType<NumericUpDown>() ?? (Control?)focused?.FindAncestorOfType<ComboBox>() ?? focused;
         var inList = focused is ListBox or TreeView || focused?.FindAncestorOfType<ListBox>() is not null || focused?.FindAncestorOfType<TreeView>() is not null;
@@ -278,7 +314,7 @@ public static class DialogOverlay
             return false;
         if (Math.Abs(dy) < 0.3)
             return true;
-        var focused = w.FocusManager?.GetFocusedElement() as Control;
+        var focused = Current(w);
         var sv = focused?.FindAncestorOfType<ScrollViewer>() ?? w.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(v => v.Extent.Height > v.Viewport.Height);
         if (sv is not null)
             sv.Offset = new Vector(sv.Offset.X, Math.Max(0, sv.Offset.Y + (dy * 70)));
@@ -344,10 +380,22 @@ public static class DialogOverlay
         var factor = Math.Clamp(settings.EffectiveUiScalePercent / 100.0, 0.5, 5.5);
         card.HorizontalAlignment = HorizontalAlignment.Center;
         card.VerticalAlignment = VerticalAlignment.Center;
+        var hint = new TextBlock
+        {
+            Text = "D-pad / left stick: choose     A: press     B: cancel",
+            FontSize = 14,
+            Foreground = Brushes.White,
+            Opacity = 0.85,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 34),
+            IsHitTestVisible = false
+        };
         window.Content = new Grid
         {
             Children =
             {
+                hint,
                 new LayoutTransformControl
                 {
                     HorizontalAlignment = HorizontalAlignment.Center,
