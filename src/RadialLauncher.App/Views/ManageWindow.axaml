@@ -319,7 +319,15 @@
                   <StackPanel Spacing="8" IsVisible="{Binding IsSelectedSystemPlaceholder}">
                     <TextBlock Text="Built-in category" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock TextWrapping="Wrap" Opacity="0.85"
-                               Text="This category (Recent, Media, Running Apps, Timer, Present, Devices or Power) is filled in automatically when the menu opens. Use Move Up / Move Down or drag it in the tree to choose where it appears among your own items, or inside a folder. Delete turns it off; turn it back on under Settings → Features." />
+                               Text="This category (Recent, Media, Running Apps, Timer, Present, Devices, Task manager, Games, Gallery or Power) is filled in automatically when the menu opens. Use Move Up / Move Down or drag it in the tree to choose where it appears among your own items, or inside a folder. Delete turns it off; turn it back on under Settings → Features." />
+                    <StackPanel Spacing="6" IsVisible="{Binding HasBuiltInItems}">
+                      <TextBlock Text="Order of the items inside it" FontWeight="SemiBold" />
+                      <ListBox ItemsSource="{Binding BuiltInItems}" SelectedItem="{Binding SelectedBuiltInItem, Mode=TwoWay}" MaxHeight="220" />
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Move item up" Command="{Binding MoveBuiltInItemUpCommand}" MinHeight="40" />
+                        <Button Content="Move item down" Command="{Binding MoveBuiltInItemDownCommand}" MinHeight="40" />
+                      </StackPanel>
+                    </StackPanel>
                   </StackPanel>
                   <StackPanel Spacing="14" IsVisible="{Binding HasEditableSelection}">
                     <TextBlock Text="Item Details" FontSize="18" FontWeight="SemiBold" />

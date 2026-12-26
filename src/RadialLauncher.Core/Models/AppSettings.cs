@@ -225,6 +225,8 @@ public sealed class AppSettings
     public bool MenuOrderPerTheme { get; set; }
     /// <summary>Built-in categories (Power, Media, ...) a theme does not show: style key → category keys.</summary>
     public Dictionary<string, List<string>> HiddenSystemCategoriesByStyle { get; set; } = new();
+    /// <summary>Order of the items inside each built-in category (key = category key, value = item names), set in the Menu editor.</summary>
+    public Dictionary<string, List<string>> BuiltInItemOrder { get; set; } = new();
     public string SplashAnimationId { get; set; } = SplashAnimations.AppId;
     public List<string> RemovedSplashAssets { get; set; } = new();
     public string NavRightKey { get; set; } = "Right";
@@ -443,6 +445,7 @@ public sealed class AppSettings
         MenuBackgroundSoundPath ??= string.Empty;
         LoadingScreenSeconds = Math.Clamp(LoadingScreenSeconds <= 0 ? 15 : LoadingScreenSeconds, 3, 120);
         HiddenSystemCategoriesByStyle ??= new Dictionary<string, List<string>>();
+        BuiltInItemOrder ??= new Dictionary<string, List<string>>();
         if (string.IsNullOrWhiteSpace(SplashAnimationId))
             SplashAnimationId = SplashAnimations.AppId;
         NavRightKey = string.IsNullOrWhiteSpace(NavRightKey) ? "Right" : NavRightKey.Trim();
@@ -666,6 +669,7 @@ public sealed class AppSettings
         LoadingScreenAnimationId = LoadingScreenAnimationId,
         MenuOrderPerTheme = MenuOrderPerTheme,
         HiddenSystemCategoriesByStyle = (HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
+        BuiltInItemOrder = (BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value)),
         SplashAnimationId = SplashAnimationId,
         RemovedSplashAssets = new List<string>(RemovedSplashAssets),
         NavRightKey = NavRightKey,
