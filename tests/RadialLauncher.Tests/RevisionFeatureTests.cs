@@ -146,8 +146,8 @@ public sealed class RevisionFeatureTests
     }
 
     [Theory]
-    [InlineData(true, false, false, new[] { "Shutdown", "Restart", "Sleep", "Hibernate", "Lock" })]
-    [InlineData(false, true, false, new[] { "Shutdown", "Restart", "Sleep", "Hibernate", "Log Out" })]
+    [InlineData(true, false, false, new[] { "Shutdown", "Restart", "Sleep", "Hibernate", "Lock", "Restart into another OS" })]
+    [InlineData(false, true, false, new[] { "Shutdown", "Restart", "Sleep", "Hibernate", "Log Out", "Restart into another OS" })]
     [InlineData(false, false, true, new[] { "Sleep", "Lock Screen", "Restart", "Shut Down" })]
     public void PowerMenuProvider_GeneratesOsSpecificPowerActions(
         bool isWin,

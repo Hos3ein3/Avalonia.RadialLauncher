@@ -23,6 +23,7 @@ public partial class TriggerWizardWindow : Window
     public TriggerWizardWindow()
     {
         InitializeComponent();
+        RadialLauncher.App.Services.DialogOverlay.Register(this, always: true);
         TargetToolCombo.ItemsSource = ToolOptions;
         TargetToolCombo.SelectedIndex = OperatingSystem.IsWindows() ? 0 : (OperatingSystem.IsMacOS() ? 2 : 1);
         RefreshGeneratedConfig();

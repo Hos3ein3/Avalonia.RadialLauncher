@@ -1069,6 +1069,10 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private string _oskLayout = "EN";
     public IReadOnlyList<GamepadStickChoice> GamepadMouseStickOptions { get; } = Enum.GetValues<GamepadStickChoice>();
     public IReadOnlyList<string> OskLayoutOptions { get; } = ["EN", "NL", "IT", "FA"];
+    /// <summary>Chords that can open the virtual keyboard with the controller ("None" = only from gamepad mouse mode).</summary>
+    public IReadOnlyList<string> OskChordOptions { get; } = ["None", "L3+R3", "LB+RB", "LT+RT", "Back+FaceTop", "Start+FaceTop", "Back+L3"];
+    [ObservableProperty] private string _oskToggleChordChoice = "None";
+    partial void OnOskToggleChordChoiceChanged(string value) => MarkDirty();
 
     // Task 4: Accessibility
     [ObservableProperty] private bool _highContrastTheme;
@@ -1830,12 +1834,14 @@ public partial class ManageViewModel : ObservableObject
         _gamepadMouseInvertY = s.GamepadMouseInvertY;
         _gamepadMouseDpadArrows = s.GamepadMouseDpadArrows;
         _oskLayout = s.OskLayout;
+        _oskToggleChordChoice = string.IsNullOrWhiteSpace(s.OskToggleChord) ? "None" : s.OskToggleChord;
         _highContrastTheme = s.HighContrastTheme;
         _colorBlindAccent = s.ColorBlindAccent;
         _fontScalePercent = s.FontScalePercent;
         _soundVolumePercent = s.SoundVolumePercent;
         _enableNarration = s.EnableNarration;
         _checkUpdatesOnStartup = s.CheckUpdatesOnStartup;
+        _autoInstallUpdates = s.AutoInstallUpdates;
         _updateCheckUrl = s.UpdateCheckUrl;
         _logLevel = s.LogLevel;
         _devModeEnabled = s.DevModeEnabled;
@@ -2726,6 +2732,8 @@ public partial class ManageViewModel : ObservableObject
             BackgroundColorHex);
     partial void OnSoundVolumePercentChanged(int value) => MarkDirty();
     partial void OnEnableNarrationChanged(bool value) => MarkDirty();
+    [ObservableProperty] private bool _autoInstallUpdates;
+    partial void OnAutoInstallUpdatesChanged(bool value) => MarkDirty();
     partial void OnCheckUpdatesOnStartupChanged(bool value) => MarkDirty();
     partial void OnUpdateCheckUrlChanged(string value) => MarkDirty();
     partial void OnLogLevelChanged(DiagnosticLogLevel value) => MarkDirty();
@@ -3542,12 +3550,14 @@ public partial class ManageViewModel : ObservableObject
             GamepadMouseInvertY = GamepadMouseInvertY,
             GamepadMouseDpadArrows = GamepadMouseDpadArrows,
             OskLayout = OskLayout,
+            OskToggleChord = OskToggleChordChoice == "None" ? string.Empty : OskToggleChordChoice,
             HighContrastTheme = HighContrastTheme,
             ColorBlindAccent = ColorBlindAccent,
             FontScalePercent = FontScalePercent,
             SoundVolumePercent = SoundVolumePercent,
             EnableNarration = EnableNarration,
             CheckUpdatesOnStartup = CheckUpdatesOnStartup,
+            AutoInstallUpdates = AutoInstallUpdates,
             UpdateCheckUrl = UpdateCheckUrl,
             LogLevel = LogLevel,
             DevModeEnabled = DevModeEnabled,

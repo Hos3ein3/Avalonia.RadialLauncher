@@ -17,7 +17,11 @@ public sealed record ResourceSnapshot(
     IReadOnlyList<ProgramUsage> Gpu,
     IReadOnlyList<ProgramUsage> Network,
     string? GpuNote,
-    string? NetworkNote);
+    string? NetworkNote,
+    ResourceTotals? Totals = null);
+
+/// <summary>Whole-machine consumption: all programs added together (RAM is the system figure).</summary>
+public sealed record ResourceTotals(double CpuPercent, long RamUsedBytes, long RamTotalBytes, double? GpuPercent, double? NetBytesPerSecond);
 
 /// <summary>
 /// Built-in mini task manager data. CPU and RAM come from the process list on every OS. GPU: Windows (performance counters),
@@ -166,8 +170,90 @@ public sealed class ResourceMonitorService : IDisposable
         var topCpu = Pick(g => g.CpuPercent, 0.4);
         var topRam = Pick(g => g.RamBytes, 0);
 
-        return new ResourceSnapshot(topCpu, topRam, topGpu, topNet, gpuNote, netNote);
+        var mem = SystemMemory();
+        var totals = new ResourceTotals(
+            Math.Clamp(procs.Sum(x => x.Cpu), 0, 100),
+            mem.Used > 0 ? mem.Used : procs.Sum(x => x.Ram),
+            mem.Total,
+            gpu is null ? null : Math.Clamp(gpu.Values.Sum(), 0, 100),
+            net is null ? null : net.Values.Sum());
+        return new ResourceSnapshot(topCpu, topRam, topGpu, topNet, gpuNote, netNote, totals);
     }
+
+    /// <summary>Physical memory in use / installed, in bytes (0 when the system does not say).</summary>
+    public static (long Used, long Total) SystemMemory()
+    {
+        try
+        {
+            if (OperatingSystem.IsLinux() && File.Exists("/proc/meminfo"))
+            {
+                long total = 0, avail = 0;
+                foreach (var line in File.ReadLines("/proc/meminfo"))
+                {
+                    if (line.StartsWith("MemTotal:")) total = KbValue(line);
+                    else if (line.StartsWith("MemAvailable:")) avail = KbValue(line);
+                }
+
+                return (Math.Max(0, total - avail), total);
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                var s = new MemoryStatusEx { dwLength = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatusEx>() };
+                if (GlobalMemoryStatusEx(ref s))
+                    return ((long)(s.ullTotalPhys - s.ullAvailPhys), (long)s.ullTotalPhys);
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                var total = long.TryParse(Run("sysctl", "-n", "hw.memsize"), out var t) ? t : 0;
+                var vm = Run("vm_stat") ?? string.Empty;
+                long Pages(string key)
+                {
+                    var l = vm.Split('\n').FirstOrDefault(x => x.StartsWith(key));
+                    var digits = new string((l ?? string.Empty).Where(char.IsDigit).ToArray());
+                    return long.TryParse(digits, out var n) ? n : 0;
+                }
+
+                var used = (Pages("Pages active") + Pages("Pages wired down") + Pages("Pages occupied by compressor")) * 16384L;
+                return (used, total);
+            }
+        }
+        catch { }
+
+        return (0, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+    }
+
+    private static long KbValue(string line)
+    {
+        var digits = new string(line.Where(char.IsDigit).ToArray());
+        return long.TryParse(digits, out var kb) ? kb * 1024 : 0;
+    }
+
+    private static string? Run(string file, params string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(file) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            var text = p?.StandardOutput.ReadToEnd();
+            p?.WaitForExit(1500);
+            return text?.Trim();
+        }
+        catch { return null; }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MemoryStatusEx
+    {
+        public uint dwLength, dwMemoryLoad;
+        public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
 
     /// <summary>Ends every process of a program. Returns a short message for the UI.</summary>
     public string EndTask(string name, IReadOnlyList<int> pids)

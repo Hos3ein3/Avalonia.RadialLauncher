@@ -19,6 +19,7 @@ public partial class SplashAssetsWindow : Window
     public SplashAssetsWindow()
     {
         InitializeComponent();
+        RadialLauncher.App.Services.DialogOverlay.Register(this, always: true);
         _removedBuiltInNames = new List<string>();
     }
 

@@ -98,7 +98,7 @@ public sealed class AppCoordinator
         ILogger<AppCoordinator> logger)
     {
         _services = services;
-        UpdateInstallHandler = PromptInstallUpdateAsync;
+        UpdateInstallHandler = r => PromptInstallUpdateAsync(r);
         _configStore = configStore;
         _processLauncher = processLauncher;
         _platform = platform;
@@ -168,8 +168,21 @@ public sealed class AppCoordinator
     // that thread (Avalonia throws, which used to end the polling loop for good): everything is posted to the UI thread first.
     private void WireGamepadEvents()
     {
+        DialogOverlay.TextInputRequested += () => Dispatcher.UIThread.Post(() => { if (_oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
         _gamepad.StickMoved += (dx, dy) =>
         {
+            if (_oskWindow is { IsVisible: true })
+            {
+                Dispatcher.UIThread.Post(() => HandleOskStick(dx, dy, leftStick: true));
+                return;
+            }
+
+            if (DialogOverlay.Top is not null)
+            {
+                Dispatcher.UIThread.Post(() => DialogOverlay.HandleStick(dx, dy));
+                return;
+            }
+
             if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
             {
                 if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Left)
@@ -183,6 +196,18 @@ public sealed class AppCoordinator
         };
         _gamepad.RightStickMoved += (dx, dy) =>
         {
+            if (_oskWindow is { IsVisible: true })
+            {
+                Dispatcher.UIThread.Post(() => HandleOskStick(dx, dy, leftStick: false));
+                return;
+            }
+
+            if (DialogOverlay.Top is not null)
+            {
+                Dispatcher.UIThread.Post(() => DialogOverlay.HandleScroll(dy));
+                return;
+            }
+
             if (_isGamepadMouseMode && _currentConfig.Settings.EnableGamepadMouse)
             {
                 if (_currentConfig.Settings.GamepadMouseStick == GamepadStickChoice.Right)
@@ -458,6 +483,28 @@ public sealed class AppCoordinator
             return node;
         }
 
+        // The whole machine first: total CPU, RAM, GPU and network use (information rows; they do nothing when chosen).
+        if (snap.Totals is { } t)
+        {
+            MenuNode Total(string text, string icon) => new()
+            {
+                Name = text,
+                IconPath = icon,
+                Type = MenuNodeType.App,
+                IsEnabled = true,
+                AppDetails = new AppItemDetails { LaunchType = LaunchType.EndTask, Command = "" }
+            };
+
+            node.Children.Add(Total($"CPU total — {t.CpuPercent:0}%", "builtin:cpu"));
+            node.Children.Add(Total(t.RamTotalBytes > 0
+                ? $"RAM total — {FormatBytes(t.RamUsedBytes)} of {FormatBytes(t.RamTotalBytes)} ({(t.RamUsedBytes * 100.0 / t.RamTotalBytes):0}%)"
+                : $"RAM total — {FormatBytes(t.RamUsedBytes)}", "builtin:database"));
+            node.Children.Add(Total(t.GpuPercent is { } g ? $"GPU total — {g:0}%" : "GPU total — not available on this system", "builtin:games"));
+            node.Children.Add(Total(t.NetBytesPerSecond is { } nb
+                ? $"Network total — {(nb >= 1024 * 1024 ? $"{nb / 1048576:0.0} MB/s" : $"{nb / 1024:0} KB/s")}"
+                : "Network total — not available on this system", "builtin:wifi"));
+        }
+
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var list in new[] { snap.Ram, snap.Cpu, snap.Gpu, snap.Network })
         foreach (var p in list)
@@ -479,7 +526,7 @@ public sealed class AppCoordinator
             });
         }
 
-        node.Children = node.Children.Take(20).ToList();
+        node.Children = node.Children.Take(24).ToList();
         return node;
     }
 
@@ -658,6 +705,23 @@ public sealed class AppCoordinator
             return;
         }
 
+        // The virtual keyboard owns the controller while it is open (it types into whatever has the focus, e.g. a Settings text box).
+        if (_oskWindow is { IsVisible: true })
+        {
+            HandleOskButton(buttonKey);
+            return;
+        }
+
+        // A prompt, Settings or Help owns the controller: D-pad / stick move the focus, A presses, B leaves, LB/RB switch tabs.
+        if (DialogOverlay.HandleButton(buttonKey))
+            return;
+
+        if (!IsAnyMenuVisible() && IsChordTriggered(settings.OskToggleChord, buttonKey))
+        {
+            ToggleOnScreenKeyboard();
+            return;
+        }
+
         // The loading screen goes away with the controller's back button.
         if (_loadingWindow?.IsVisible == true)
         {
@@ -830,25 +894,119 @@ public sealed class AppCoordinator
         _oskWindow.Show();
     }
 
-    private void HandleGamepadMouseModeButton(string buttonKey)
+    // ── Virtual keyboard with the controller ──
+    private string? _oskHeldDirection;
+    private DateTime _oskHeldSince;
+    private DispatcherTimer? _oskRepeatTimer;
+    private DateTime _oskLastStickUtc;
+    private string? _oskLastStickDir;
+
+    private void HandleOskButton(string buttonKey)
     {
-        if (_oskWindow is { IsVisible: true })
+        var osk = _oskWindow;
+        if (osk is null)
+            return;
+
+        switch (buttonKey)
         {
-            switch (buttonKey)
-            {
-                case "DpadUp": _oskWindow.MoveSelection(0, -1); break;
-                case "DpadDown": _oskWindow.MoveSelection(0, 1); break;
-                case "DpadLeft": _oskWindow.MoveSelection(-1, 0); break;
-                case "DpadRight": _oskWindow.MoveSelection(1, 0); break;
-                case "FaceBottom": _oskWindow.PressSelected(); break;
-                case "FaceRight": _oskWindow.Backspace(); break;
-                case "LB": _oskWindow.ToggleShift(); break;
-                case "RB": _oskWindow.ToggleSymbols(); break;
-                case "Start": case "FaceTop": ToggleOnScreenKeyboard(); break;
-            }
+            case "DpadUp": osk.MoveSelection(0, -1); StartOskRepeat(buttonKey); break;
+            case "DpadDown": osk.MoveSelection(0, 1); StartOskRepeat(buttonKey); break;
+            case "DpadLeft": osk.MoveSelection(-1, 0); StartOskRepeat(buttonKey); break;
+            case "DpadRight": osk.MoveSelection(1, 0); StartOskRepeat(buttonKey); break;
+            case "FaceBottom": osk.PressSelected(); break;
+            case "FaceRight": osk.Backspace(); break;
+            case "FaceLeft": osk.Space(); break;
+            case "FaceTop": osk.Enter(); break;
+            case "LB": osk.ToggleShift(); break;
+            case "RB": osk.ToggleSymbols(); break;
+            case "L3": osk.ToggleCaps(); break;
+            case "LT": osk.CycleLayout(-1); break;
+            case "RT": osk.CycleLayout(1); break;
+            case "Back":
+            case "Start":
+            case "Guide":
+                ToggleOnScreenKeyboard();
+                break;
+        }
+    }
+
+    /// <summary>D-pad direction held: after a short pause the selection keeps moving, like a keyboard repeat.</summary>
+    private void StartOskRepeat(string dpadKey)
+    {
+        _oskHeldDirection = dpadKey;
+        _oskHeldSince = DateTime.UtcNow;
+        _oskRepeatTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(85) };
+        _oskRepeatTimer.Tick -= OskRepeatTick;
+        _oskRepeatTimer.Tick += OskRepeatTick;
+        _oskRepeatTimer.Start();
+    }
+
+    private void OskRepeatTick(object? sender, EventArgs e)
+    {
+        if (_oskWindow is not { IsVisible: true } || _oskHeldDirection is null || !_heldGamepadButtons.Contains(_oskHeldDirection))
+        {
+            _oskHeldDirection = null;
+            _oskRepeatTimer?.Stop();
             return;
         }
 
+        if ((DateTime.UtcNow - _oskHeldSince).TotalMilliseconds < 380)
+            return;
+        switch (_oskHeldDirection)
+        {
+            case "DpadUp": _oskWindow.MoveSelection(0, -1); break;
+            case "DpadDown": _oskWindow.MoveSelection(0, 1); break;
+            case "DpadLeft": _oskWindow.MoveSelection(-1, 0); break;
+            case "DpadRight": _oskWindow.MoveSelection(1, 0); break;
+        }
+    }
+
+    /// <summary>Left stick moves the highlight, right stick moves the text cursor (arrow keys), with repeat.</summary>
+    private bool HandleOskStick(double dx, double dy, bool leftStick)
+    {
+        if (_oskWindow is not { IsVisible: true })
+            return false;
+        var dir = MenuControllerInput.DirectionFromStick(dx, dy);
+        if (dir is null)
+        {
+            _oskLastStickDir = null;
+            return true;
+        }
+
+        var key = dir.ToString();
+        var now = DateTime.UtcNow;
+        var repeatMs = key == _oskLastStickDir ? 160 : 70;
+        if ((now - _oskLastStickUtc).TotalMilliseconds < repeatMs)
+            return true;
+        _oskLastStickUtc = now;
+        _oskLastStickDir = key;
+
+        if (leftStick)
+        {
+            switch (dir)
+            {
+                case MenuNavAction.Up: _oskWindow.MoveSelection(0, -1); break;
+                case MenuNavAction.Down: _oskWindow.MoveSelection(0, 1); break;
+                case MenuNavAction.Left: _oskWindow.MoveSelection(-1, 0); break;
+                case MenuNavAction.Right: _oskWindow.MoveSelection(1, 0); break;
+            }
+        }
+        else
+        {
+            switch (dir)
+            {
+                case MenuNavAction.Up: _oskWindow.Cursor("Up"); break;
+                case MenuNavAction.Down: _oskWindow.Cursor("Down"); break;
+                case MenuNavAction.Left: _oskWindow.Cursor("Left"); break;
+                case MenuNavAction.Right: _oskWindow.Cursor("Right"); break;
+            }
+        }
+
+        return true;
+    }
+
+    private void HandleGamepadMouseModeButton(string buttonKey)
+    {
         switch (buttonKey)
         {
             case "FaceBottom":
@@ -1019,7 +1177,7 @@ public sealed class AppCoordinator
                 var res = await _updateCheck.CheckForUpdatesAsync(_currentConfig.Settings.UpdateCheckUrl);
                 if (res.IsUpdateAvailable && !string.IsNullOrWhiteSpace(res.LatestVersion))
                 {
-                    Dispatcher.UIThread.Post(() => _ = PromptInstallUpdateAsync(res));
+                    Dispatcher.UIThread.Post(() => _ = PromptInstallUpdateAsync(res, automatic: _currentConfig.Settings.AutoInstallUpdates && !string.IsNullOrWhiteSpace(res.DownloadUrl)));
                 }
             });
         }
@@ -1707,7 +1865,7 @@ public sealed class AppCoordinator
         _remap ??= _services.GetService<ControllerRemapService>();
         if (_remap is null)
             return;
-        _remap.SetMenuVisibleProbe(() => IsAnyMenuVisible() || _manageWindow?.IsActive == true);
+        _remap.SetMenuVisibleProbe(() => IsAnyMenuVisible() || _oskWindow?.IsVisible == true || DialogOverlay.Top is not null || _manageWindow?.IsActive == true);
         _remap.ProfileChanged -= OnRemapProfileChanged;
         _remap.ProfileChanged += OnRemapProfileChanged;
         _remap.Configure(s.ControllerRemap);
@@ -1805,22 +1963,84 @@ public sealed class AppCoordinator
     public static Func<UpdateCheckResult, Task>? UpdateInstallHandler { get; private set; }
 
     /// <summary>"A new version exists - download and install it?" Yes: download, replace the files and restart.</summary>
-    public Task PromptInstallUpdateAsync(UpdateCheckResult res)
+    public Task PromptInstallUpdateAsync(UpdateCheckResult res, bool automatic = false)
     {
-        UpdateInstallHandler = PromptInstallUpdateAsync;
+        UpdateInstallHandler = r => PromptInstallUpdateAsync(r);
         return Dispatcher.UIThread.InvokeAsync(async () =>
         {
+            var settings = _currentConfig.Settings;
             var tcs = new TaskCompletionSource<bool>();
             Window dialog = null!;
             var canInstall = !string.IsNullOrWhiteSpace(res.DownloadUrl);
-            var yes = new Button { Content = canInstall ? "Download && install" : "Open release page", MinWidth = 150, MinHeight = 44 };
-            var no = new Button { Content = "Later", MinWidth = 100, MinHeight = 44 };
-            var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsVisible = false, Height = 8 };
-            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.8, IsVisible = false };
-            var notes = string.IsNullOrWhiteSpace(res.Notes) ? "" : (res.Notes!.Length > 500 ? res.Notes[..500] + "…" : res.Notes);
+            var accent = Application.Current?.FindResource("ThemeAccentBrush") as IBrush ?? new SolidColorBrush(Color.Parse("#4DA3FF"));
+            var accentColor = (accent as ISolidColorBrush)?.Color ?? Color.Parse("#4DA3FF");
+            var textColor = Application.Current?.FindResource("ThemeTextBrush") is ISolidColorBrush tb ? tb.Color : Colors.White;
 
-            no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
-            yes.Click += async (_, _) =>
+            var primary = new Button
+            {
+                Content = canInstall ? "Update now" : "Open release page",
+                MinWidth = 170,
+                MinHeight = 48,
+                CornerRadius = new CornerRadius(24),
+                FontWeight = FontWeight.SemiBold,
+                Background = accent,
+                Foreground = Brushes.White,
+                BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Tag = "default-focus"
+            };
+            var later = new Button
+            {
+                Content = "Not now",
+                MinWidth = 110,
+                MinHeight = 48,
+                CornerRadius = new CornerRadius(24),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Opacity = 0.85
+            };
+            var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsVisible = false, Height = 6, CornerRadius = new CornerRadius(3), Foreground = accent };
+            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 13, IsVisible = false };
+            var autoBox = new CheckBox { Content = "Install updates automatically from now on", IsVisible = canInstall && !automatic, FontSize = 13, Opacity = 0.85 };
+
+            var cleaned = string.Join("\n", (res.Notes ?? string.Empty).Replace("\r", string.Empty).Split('\n')
+                .Select(l => l.TrimStart('#', '*', '-', ' ').Trim()).Where(l => l.Length > 0).Take(8));
+            if (cleaned.Length > 420)
+                cleaned = cleaned[..420] + "…";
+
+            bool installing = false;
+            async Task RunInstallAsync()
+            {
+                if (installing)
+                    return;
+                installing = true;
+                primary.IsEnabled = false;
+                later.Content = "Hide";
+                progress.IsVisible = true;
+                status.IsVisible = true;
+                status.Text = "Downloading the update…";
+                var (ok, message) = await UpdateInstaller.PrepareAsync(res.DownloadUrl!, new Progress<double>(p => progress.Value = p));
+                if (ok && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
+                {
+                    status.Text = "Installing… RadialLauncher restarts in a moment.";
+                    progress.Value = 1;
+                    await Task.Delay(900);
+                    tcs.TrySetResult(true);
+                    dialog.Close();
+                    Quit(lifetime);
+                    return;
+                }
+
+                status.Text = message;
+                installing = false;
+                primary.IsEnabled = true;
+                primary.Content = "Try again";
+                later.Content = "Close";
+            }
+
+            later.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
+            primary.Click += async (_, _) =>
             {
                 if (!canInstall)
                 {
@@ -1830,52 +2050,91 @@ public sealed class AppCoordinator
                     return;
                 }
 
-                yes.IsEnabled = false;
-                no.IsEnabled = false;
-                progress.IsVisible = true;
-                status.IsVisible = true;
-                status.Text = "Downloading…";
-                var (ok, message) = await UpdateInstaller.PrepareAsync(res.DownloadUrl!, new Progress<double>(p => progress.Value = p));
-                status.Text = message;
-                if (ok && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)
+                if (autoBox.IsChecked == true && !settings.AutoInstallUpdates)
                 {
-                    await Task.Delay(600);
-                    tcs.TrySetResult(true);
-                    dialog.Close();
-                    Quit(lifetime);
-                    return;
+                    settings.AutoInstallUpdates = true;
+                    try { await _configStore.SaveAsync(_currentConfig); } catch { }
                 }
 
-                no.IsEnabled = true;
-                no.Content = AppStrings.Cancel;
+                await RunInstallAsync();
             };
+
+            var iconCircle = new Border
+            {
+                Width = 60,
+                Height = 60,
+                CornerRadius = new CornerRadius(30),
+                Background = new SolidColorBrush(Color.FromArgb(48, accentColor.R, accentColor.G, accentColor.B)),
+                Child = new PathIcon { Data = BuiltInIcons.GetGeometry("builtin:downloads"), Width = 26, Height = 26, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            var headline = new StackPanel
+            {
+                Spacing = 4,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = automatic ? "Updating RadialLauncher" : "A new version is ready", FontSize = 20, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = $"Version {res.LatestVersion}  ·  you have {res.CurrentVersion}", FontSize = 13, Opacity = 0.65 }
+                }
+            };
+            var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 16 };
+            header.Children.Add(iconCircle);
+            Grid.SetColumn(headline, 1);
+            header.Children.Add(headline);
+
+            var body = new StackPanel { Spacing = 16 };
+            body.Children.Add(header);
+            body.Children.Add(new TextBlock
+            {
+                Text = canInstall ? "RadialLauncher will download the update, install it and restart by itself. Your menus and settings are kept." : "This release has no download for your system. Open its page to get it.",
+                TextWrapping = TextWrapping.Wrap,
+                Opacity = 0.8,
+                FontSize = 14
+            });
+            if (cleaned.Length > 0)
+            {
+                body.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(14),
+                    Padding = new Thickness(14, 12),
+                    Background = new SolidColorBrush(Color.FromArgb(18, textColor.R, textColor.G, textColor.B)),
+                    Child = new ScrollViewer
+                    {
+                        MaxHeight = 120,
+                        Content = new TextBlock { Text = cleaned, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.75 }
+                    }
+                });
+            }
+
+            body.Children.Add(progress);
+            body.Children.Add(status);
+            body.Children.Add(autoBox);
+            body.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 4, 0, 0),
+                Children = { later, primary }
+            });
 
             var card = new Border
             {
-                Width = 440,
-                Padding = new Thickness(22),
-                CornerRadius = new CornerRadius(14),
-                Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
-                BorderThickness = new Thickness(1.5),
-                Child = new StackPanel
-                {
-                    Spacing = 12,
-                    Children =
-                    {
-                        new TextBlock { Text = $"RadialLauncher {res.LatestVersion} is available", FontSize = 17, FontWeight = FontWeight.SemiBold },
-                        new TextBlock { Text = $"You have {res.CurrentVersion}. Download and install the new version now? The app restarts when it is done.", TextWrapping = TextWrapping.Wrap, Opacity = 0.85 },
-                        new TextBlock { Text = notes, TextWrapping = TextWrapping.Wrap, Opacity = 0.65, FontSize = 12, IsVisible = notes.Length > 0 },
-                        progress,
-                        status,
-                        new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } }
-                    }
-                }
+                Width = 500,
+                Padding = new Thickness(30),
+                CornerRadius = new CornerRadius(28),
+                Background = DialogOverlay.CardSurfaceBrush(settings),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(46, textColor.R, textColor.G, textColor.B)),
+                BoxShadow = new BoxShadows(new BoxShadow { Blur = 40, OffsetY = 12, Color = Color.FromArgb(90, 0, 0, 0) }),
+                Child = body
             };
-            card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
-            dialog = DialogOverlay.Create("Update available", card, _currentConfig.Settings, _capabilities);
+            dialog = DialogOverlay.Create("Update available", card, settings, _capabilities);
             dialog.Closed += (_, _) => tcs.TrySetResult(false);
             dialog.Show();
-            WindowFocusHelper.BringToFront(dialog, no);
+            WindowFocusHelper.BringToFront(dialog, primary);
+            if (automatic && canInstall)
+                _ = RunInstallAsync();
             await tcs.Task;
         });
     }
@@ -2045,7 +2304,7 @@ public sealed class AppCoordinator
             }
         }
 
-        if (result.Success && _currentConfig.Settings.ShowLaunchToast)
+        if (result.Success && _currentConfig.Settings.ShowLaunchToast && node.AppDetails.LaunchType != LaunchType.EndTask)
             ShowToast("Launched", node.Name);
 
         if (!result.Success)

@@ -38,6 +38,7 @@ public partial class ManageWindow : Window
 
     public ManageWindow(ManageViewModel viewModel, int initialTabIndex = 0) : this()
     {
+        RadialLauncher.App.Services.DialogOverlay.Register(this);
         _vm = viewModel;
         DataContext = viewModel;
         viewModel.RequestClose += () => Close();
@@ -506,6 +507,7 @@ public partial class ManageWindow : Window
             }
         };
 
+        RadialLauncher.App.Services.DialogOverlay.Register(dialog, always: true);
         await dialog.ShowDialog(this);
         return selectedResult;
     }
@@ -2207,6 +2209,7 @@ public partial class ManageWindow : Window
             }
         };
 
+        RadialLauncher.App.Services.DialogOverlay.Register(dlg, always: true);
         await dlg.ShowDialog(this);
         return await tcs.Task;
     }
@@ -2248,6 +2251,7 @@ public partial class ManageWindow : Window
             }
         };
 
+        RadialLauncher.App.Services.DialogOverlay.Register(dlg, always: true);
         await dlg.ShowDialog(this);
     }
 

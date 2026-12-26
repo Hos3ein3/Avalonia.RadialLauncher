@@ -3,7 +3,7 @@
         x:Class="RadialLauncher.App.Views.OnScreenKeyboardWindow"
         Title="RadialLauncher On-Screen Keyboard"
         Width="780"
-        Height="340"
+        Height="410"
         CanResize="False"
         SystemDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
@@ -28,10 +28,13 @@
           <ComboBox x:Name="LayoutCombo" MinWidth="90" MinHeight="32" SelectionChanged="OnLayoutSelectionChanged" />
         </StackPanel>
         <TextBlock Grid.Column="1"
-                   Text="D-Pad: Move  •  A/Cross: Type  •  B/Circle: Backspace  •  LB/RB: Shift/Symbols"
+                   Text="Move: D-pad / left stick  •  A: type  •  B: backspace  •  X: space  •  Y: enter  •  LB: shift  •  RB: 123  •  LT/RT: language  •  L3: caps  •  R stick: cursor  •  Back: close"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
-                   FontSize="11.5"
+                   FontSize="11"
+                   TextWrapping="Wrap"
+                   TextAlignment="Center"
+                   Margin="10,0"
                    Opacity="0.75" />
         <Button Grid.Column="2" Content="Close" Click="OnCloseClicked" MinWidth="72" MinHeight="32" />
       </Grid>

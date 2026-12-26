@@ -687,13 +687,13 @@ public sealed class ConsoleMenuWindow : Window
     /// <summary>Label of the main action: "Open" for folders, "Close" for a task in the task manager, otherwise Play / Launch.</summary>
     private static string ActionText(MenuNode node, string play) =>
         node.Type == MenuNodeType.Category ? "Open"
-        : node.AppDetails?.LaunchType == LaunchType.EndTask ? "Close"
+        : node.AppDetails?.LaunchType == LaunchType.EndTask ? (string.IsNullOrEmpty(node.AppDetails.Command) ? "Total" : "Close")
         : play;
 
     private static readonly IBrush DangerBrush = new SolidColorBrush(Color.Parse("#E5393F"));
 
     /// <summary>Accent colour of the main action button; "Close" (end a task) is red whatever the theme's accent is.</summary>
-    private IBrush ActionBrush(MenuNode node) => node.AppDetails?.LaunchType == LaunchType.EndTask ? DangerBrush : Accent;
+    private IBrush ActionBrush(MenuNode node) => node.AppDetails is { LaunchType: LaunchType.EndTask, Command.Length: > 0 } ? DangerBrush : Accent;
 
     private Color TileColor(MenuNode node)
     {
