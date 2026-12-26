@@ -98,7 +98,7 @@ public partial class TileMenuWindow : Window
             ConfigureTransparencyAndBlur(_vm.Settings);
             _clockTimer?.Stop();
             ProfileBadgeText.Text = $"Profile: {_vm.ActiveProfileName}";
-            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0);
+            _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm.Settings.ShowDateAndTime, _vm.Settings.ClockScalePercent, 18.0, format: _vm.Settings.ClockFormat);
         }
         RebuildTiles();
         UpdateTimerBadge();
@@ -237,6 +237,7 @@ public partial class TileMenuWindow : Window
             return;
 
         BackButton.IsEnabled = _vm.CanGoBack;
+        BackButton.IsVisible = _vm.CanGoBack;            // no Back button on the Home screen
         SearchBox.IsVisible = _vm.Settings.TileShowSearchBox;
         TileTitleText.IsVisible = _vm.Settings.TileShowTitle;
         var tm = Math.Clamp(_vm.Settings.TileContentMarginPx, 0, 120);
@@ -244,7 +245,7 @@ public partial class TileMenuWindow : Window
         var viewportW = TilesScrollViewer.Bounds.Width > 0 ? TilesScrollViewer.Bounds.Width : (Width - (tm * 2));
         UpdateWrapWidths(viewportW);
         TileTitleText.FontSize = Math.Clamp(_vm.Settings.TileHeaderFontSize, 16, 48);
-        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = HdrCloseBtn.IsVisible = _vm.Settings.TileShowHeaderButtons;
+        HdrManageBtn.IsVisible = HdrSettingsBtn.IsVisible = _vm.Settings.TileShowHeaderButtons;
         BreadcrumbPanel.Children.Clear();
         for (var i = 0; i < _vm.OpenRingCategories.Count; i++)
         {
@@ -546,6 +547,8 @@ public partial class TileMenuWindow : Window
         PlayClickSound();
         if (node.Type == MenuNodeType.Category)
             ToggleInlineFolder(scope, scope.Buttons[index], node);
+        else if (node.KeepsMenuOpen())
+            AppLaunchRequested?.Invoke(node);
         else
             AnimatedClose(() => AppLaunchRequested?.Invoke(node));
     }
@@ -816,6 +819,10 @@ public partial class TileMenuWindow : Window
 
             SearchBox.Text = string.Empty;
             _vm.OpenCategory(node);
+        }
+        else if (node.KeepsMenuOpen())
+        {
+            AppLaunchRequested?.Invoke(node);
         }
         else
         {

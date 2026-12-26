@@ -208,16 +208,18 @@ public partial class InputHintsBar : UserControl
     private void RefreshProfileChip(AppSettings s, bool visible)
     {
         var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveUserName))
-            parts.Add($"User: {InputDeviceTracker.ActiveUserName}");
-
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveMenuProfileName))
             parts.Add($"Menu: {InputDeviceTracker.ActiveMenuProfileName}");
 
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveContextProfileName))
             parts.Add($"Context: {InputDeviceTracker.ActiveContextProfileName}");
 
-        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ConnectedControllerName))
+        var pads = InputDeviceTracker.ControllerStatuses;
+        if (pads.Count > 0)
+        {
+            // handled below: one coloured dot, name and status per controller
+        }
+        else if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ConnectedControllerName))
             parts.Add($"Controller: {InputDeviceTracker.ConnectedControllerName}");
         else if (s.EnableGamepad)
         {
@@ -232,8 +234,25 @@ public partial class InputHintsBar : UserControl
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveGameProfileName))
             parts.Add($"Game: {InputDeviceTracker.ActiveGameProfileName}");
 
-        ProfileChipText.Text = string.Join("  ·  ", parts);
-        ProfileChip.IsVisible = parts.Count > 0;      // independent of the hints size: it is information, not a hint
+        ProfileChipText.Inlines?.Clear();
+        ProfileChipText.Text = null;
+        var inlines = ProfileChipText.Inlines ??= new Avalonia.Controls.Documents.InlineCollection();
+        void Sep() { if (inlines.Count > 0) inlines.Add(new Avalonia.Controls.Documents.Run("  ·  ")); }
+        foreach (var p in parts)
+        {
+            Sep();
+            inlines.Add(new Avalonia.Controls.Documents.Run(p));
+        }
+
+        foreach (var pad in pads)
+        {
+            Sep();
+            var dot = Color.TryParse(pad.ColorHex, out var c) ? c : Colors.White;
+            inlines.Add(new Avalonia.Controls.Documents.Run("● ") { Foreground = new SolidColorBrush(dot) });
+            inlines.Add(new Avalonia.Controls.Documents.Run(pad.Text));
+        }
+
+        ProfileChip.IsVisible = inlines.Count > 0;      // independent of the hints size: it is information, not a hint
     }
 
     private void RefreshBattery()

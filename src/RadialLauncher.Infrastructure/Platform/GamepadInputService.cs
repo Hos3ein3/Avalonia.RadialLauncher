@@ -320,6 +320,7 @@ public sealed class GamepadInputService : IGamepadInputService
     private delegate nint SdlGameControllerNameFn(nint ctrl);
     private delegate nint SdlGameControllerGetJoystickFn(nint ctrl);
     private delegate int SdlJoystickCurrentPowerLevelFn(nint joy);
+    private delegate nint SdlJoystickGetSerialFn(nint joy);
     private delegate int SdlGameControllerRumbleFn(nint ctrl, ushort lowFreq, ushort highFreq, uint durationMs);
     private delegate void SdlPumpEventsFn();
     private delegate int SdlGetAttachedFn(nint ctrl);
@@ -336,6 +337,7 @@ public sealed class GamepadInputService : IGamepadInputService
     private SdlGameControllerNameFn? _sdlGetName;
     private SdlGameControllerGetJoystickFn? _sdlGetJoystick;
     private SdlJoystickCurrentPowerLevelFn? _sdlPowerLevel;
+    private SdlJoystickGetSerialFn? _sdlGetSerial;
     private SdlGameControllerRumbleFn? _sdlRumble;
     private SdlPumpEventsFn? _sdlPump;
     private SdlGetAttachedFn? _sdlGetAttached;
@@ -377,6 +379,7 @@ public sealed class GamepadInputService : IGamepadInputService
             TryGetOptionalSdlProc("SDL_GameControllerName", out _sdlGetName);
             TryGetOptionalSdlProc("SDL_GameControllerGetJoystick", out _sdlGetJoystick);
             TryGetOptionalSdlProc("SDL_JoystickCurrentPowerLevel", out _sdlPowerLevel);
+            TryGetOptionalSdlProc("SDL_JoystickGetSerial", out _sdlGetSerial);
             TryGetOptionalSdlProc("SDL_GameControllerRumble", out _sdlRumble);
 
             TryGetOptionalSdlProc("SDL_PumpEvents", out _sdlPump);
@@ -605,6 +608,20 @@ public sealed class GamepadInputService : IGamepadInputService
         public ushort wRightMotorSpeed;
     }
 
+    public bool IdentifyController(string controllerId, byte r, byte g, byte b)
+    {
+        var match = GetConnectedControllers().ToList().FindIndex(c => c.Id == controllerId);
+        lock (_sdlControllers)
+        {
+            if (match < 0 || match >= _sdlControllers.Count)
+                return false;
+            var ctrl = _sdlControllers[match];
+            try { _sdlSetLed?.Invoke(ctrl, r, g, b); } catch { }
+            try { _sdlRumble?.Invoke(ctrl, 40000, 40000, 400); } catch { }
+            return _sdlSetLed is not null || _sdlRumble is not null;
+        }
+    }
+
     public void SetLightbarColor(byte r, byte g, byte b)
     {
         if (_sdlSetLed is null)
@@ -622,6 +639,7 @@ public sealed class GamepadInputService : IGamepadInputService
     public IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers()
     {
         var list = new List<ControllerBatteryInfo>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         lock (_sdlControllers)
         {
@@ -648,7 +666,21 @@ public sealed class GamepadInputService : IGamepadInputService
                         };
                     }
                 }
-                list.Add(new ControllerBatteryInfo(name, pct, charging));
+                // two pads of the same model: the serial (PlayStation pads report one) keeps them apart, otherwise their order
+                var serial = string.Empty;
+                if (_sdlGetSerial is not null && _sdlGetJoystick is not null)
+                {
+                    try
+                    {
+                        var joy = _sdlGetJoystick(ctrl);
+                        var sp = joy != nint.Zero ? _sdlGetSerial(joy) : nint.Zero;
+                        serial = sp != nint.Zero ? Marshal.PtrToStringUTF8(sp) ?? string.Empty : string.Empty;
+                    }
+                    catch { }
+                }
+
+                seen[name] = seen.TryGetValue(name, out var n) ? n + 1 : 1;
+                list.Add(new ControllerBatteryInfo(name, pct, charging) { Id = string.IsNullOrWhiteSpace(serial) ? $"slot:{name}:{seen[name]}" : "sn:" + serial });
             }
         }
 

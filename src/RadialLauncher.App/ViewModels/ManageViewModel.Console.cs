@@ -16,6 +16,14 @@ public partial class ManageViewModel
     partial void OnShowMenuOnStartupChanged(bool value) => MarkDirty();
     [ObservableProperty] private bool _showGalleryMenu;
 
+    [ObservableProperty] private bool _showConnectedDevices;
+    [ObservableProperty] private bool _showProfileMenu;
+    [ObservableProperty] private bool _askForProfileAtStartup;
+    partial void OnAskForProfileAtStartupChanged(bool value) => MarkDirty();
+
+    partial void OnShowConnectedDevicesChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("connected", value); RefreshValidationAndPreview(); }
+    partial void OnShowProfileMenuChanged(bool value) { MarkDirty(); SyncSystemPlaceholder("profile", value); RefreshValidationAndPreview(); }
+
     partial void OnShowGalleryMenuChanged(bool value)
     {
         MarkDirty();
@@ -42,6 +50,9 @@ public partial class ManageViewModel
         _showMenuOnStartup = s.ShowMenuOnStartup;
         _showResourceMonitor = s.ShowResourceMonitor;
         _showGalleryMenu = s.ShowGalleryMenu;
+        _showConnectedDevices = s.ShowConnectedDevices;
+        _showProfileMenu = s.ShowProfileMenu;
+        _askForProfileAtStartup = s.AskForProfileAtStartup;
         _resourceMonitorAlwaysOn = s.ResourceMonitorAlwaysOn;
         _resourceMonitorCorner = s.ResourceMonitorCorner;
         _resourceMonitorScalePercent = s.ResourceMonitorScalePercent;
@@ -59,6 +70,9 @@ public partial class ManageViewModel
         OnPropertyChanged(nameof(ShowMenuOnStartup));
         OnPropertyChanged(nameof(ShowResourceMonitor));
         OnPropertyChanged(nameof(ShowGalleryMenu));
+        OnPropertyChanged(nameof(ShowConnectedDevices));
+        OnPropertyChanged(nameof(ShowProfileMenu));
+        OnPropertyChanged(nameof(AskForProfileAtStartup));
         OnPropertyChanged(nameof(ResourceMonitorAlwaysOn));
         OnPropertyChanged(nameof(ResourceMonitorCorner));
         OnPropertyChanged(nameof(ResourceMonitorScalePercent));
@@ -69,6 +83,9 @@ public partial class ManageViewModel
         settings.ShowMenuOnStartup = ShowMenuOnStartup;
         settings.ShowResourceMonitor = ShowResourceMonitor;
         settings.ShowGalleryMenu = ShowGalleryMenu;
+        settings.ShowConnectedDevices = ShowConnectedDevices;
+        settings.ShowProfileMenu = ShowProfileMenu;
+        settings.AskForProfileAtStartup = AskForProfileAtStartup;
         settings.ResourceMonitorAlwaysOn = ResourceMonitorAlwaysOn;
         settings.ResourceMonitorCorner = ResourceMonitorCorner;
         settings.ResourceMonitorScalePercent = ResourceMonitorScalePercent;

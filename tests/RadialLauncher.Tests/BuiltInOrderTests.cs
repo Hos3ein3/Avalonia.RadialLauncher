@@ -44,7 +44,7 @@ public class BuiltInOrderTests
         var keys = order.Split(',');
         var (vm, config) = Setup(keys);
         vm.LoadConfig(config);
-        var expected = keys.Select(k => SystemCategoryCatalog.All.First(e => e.Key == k).Id).ToList();
+        var expected = keys.Where(k => !SystemCategoryCatalog.IsHeaderOnly(k)).Select(k => SystemCategoryCatalog.All.First(e => e.Key == k).Id).ToList();     // the Task manager is a header button, not a card
         Assert.Equal(expected, LiveIds(vm));
     }
 
@@ -57,25 +57,25 @@ public class BuiltInOrderTests
         var reversed = config.Root.Children.Select(c => c.Id.ToString("N")).Reverse().ToList();
         config.StyleMenuOrders["Radial"] = new Dictionary<string, List<string>> { [config.Root.Id.ToString("N")] = reversed };
         vm.LoadConfig(config);
-        var expected = keys.Reverse().Select(k => SystemCategoryCatalog.All.First(e => e.Key == k).Id).ToList();
+        var expected = keys.Reverse().Where(k => !SystemCategoryCatalog.IsHeaderOnly(k)).Select(k => SystemCategoryCatalog.All.First(e => e.Key == k).Id).ToList();
         Assert.Equal(expected, LiveIds(vm));
     }
 
     [Fact]
     public void TheItemsInsideABuiltInCategoryFollowTheOrderChosenInTheEditor()
     {
-        var (vm, config) = Setup(new[] { "monitor", "gallery" });
-        vm.TaskManagerProvider = () =>
+        var (vm, config) = Setup(new[] { "gallery" });
+        vm.GalleryProvider = () =>
         {
-            var n = Cat("monitor", "Task manager");
+            var n = Cat("gallery", "Gallery");
             n.Children = new List<MenuNode> { Sample("Consumption"), Sample("Applications") };
             return n;
         };
         vm.LoadConfig(config);
-        var monitor = SystemCategoryCatalog.All.First(e => e.Key == "monitor").Id;
+        var monitor = SystemCategoryCatalog.All.First(e => e.Key == "gallery").Id;
         Assert.Equal(new[] { "Consumption", "Applications" }, vm.OpenRingCategories[0].Children.First(c => c.Id == monitor).Children.Select(c => c.Name));
 
-        config.Settings.BuiltInItemOrder["monitor"] = new List<string> { "Applications", "Consumption" };
+        config.Settings.BuiltInItemOrder["gallery"] = new List<string> { "Applications", "Consumption" };
         vm.LoadConfig(config);
         Assert.Equal(new[] { "Applications", "Consumption" }, vm.OpenRingCategories[0].Children.First(c => c.Id == monitor).Children.Select(c => c.Name));
     }

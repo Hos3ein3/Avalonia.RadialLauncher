@@ -74,8 +74,8 @@
             BorderBrush="{DynamicResource ThemeBorderBrush}"
             Background="{DynamicResource ThemeCardBrush}">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <Button x:Name="BackButton"
-                Grid.Column="0"
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="BackButton"
                 MinWidth="88"
                 MinHeight="44"
                 CornerRadius="8"
@@ -85,6 +85,8 @@
             <TextBlock Text="Back" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+          <controls:ProfileCornerButton ButtonSize="44" />
+        </StackPanel>
 
         <ScrollViewer x:Name="BreadcrumbScroll"
                       Grid.Column="1"
@@ -125,7 +127,9 @@
                  Watermark="Filter items..."
                  TextChanged="OnSearchTextChanged" />
 
-        <Button x:Name="HdrManageBtn" Grid.Column="4"
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+
+          <Button x:Name="HdrManageBtn"
                 MinHeight="44"
                 MinWidth="44"
                 CornerRadius="8"
@@ -134,7 +138,11 @@
           <PathIcon Data="{x:Static controls:BuiltInIcons.AppsIcon}" Width="15" Height="15" />
         </Button>
 
-        <Button x:Name="HdrSettingsBtn" Grid.Column="5"
+        </StackPanel>
+
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+
+          <Button x:Name="HdrSettingsBtn"
                 MinHeight="44"
                 MinWidth="44"
                 CornerRadius="8"
@@ -143,14 +151,9 @@
           <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="15" Height="15" />
         </Button>
 
-        <Button x:Name="HdrCloseBtn" Grid.Column="6"
-                MinHeight="44"
-                MinWidth="44"
-                CornerRadius="8"
-                ToolTip.Tip="Close (Esc)"
-                Click="OnCloseClicked">
-          <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="14" Height="14" />
-        </Button>
+          <controls:HeaderActionsBar IncludeProfile="False" ButtonSize="44" Radius="8" IconSize="15" />
+
+        </StackPanel>
       </Grid>
     </Border>
 

@@ -105,7 +105,12 @@ public partial class ManageViewModel
             return;
 
         foreach (var u in _userProfileService.Users)
-            UserProfiles.Add(new UserProfileItemViewModel(u.Id, u.Name, u.Id == _userProfileService.ActiveId));
+        {
+            var item = new UserProfileItemViewModel(u.Id, u.Name, u.Id == _userProfileService.ActiveId, u.ImagePath);
+            item.LoadScope(u, _userProfileService.Users);
+            item.ScopeChanged = CommitUserScopeAsync;
+            UserProfiles.Add(item);
+        }
         OnPropertyChanged(nameof(HasMultipleUsers));
     }
 
@@ -195,6 +200,41 @@ public partial class ManageViewModel
         {
             IsBusyWithUsers = false;
         }
+    }
+
+    /// <summary>Uses a picture chosen in the file picker as this user's picture.</summary>
+    public async Task SetUserPictureAsync(UserProfileItemViewModel user, string file)
+    {
+        if (_userProfileService is null)
+            return;
+        var path = await _userProfileService.SetImageAsync(user.Id, file);
+        UserProfilesStatus = path is null ? "Could not use that picture." : $"New picture for “{user.Name}”.";
+        RebuildUserProfiles();
+    }
+
+    [RelayCommand]
+    private async Task ClearUserPictureAsync(UserProfileItemViewModel? user)
+    {
+        if (_userProfileService is null || user is null)
+            return;
+        await _userProfileService.ClearImageAsync(user.Id);
+        RebuildUserProfiles();
+    }
+
+    /// <summary>Saves what changes when switching to this user (everything, only the look, or the parts ticked).</summary>
+    public async Task CommitUserScopeAsync(UserProfileItemViewModel user)
+    {
+        if (_userProfileService is null)
+            return;
+        await _userProfileService.SetScopeAsync(user.Id, user.Scope, user.OwnParts, user.SelectedBase?.Id);
+        UserProfilesStatus = $"“{user.Name}”: " + user.Scope switch
+        {
+            UserSwitchScope.Everything => "everything changes when you switch to this user.",
+            UserSwitchScope.LookOnly => "only the look changes; the menu and the other settings stay.",
+            _ => "only the parts you ticked change; the rest is shared."
+        };
+        // the other users' choices of who to share with depend on who has a whole setup
+        RebuildUserProfiles();
     }
 
     /// <summary>Called when the name box loses focus.</summary>

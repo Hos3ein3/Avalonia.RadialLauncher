@@ -108,3 +108,22 @@ public class DiagnosticsTests
         Dispatcher.UIThread.RunJobs();
     }
 }
+
+public class DiagnosticsLayoutTests
+{
+    [Fact]
+    public void TheLogCardAndTheRedDeveloperButtonsLiveInsideTheDiagnosticsTab()
+    {
+        var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "ManageWindow.axaml")));
+        var tabStart = xaml.IndexOf("x:Name=\"DiagnosticsTab\"", StringComparison.Ordinal);
+        var tabEnd = xaml.IndexOf("</TabItem>", tabStart, StringComparison.Ordinal);
+        var tab = xaml[tabStart..tabEnd];
+        Assert.Contains("Crash Logs &amp; Diagnostics", tab);
+        Assert.Contains("Send diagnostics to the developer", tab);                      // everyone can send diagnostics
+        Assert.Contains("OnReportTestExceptionClicked", tab);
+        Assert.Contains("OnTestErrorScreenClicked", tab);
+        // the developer-only buttons follow the --dev command line, not the Developer mode setting
+        Assert.Matches("OnReportTestExceptionClicked\" IsVisible=\"\\{Binding IsDevCommandLaunch\\}\"", tab);
+        Assert.Contains("Background=\"#DC2626\"", tab);
+    }
+}

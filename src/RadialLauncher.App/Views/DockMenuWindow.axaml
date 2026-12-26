@@ -98,9 +98,7 @@
       <Button x:Name="DockSettingsBtn" Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Settings" Click="OnSettingsClicked">
         <PathIcon Data="{x:Static controls:BuiltInIcons.Settings}" Width="14" Height="14" />
       </Button>
-      <Button x:Name="DockCloseBtn" Width="44" Height="44" CornerRadius="12" ToolTip.Tip="Close (Esc)" Click="OnCloseClicked">
-        <PathIcon Data="{x:Static controls:BuiltInIcons.Close}" Width="12" Height="12" />
-      </Button>
+      <controls:HeaderActionsBar ButtonSize="44" Radius="12" IconSize="14" />
       <controls:InputHintsBar x:Name="DockHints" Margin="8,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
 

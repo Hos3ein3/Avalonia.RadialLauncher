@@ -19,6 +19,7 @@ public sealed partial class ProfileSlot : ObservableObject
     public Guid Id { get; set; } = Guid.NewGuid();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Initials))]
     private string _name = "Profile";
 
     [ObservableProperty]
@@ -36,6 +37,44 @@ public sealed partial class ProfileSlot : ObservableObject
 
     [ObservableProperty]
     private string? _accentColorHexOverride;
+
+    [ObservableProperty]
+    private ProfileChange _changeMenu;
+
+    [ObservableProperty]
+    private ProfileChange _changeTheme;
+
+    [ObservableProperty]
+    private MenuStyleMode? _menuStyleOverride;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Picture))]
+    [NotifyPropertyChangedFor(nameof(HasPicture))]
+    [NotifyPropertyChangedFor(nameof(NoPicture))]
+    private string? _imagePath;
+
+    public Avalonia.Media.Imaging.Bitmap? Picture => RadialLauncher.App.Services.ProfilePictureStore.Load(ImagePath);
+    public bool HasPicture => !string.IsNullOrWhiteSpace(ImagePath) && Picture is not null;
+    public bool NoPicture => !HasPicture;
+    public string Initials => string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
+
+    public ManageViewModel.ProfileChangeOption SelectedChangeMenu
+    {
+        get => ManageViewModel.ProfileChangeOptionsStatic.First(o => o.Value == ChangeMenu);
+        set { if (value is not null && ChangeMenu != value.Value) { ChangeMenu = value.Value; OnPropertyChanged(); } }
+    }
+
+    public ManageViewModel.ProfileChangeOption SelectedChangeTheme
+    {
+        get => ManageViewModel.ProfileChangeOptionsStatic.First(o => o.Value == ChangeTheme);
+        set { if (value is not null && ChangeTheme != value.Value) { ChangeTheme = value.Value; OnPropertyChanged(); } }
+    }
+
+    public ManageViewModel.MenuStyleOption SelectedMenuStyle
+    {
+        get => ManageViewModel.MenuStyleOptionsStatic.FirstOrDefault(o => o.Value == MenuStyleOverride) ?? ManageViewModel.MenuStyleOptionsStatic[0];
+        set { if (value is not null && MenuStyleOverride != value.Value) { MenuStyleOverride = value.Value; OnPropertyChanged(); } }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedActivationImage))]
@@ -230,6 +269,31 @@ public partial class ManageViewModel : ObservableObject
     };
 
     public IReadOnlyList<ThemeOverrideOption> ProfileThemeOverrideOptions => ProfileThemeOverrideOptionsStatic;
+
+    public sealed record ProfileChangeOption(ProfileChange Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    internal static readonly ProfileChangeOption[] ProfileChangeOptionsStatic =
+    {
+        new(ProfileChange.UseGeneral, "Same as the general switch above"),
+        new(ProfileChange.Yes, "Yes, change it"),
+        new(ProfileChange.No, "No, keep it")
+    };
+
+    public IReadOnlyList<ProfileChangeOption> ProfileChangeOptions => ProfileChangeOptionsStatic;
+
+    public sealed record MenuStyleOption(MenuStyleMode? Value, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    internal static readonly MenuStyleOption[] MenuStyleOptionsStatic =
+        new[] { new MenuStyleOption(null, "Keep the menu style from Themes") }
+            .Concat(Enum.GetValues<MenuStyleMode>().Where(m => m != MenuStyleMode.Auto).Select(m => new MenuStyleOption(m, RadialLauncher.App.Controls.ThemeMediaPanel.PrettyName(m)))).ToArray();
+
+    public IReadOnlyList<MenuStyleOption> ProfileMenuStyleOptions => MenuStyleOptionsStatic;
 
     public IReadOnlyList<LanguageOption> LanguageOptions { get; } = new LanguageOption[]
     {
@@ -910,6 +974,13 @@ public partial class ManageViewModel : ObservableObject
     private Dictionary<string, List<string>> _hiddenByStyle = new();
     private Dictionary<string, List<string>> _builtInItemOrder = new();
     public Dictionary<string, ThemeMediaSettings> ThemeMedia { get; private set; } = new();
+    public Dictionary<string, ControllerChordSettings> ControllerChords { get; private set; } = new();
+    public List<ControllerIdentity> Controllers { get; private set; } = new();
+    public bool ShowControllerStatusInMenus { get; set; } = true;
+    public void MarkControllersChanged() => MarkDirty();
+    /// <summary>The context-aware profile chosen by hand from the Profile menu (kept when Settings saves).</summary>
+    private Guid? _activeProfileOverrideId;
+    public void MarkControllerChordsChanged() => MarkDirty();
     public void MarkThemeMediaChanged() => MarkDirty();
 
     /// <summary>One row per built-in category in the Menu editor: show it at all, and show it in the selected theme.</summary>
@@ -943,6 +1014,8 @@ public partial class ManageViewModel : ObservableObject
         SystemCategoryToggles.Clear();
         foreach (var entry in SystemCategoryCatalog.All)
             SystemCategoryToggles.Add(new SystemCategoryToggle(this, entry.Key, entry.Name, IsSystemCategoryEnabled(entry.Key), !IsHiddenInTheme(entry.Key)));
+        // the date and time badge is not a folder, but it is switched on and per theme just like one
+        SystemCategoryToggles.Add(new SystemCategoryToggle(this, "clock", "Date & time", ShowDateAndTime, !IsHiddenInTheme("clock")));
         OnPropertyChanged(nameof(SelectedThemeName));
     }
 
@@ -1139,6 +1212,8 @@ public partial class ManageViewModel : ObservableObject
     [ObservableProperty] private string _devLogsText = string.Empty;
     public bool IsDevLaunch => Program.IsDevLaunch;
     public bool IsDevLogsVisible => Program.IsDevLaunch || DevModeEnabled;
+    /// <summary>True only when the app was started with --dev (the red developer buttons in Diagnostics use this).</summary>
+    public bool IsDevCommandLaunch => Program.IsDevLaunch;
     public IReadOnlyList<string> PublishOsOptions { get; } = ["win", "linux", "osx"];
     public IReadOnlyList<string> PublishCpuOptions { get; } = ["x64", "arm64"];
 
@@ -1657,6 +1732,10 @@ public partial class ManageViewModel : ObservableObject
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         _builtInItemOrder = (s.BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         ThemeMedia = (s.ThemeMedia ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone());
+        ControllerChords = (s.ControllerChords ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone());
+        _activeProfileOverrideId = s.ActiveProfileOverrideId;
+        Controllers = (s.Controllers ?? new()).Select(c => c.Clone()).ToList();
+        ShowControllerStatusInMenus = s.ShowControllerStatusInMenus;
         ControllerRemap = (s.ControllerRemap ?? new ControllerRemapSettings()).Clone();
         ControllerRemap.EnsureDefaults();
         ScreenSaver = (s.ScreenSaver ?? new ScreenSaverSettings()).Clone();
@@ -1858,6 +1937,8 @@ public partial class ManageViewModel : ObservableObject
         _navCloseKey = s.NavCloseKey;
         _navTabKey = s.NavTabKey;
         _showDateAndTime = s.ShowDateAndTime;
+        _enableOnScreenKeyboard = s.EnableOnScreenKeyboard;
+        _selectedClockFormat = ClockFormats.Item(s.ClockFormat);
         _clockScalePercent = s.ClockScalePercent;
         _activeControllerProfileKey = s.ActiveControllerProfileKey;
         ControllerProfiles = ControllerProfileDefaults.CloneProfiles(s.ControllerProfiles);
@@ -1949,6 +2030,10 @@ public partial class ManageViewModel : ObservableObject
                 AccentColorHexOverride = p.AccentColorHexOverride,
                 ActivationImageName = p.ActivationImageName,
                 ActivationSoundName = p.ActivationSoundName,
+                ChangeMenu = p.ChangeMenu,
+                ChangeTheme = p.ChangeTheme,
+                MenuStyleOverride = p.MenuStyleOverride,
+                ImagePath = p.ImagePath,
                 Root = p.Root.Clone(),
                 IsDefault = false
             };
@@ -2024,6 +2109,9 @@ public partial class ManageViewModel : ObservableObject
         "games" => ShowGameLibrary,
         "monitor" => ShowResourceMonitor,
         "gallery" => ShowGalleryMenu,
+        "connected" => ShowConnectedDevices,
+        "profile" => ShowProfileMenu,
+        "clock" => ShowDateAndTime,
         _ => false
     };
 
@@ -2041,6 +2129,9 @@ public partial class ManageViewModel : ObservableObject
             case "games": ShowGameLibrary = value; break;
             case "monitor": ShowResourceMonitor = value; break;
             case "gallery": ShowGalleryMenu = value; break;
+            case "connected": ShowConnectedDevices = value; break;
+            case "profile": ShowProfileMenu = value; break;
+            case "clock": ShowDateAndTime = value; break;
         }
     }
 
@@ -2049,7 +2140,7 @@ public partial class ManageViewModel : ObservableObject
     {
         foreach (var entry in SystemCategoryCatalog.All)
         {
-            var enabled = IsSystemCategoryEnabled(entry.Key);
+            var enabled = IsSystemCategoryEnabled(entry.Key) && !SystemCategoryCatalog.IsHeaderOnly(entry.Key);
             var found = RemoveOrKeepPlaceholder(root, entry.Id, keep: enabled);
             if (enabled && !found)
                 root.Children.Add(SystemCategoryCatalog.CreatePlaceholder(entry));
@@ -2084,7 +2175,7 @@ public partial class ManageViewModel : ObservableObject
             return;
 
         var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
-        if (enabled)
+        if (enabled && !SystemCategoryCatalog.IsHeaderOnly(key))
         {
             if (FindViewModelById(TopLevelNodes, entry.Id) is null)
             {
@@ -2342,6 +2433,8 @@ public partial class ManageViewModel : ObservableObject
         OnPropertyChanged(nameof(NavCloseKey));
         OnPropertyChanged(nameof(NavTabKey));
         OnPropertyChanged(nameof(ShowDateAndTime));
+        OnPropertyChanged(nameof(EnableOnScreenKeyboard));
+        OnPropertyChanged(nameof(SelectedClockFormat));
         OnPropertyChanged(nameof(ClockScalePercent));
         OnPropertyChanged(nameof(HideTaskbarWhileMenuOpen));
         NotifyExtrasLoaded();
@@ -3325,8 +3418,25 @@ public partial class ManageViewModel : ObservableObject
     partial void OnNavBackKeyChanged(string value) => MarkDirty();
     partial void OnNavCloseKeyChanged(string value) => MarkDirty();
     partial void OnNavTabKeyChanged(string value) => MarkDirty();
-    partial void OnShowDateAndTimeChanged(bool value) => MarkDirty();
-    partial void OnClockScalePercentChanged(int value) => MarkDirty();
+    partial void OnShowDateAndTimeChanged(bool value) { MarkDirty(); RefreshValidationAndPreview(); RefreshPreviewClock(); }
+    [ObservableProperty] private bool _enableOnScreenKeyboard = true;
+    partial void OnEnableOnScreenKeyboardChanged(bool value) => MarkDirty();
+    public IReadOnlyList<ClockFormatItem> ClockFormatItems => ClockFormats.All;
+    [ObservableProperty] private ClockFormatItem _selectedClockFormat = ClockFormats.All[0];
+    partial void OnSelectedClockFormatChanged(ClockFormatItem value) { MarkDirty(); RefreshPreviewClock(); }
+
+    // The Live preview shows the date and time badge the way the chosen style will write it (when it is on for the theme in use).
+    public bool PreviewClockVisible => ShowDateAndTime && !IsHiddenInTheme("clock");
+    public string PreviewClockText => ClockFormats.Format(DateTime.Now, SelectedClockFormat?.Value ?? ClockFormat.Full, compact: false);
+    public double PreviewClockFontSize => Math.Round(11 * Math.Clamp(ClockScalePercent, 50, 250) / 100.0, 1);
+
+    public void RefreshPreviewClock()
+    {
+        OnPropertyChanged(nameof(PreviewClockVisible));
+        OnPropertyChanged(nameof(PreviewClockText));
+        OnPropertyChanged(nameof(PreviewClockFontSize));
+    }
+    partial void OnClockScalePercentChanged(int value) { MarkDirty(); RefreshPreviewClock(); }
 
     [RelayCommand]
     private void ResetNavigationKeys()
@@ -3397,6 +3507,10 @@ public partial class ManageViewModel : ObservableObject
                 AccentColorHexOverride = p.AccentColorHexOverride,
                 ActivationImageName = p.ActivationImageName,
                 ActivationSoundName = p.ActivationSoundName,
+                ChangeMenu = p.ChangeMenu,
+                ChangeTheme = p.ChangeTheme,
+                MenuStyleOverride = p.MenuStyleOverride,
+                ImagePath = p.ImagePath,
                 Root = p.Root.Clone()
             })
             .ToList();
@@ -3591,6 +3705,8 @@ public partial class ManageViewModel : ObservableObject
             NavCloseKey = NavCloseKey,
             NavTabKey = NavTabKey,
             ShowDateAndTime = ShowDateAndTime,
+            EnableOnScreenKeyboard = EnableOnScreenKeyboard,
+            ClockFormat = SelectedClockFormat?.Value ?? ClockFormat.Full,
             ClockScalePercent = ClockScalePercent,
             ActiveControllerProfileKey = ActiveControllerProfileKey,
             ControllerProfiles = ControllerProfileDefaults.CloneProfiles(ControllerProfiles),
@@ -3643,6 +3759,10 @@ public partial class ManageViewModel : ObservableObject
         settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.BuiltInItemOrder = _builtInItemOrder.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.ThemeMedia = ThemeMedia.Where(k => !k.Value.IsDefault).ToDictionary(k => k.Key, k => k.Value.Clone());
+        settings.ControllerChords = ControllerChords.ToDictionary(k => k.Key, k => k.Value.Clone());
+        settings.Controllers = Controllers.Select(c => c.Clone()).ToList();
+        settings.ShowControllerStatusInMenus = ShowControllerStatusInMenus;
+        settings.ActiveProfileOverrideId = profiles.Any(p => p.Id == _activeProfileOverrideId) ? _activeProfileOverrideId : null;
         settings.Normalize();
 
         var styleOrders = MenuOrderService.CloneAll(_styleOrders);
@@ -3674,6 +3794,7 @@ public partial class ManageViewModel : ObservableObject
         ApplyPreviewSamples();
         PreviewViewModel.LoadConfig(currentConfig, resetNavigation: false);
         RefreshBuiltInItems();
+        RefreshPreviewClock();
     }
 
     // ── Order of the items inside a built-in category ──

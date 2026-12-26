@@ -77,7 +77,7 @@ public partial class DockMenuWindow : Window
             ConfigureTransparency(_vm.Settings);
         _clockTimer?.Stop();
         ProfileBadgeText.Text = $"Profile: {_vm?.ActiveProfileName ?? "Default"}";
-        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0, compact: true);
+        _clockTimer = MenuClockHelper.AttachClock(ClockBadgeText, ClockBadge, _vm?.Settings.ShowDateAndTime == true, _vm?.Settings.ClockScalePercent ?? 100, 14.0, compact: true, format: _vm?.Settings.ClockFormat ?? ClockFormat.Full);
         Show();
         PositionBottomCenter();
         Dispatcher.UIThread.Post(PositionBottomCenter, DispatcherPriority.Loaded);
@@ -205,14 +205,13 @@ public partial class DockMenuWindow : Window
         DockScroll.HorizontalScrollBarVisibility = _vm.Settings.DockShowScrollbar ? Avalonia.Controls.Primitives.ScrollBarVisibility.Auto : Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden;
         var utility = _vm.Settings.DockShowUtilityButtons;
         var util = Math.Clamp(_vm.Settings.DockUtilitySizePx, 30, 64);
-        foreach (var b in new[] { BackButton, DockManageBtn, DockSettingsBtn, DockCloseBtn })
+        foreach (var b in new[] { BackButton, DockManageBtn, DockSettingsBtn })
         {
             b.Width = util;
             b.Height = util;
         }
         DockManageBtn.IsVisible = utility;
         DockSettingsBtn.IsVisible = utility;
-        DockCloseBtn.IsVisible = utility;
         DockItemsPanel.Children.Clear();
         _dockButtons.Clear();
         _dockNodes.Clear();
@@ -294,7 +293,8 @@ public partial class DockMenuWindow : Window
             return;
         }
 
-        Close();
+        if (!node.KeepsMenuOpen())
+            Close();
         AppLaunchRequested?.Invoke(node);
     }
 

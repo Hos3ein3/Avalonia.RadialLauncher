@@ -241,7 +241,14 @@ public sealed class AppSettings
     public string NavCloseKey { get; set; } = "Escape";
     public string NavTabKey { get; set; } = "Tab";
     public bool ShowDateAndTime { get; set; }
+    /// <summary>Built-in menu: connected controllers and other devices with their battery and charging state.</summary>
+    public bool ShowConnectedDevices { get; set; }
+    /// <summary>Built-in menu: switch user or context-aware profile.</summary>
+    public bool ShowProfileMenu { get; set; }
+    /// <summary>When RadialLauncher starts: show the profile page and ask who is using it (true), or carry on with the profile used last (false, the default).</summary>
+    public bool AskForProfileAtStartup { get; set; }
     public int ClockScalePercent { get; set; } = 100;
+    public ClockFormat ClockFormat { get; set; } = ClockFormat.Full;
     /// <summary>Size of the controller / keyboard hints bar and battery pill shown in every menu style.</summary>
     public int InputHintsScalePercent { get; set; } = 100;
 
@@ -288,6 +295,20 @@ public sealed class AppSettings
     /// <summary>Hide the OS taskbar / panel while a full-screen menu is open (Windows and Linux).</summary>
     public bool HideTaskbarWhileMenuOpen { get; set; } = true;
     public string ActiveControllerProfileKey { get; set; } = "Xbox";
+    /// <summary>Menu and keyboard chords per controller (key = controller profile key). A controller without an entry uses <see cref="ControllerMenuChord"/> / <see cref="OskToggleChord"/>.</summary>
+    public Dictionary<string, ControllerChordSettings> ControllerChords { get; set; } = new();
+    /// <summary>Your controllers (names, colours, show in menus), so two pads of one model can be told apart.</summary>
+    public List<ControllerIdentity> Controllers { get; set; } = new();
+    /// <summary>Show the name and status of the controllers in every menu (each controller can still be hidden).</summary>
+    public bool ShowControllerStatusInMenus { get; set; } = true;
+
+    /// <summary>The chord that opens the menu for a controller.</summary>
+    public string MenuChordFor(string? profileKey) =>
+        ControllerChords is not null && profileKey is not null && ControllerChords.TryGetValue(profileKey, out var c) && c?.MenuChord is { } own ? own : ControllerMenuChord;
+
+    /// <summary>The chord that opens the built-in keyboard for a controller.</summary>
+    public string OskChordFor(string? profileKey) =>
+        ControllerChords is not null && profileKey is not null && ControllerChords.TryGetValue(profileKey, out var c) && c?.OskChord is { } own ? own : OskToggleChord;
     public Dictionary<string, Dictionary<string, ControllerAction>> ControllerProfiles { get; set; } = new();
 
     // Fonts per language
@@ -312,6 +333,8 @@ public sealed class AppSettings
     public string OskLayout { get; set; } = "EN";
     /// <summary>Controller buttons held together to open / close the virtual keyboard (empty = only from gamepad mouse mode).</summary>
     public string OskToggleChord { get; set; } = string.Empty;
+    /// <summary>The built-in on-screen keyboard (opened by a controller chord or by A on a text box). Off = it never opens.</summary>
+    public bool EnableOnScreenKeyboard { get; set; } = true;
 
     // Task 4: Accessibility
     public bool HighContrastTheme { get; set; }
@@ -472,6 +495,8 @@ public sealed class AppSettings
         SteamGridDbApiKey = SteamGridDbApiKey?.Trim() ?? string.Empty;
         BatteryScalePercent = Math.Clamp(BatteryScalePercent, 0, 300);
         ControllerMenuChord = ControllerMenuChord?.Trim() ?? string.Empty;
+        ControllerChords ??= new Dictionary<string, ControllerChordSettings>();
+        Controllers ??= new List<ControllerIdentity>();
         ActiveControllerProfileKey = string.IsNullOrWhiteSpace(ActiveControllerProfileKey) ? "Xbox" : ActiveControllerProfileKey.Trim();
         ControllerProfiles ??= new Dictionary<string, Dictionary<string, ControllerAction>>(StringComparer.OrdinalIgnoreCase);
         EnglishFontFamily = string.IsNullOrWhiteSpace(EnglishFontFamily) ? "Inter" : EnglishFontFamily.Trim();
@@ -687,6 +712,10 @@ public sealed class AppSettings
         NavCloseKey = NavCloseKey,
         NavTabKey = NavTabKey,
         ShowDateAndTime = ShowDateAndTime,
+        ShowConnectedDevices = ShowConnectedDevices,
+        ShowProfileMenu = ShowProfileMenu,
+        AskForProfileAtStartup = AskForProfileAtStartup,
+        ClockFormat = ClockFormat,
         ClockScalePercent = ClockScalePercent,
         InputHintsScalePercent = InputHintsScalePercent,
         ShowMenuOnStartup = ShowMenuOnStartup,
@@ -725,6 +754,7 @@ public sealed class AppSettings
         GamepadMouseDpadArrows = GamepadMouseDpadArrows,
         OskLayout = OskLayout,
         OskToggleChord = OskToggleChord,
+        EnableOnScreenKeyboard = EnableOnScreenKeyboard,
         HighContrastTheme = HighContrastTheme,
         ColorBlindAccent = ColorBlindAccent,
         FontScalePercent = FontScalePercent,
@@ -746,6 +776,9 @@ public sealed class AppSettings
         MenuBackgroundOpacityPercent = MenuBackgroundOpacityPercent,
         MenuFocusBehavior = MenuFocusBehavior,
         ControllerMenuChord = ControllerMenuChord,
+        ControllerChords = (ControllerChords ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone()),
+        Controllers = (Controllers ?? new()).Select(c => c.Clone()).ToList(),
+        ShowControllerStatusInMenus = ShowControllerStatusInMenus,
         GameSafeExecutables = new List<string>(GameSafeExecutables)
     };
 }

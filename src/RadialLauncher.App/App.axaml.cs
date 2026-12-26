@@ -106,6 +106,14 @@ public partial class App : Application
 
                 coordinator.ShowSettingsAfterUpdateIfNeeded();
 
+                // Features & System → "Ask who is using RadialLauncher": the profile page comes first
+                var profileChosen = false;
+                if (coordinator.CurrentSettings.AskForProfileAtStartup)
+                {
+                    await splashDone;
+                    profileChosen = await coordinator.AskForProfileAtStartupAsync();      // true: a profile was switched or added, and that opens the menu by itself
+                }
+
                 if (!trayInitialized)
                 {
                     logger.LogWarning("Tray icon is not supported on this desktop. Opening Manage window on launch.");
@@ -113,7 +121,10 @@ public partial class App : Application
                         coordinator.ShowManageWindow(0);
                 }
 
-                if (_initialLaunchNodeId is { } launchNodeId)
+                if (profileChosen)
+                {
+                }
+                else if (_initialLaunchNodeId is { } launchNodeId)
                 {
                     await coordinator.HandleLaunchNodeByIdAsync(launchNodeId);
                 }

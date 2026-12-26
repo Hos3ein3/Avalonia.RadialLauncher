@@ -32,8 +32,8 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
         {
             category.Children.AddRange(new[]
             {
-                MakePowerApp("Shutdown", "builtin:shutdown", "shutdown.exe", "/s /t 0", confirm: true),
-                MakePowerApp("Restart", "builtin:restart", "shutdown.exe", "/r /t 0", confirm: true),
+                MakePowerApp("Shutdown", "builtin:shutdown", "shutdown.exe", "/s /f /t 0", confirm: true),
+                MakePowerApp("Restart", "builtin:restart", "shutdown.exe", "/r /f /t 0", confirm: true),
                 MakePowerApp("Sleep", "builtin:sleep", "rundll32.exe", "powrprof.dll,SetSuspendState 0,1,0"),
                 MakePowerApp("Hibernate", "builtin:hibernate", "shutdown.exe", "/h", confirm: true),
                 MakePowerApp("Lock", "builtin:lock", "rundll32.exe", "user32.dll,LockWorkStation")
@@ -53,8 +53,8 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
         {
             category.Children.AddRange(new[]
             {
-                MakePowerApp("Shutdown", "builtin:shutdown", "systemctl", "poweroff", confirm: true),
-                MakePowerApp("Restart", "builtin:restart", "systemctl", "reboot", confirm: true),
+                MakePowerApp("Shutdown", "builtin:shutdown", "systemctl", "poweroff -i", confirm: true),
+                MakePowerApp("Restart", "builtin:restart", "systemctl", "reboot -i", confirm: true),
                 MakePowerApp("Sleep", "builtin:sleep", "systemctl", "suspend"),
                 MakePowerApp("Hibernate", "builtin:hibernate", "systemctl", "hibernate", confirm: true),
                 MakePowerApp("Log Out", "builtin:lock", "loginctl", "terminate-session self", confirm: true)
@@ -159,6 +159,8 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
     /// </summary>
     private MenuNode? BuildOsSwitchCategory()
     {
+        if (_platform.IsMacOS)
+            return BuildMacOsSwitchCategory();
         if (!_platform.IsWindows && !_platform.IsLinux)
             return null;
 
@@ -176,11 +178,11 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
         {
             foreach (var e in entries)
                 node.Children.Add(ConfirmedShell($"Restart into {e.Name}", e.Name.Contains("windows", StringComparison.OrdinalIgnoreCase) ? "builtin:os_windows" : "builtin:restart",
-                    $"@sudo efibootmgr -n {e.Id} && systemctl reboot"));
-            node.Children.Add(Confirmed("Restart to firmware (UEFI) settings", "builtin:settings", "systemctl", "reboot --firmware-setup"));
+                    $"@sudo efibootmgr -n {e.Id} && systemctl reboot -i"));
+            node.Children.Add(Confirmed("Restart to firmware (UEFI) settings", "builtin:settings", "systemctl", "reboot --firmware-setup -i"));
             if (entries.Count == 0)
                 node.Children.Insert(0, ConfirmedShell("Restart into Windows", "builtin:os_windows",
-                    "@sudo n=$(efibootmgr | grep -i windows | head -1 | sed -E 's/^Boot([0-9A-Fa-f]{4}).*/\\1/') && [ -n \"$n\" ] && efibootmgr -n \"$n\" && systemctl reboot"));
+                    "@sudo n=$(efibootmgr | grep -i windows | head -1 | sed -E 's/^Boot([0-9A-Fa-f]{4}).*/\\1/') && [ -n \"$n\" ] && efibootmgr -n \"$n\" && systemctl reboot -i"));
         }
         else
         {
@@ -188,7 +190,7 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
             {
                 foreach (var e in entries)
                     node.Children.Add(Confirmed($"Restart into {e.Name}", LinuxLike.IsMatch(e.Name) ? "builtin:os_linux" : "builtin:restart", "powershell",
-                        ElevatedPowershell($"bcdedit /set '{{fwbootmgr}}' bootsequence '{e.Id}'; shutdown /r /t 0")));
+                        ElevatedPowershell($"bcdedit /set '{{fwbootmgr}}' bootsequence '{e.Id}'; shutdown /r /f /t 0")));
             }
             else
             {
@@ -196,15 +198,37 @@ public sealed class PowerMenuProvider : IPowerMenuProvider
                 const string script =
                     "$b=(bcdedit /enum firmware | Out-String) -split '(\\r?\\n){2,}'; " +
                     "foreach($x in $b){ if($x -match 'identifier\\s+(\\{[^}]+\\})'){ $id=$Matches[1]; if($x -match 'description\\s+(.+)'){ $d=$Matches[1]; " +
-                    "if($d -match 'fedora|bazzite|linux|ubuntu|grub|shim|arch|debian|steamos|nobara|opensuse|manjaro|endeavour|cachy'){ bcdedit /set '{fwbootmgr}' bootsequence $id; shutdown /r /t 0; break } } } }";
+                    "if($d -match 'fedora|bazzite|linux|ubuntu|grub|shim|arch|debian|steamos|nobara|opensuse|manjaro|endeavour|cachy'){ bcdedit /set '{fwbootmgr}' bootsequence $id; shutdown /r /f /t 0; break } } } }";
                 node.Children.Add(Confirmed("Restart into Linux / Bazzite", "builtin:os_linux", "powershell", ElevatedPowershell(script)));
             }
 
-            node.Children.Add(Confirmed("Restart to firmware (UEFI) settings", "builtin:settings", "shutdown.exe", "/r /fw /t 0"));
+            node.Children.Add(Confirmed("Restart to firmware (UEFI) settings", "builtin:settings", "shutdown.exe", "/r /fw /f /t 0"));
         }
 
         return node;
     }
+
+    /// <summary>
+    /// macOS: another operating system is only offered when one is installed (a Boot Camp / Windows or Linux partition on an Intel Mac).
+    /// Apple Silicon Macs cannot start another OS from here, so no folder appears.
+    /// </summary>
+    private MenuNode? BuildMacOsSwitchCategory()
+    {
+        var otherOs = Directory.Exists("/Volumes/BOOTCAMP") || HasOtherOsPartition(Capture("diskutil", "list"));
+        if (!otherOs)
+            return null;
+
+        var node = new MenuNode { Id = Guid.NewGuid(), Name = "Restart into another OS", IconPath = "builtin:restart", Type = MenuNodeType.Category, IsEnabled = true };
+        if (Directory.Exists("/Volumes/BOOTCAMP"))
+            node.Children.Add(Confirmed("Restart into Windows (Boot Camp)", "builtin:os_windows", "/usr/bin/osascript",
+                "-e \"do shell script \\\"bless --mount /Volumes/BOOTCAMP --setBoot --nextonly; shutdown -r now\\\" with administrator privileges\""));
+        node.Children.Add(MakePowerApp("Startup Disk settings…", "builtin:settings", "/usr/bin/open", "-b com.apple.systempreferences /System/Library/PreferencePanes/StartupDisk.prefPane"));
+        return node;
+    }
+
+    /// <summary>True when "diskutil list" shows a Windows, Boot Camp or Linux partition.</summary>
+    public static bool HasOtherOsPartition(string? diskutil) =>
+        !string.IsNullOrWhiteSpace(diskutil) && Regex.IsMatch(diskutil, @"Microsoft Basic Data|Windows_NTFS|BOOTCAMP|Linux Filesystem|Linux_LVM|Microsoft Reserved", RegexOptions.IgnoreCase);
 
     /// <summary>powershell arguments that run a script as administrator (UAC prompt), passed encoded so quotes never break.</summary>
     private static string ElevatedPowershell(string script)

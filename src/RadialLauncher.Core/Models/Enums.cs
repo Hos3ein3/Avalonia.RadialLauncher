@@ -79,7 +79,13 @@ public enum LaunchType
     OpenResourceMonitor = 12,
     EndTask = 13,
     /// <summary>Opens an image, sound or video from the Gallery in the built-in viewer / player.</summary>
-    OpenGallery = 14
+    OpenGallery = 14,
+    /// <summary>Switches to another user profile (Command = the user id).</summary>
+    SwitchUser = 15,
+    /// <summary>Activates a context-aware profile by hand (Command = the profile id, or empty for automatic).</summary>
+    SwitchContextProfile = 16,
+    /// <summary>Opens the themed "who is using this?" page.</summary>
+    OpenProfilePicker = 17
 }
 
 public enum MediaAction

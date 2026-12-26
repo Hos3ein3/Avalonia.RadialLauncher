@@ -38,6 +38,63 @@ public sealed class UserProfileService
     private string UsersDirectory => Path.Combine(_platform.GetAppDataDirectory(), "users");
     private string IndexPath => Path.Combine(UsersDirectory, "users.json");
     private string FileFor(Guid id) => Path.Combine(UsersDirectory, $"{id:N}.json");
+    private string AvatarsDirectory => Path.Combine(UsersDirectory, "avatars");
+
+    /// <summary>Copies a picture into the data folder as this user's picture (replacing the old one).</summary>
+    public async Task<string?> SetImageAsync(Guid id, string sourceFile)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var index = await LoadCoreAsync().ConfigureAwait(false);
+            var user = index.Users.FirstOrDefault(u => u.Id == id);
+            if (user is null || !File.Exists(sourceFile))
+                return null;
+            Directory.CreateDirectory(AvatarsDirectory);
+            DeleteAvatar(user);
+            var dest = Path.Combine(AvatarsDirectory, $"{id:N}-{DateTime.UtcNow:yyyyMMddHHmmss}{Path.GetExtension(sourceFile)}");
+            File.Copy(sourceFile, dest, overwrite: true);
+            user.ImagePath = dest;
+            await WriteIndexAsync(index).ConfigureAwait(false);
+            Changed?.Invoke();
+            return dest;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task ClearImageAsync(Guid id)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var index = await LoadCoreAsync().ConfigureAwait(false);
+            var user = index.Users.FirstOrDefault(u => u.Id == id);
+            if (user is null)
+                return;
+            DeleteAvatar(user);
+            user.ImagePath = string.Empty;
+            await WriteIndexAsync(index).ConfigureAwait(false);
+            Changed?.Invoke();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private void DeleteAvatar(UserProfileInfo user)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(user.ImagePath) && File.Exists(user.ImagePath) &&
+                Path.GetFullPath(user.ImagePath).StartsWith(Path.GetFullPath(AvatarsDirectory), StringComparison.Ordinal))
+                File.Delete(user.ImagePath);          // only ever deletes our own copy
+        }
+        catch { }
+    }
 
     public async Task<UserProfileIndex> LoadAsync()
     {
@@ -201,17 +258,76 @@ public sealed class UserProfileService
             if (target is null)
                 return null;
 
-            await _store.ExportToFileAsync(current, FileFor(index.ActiveId)).ConfigureAwait(false);
+            await SaveDepartingAsync(index, index.Users.First(u => u.Id == index.ActiveId), current).ConfigureAwait(false);
 
-            var config = File.Exists(FileFor(targetId))
-                ? await _store.ImportFromFileAsync(FileFor(targetId)).ConfigureAwait(false)
-                : MenuConfigMigrator.CreateDefaultConfig(_platform);
+            var config = await BuildConfigForAsync(index, target).ConfigureAwait(false);
 
             await _store.SaveAsync(config).ConfigureAwait(false);
             index.ActiveId = targetId;
             await WriteIndexAsync(index).ConfigureAwait(false);
             Changed?.Invoke();
             return config;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Writes the setup of the user being left. A user with a whole setup of their own gets everything; a user who shares keeps
+    /// only their own parts, and the shared parts go back to the user they share with.
+    /// </summary>
+    private async Task SaveDepartingAsync(UserProfileIndex index, UserProfileInfo departing, MenuConfig current)
+    {
+        var own = departing.Own;
+        if (own == SettingParts.All || departing.BaseUserId is not { } baseId || index.Users.All(u => u.Id != baseId))
+        {
+            await _store.ExportToFileAsync(current, FileFor(departing.Id)).ConfigureAwait(false);
+            return;
+        }
+
+        var ownFile = await ReadFileOrDefaultAsync(departing.Id).ConfigureAwait(false);
+        await _store.ExportToFileAsync(ConfigParts.Overlay(ownFile, current, own), FileFor(departing.Id)).ConfigureAwait(false);
+
+        var baseFile = await ReadFileOrDefaultAsync(baseId).ConfigureAwait(false);
+        await _store.ExportToFileAsync(ConfigParts.Overlay(baseFile, current, ~own & SettingParts.All), FileFor(baseId)).ConfigureAwait(false);
+    }
+
+    /// <summary>The setup to use for a user: their own file, or the shared user's setup with this user's own parts laid over it.</summary>
+    private async Task<MenuConfig> BuildConfigForAsync(UserProfileIndex index, UserProfileInfo user)
+    {
+        var own = await ReadFileOrDefaultAsync(user.Id).ConfigureAwait(false);
+        if (user.Own == SettingParts.All || user.BaseUserId is not { } baseId || index.Users.All(u => u.Id != baseId))
+            return own;
+        var baseConfig = await ReadFileOrDefaultAsync(baseId).ConfigureAwait(false);
+        return ConfigParts.Overlay(baseConfig, own, user.Own);
+    }
+
+    private async Task<MenuConfig> ReadFileOrDefaultAsync(Guid id) =>
+        File.Exists(FileFor(id))
+            ? await _store.ImportFromFileAsync(FileFor(id)).ConfigureAwait(false)
+            : MenuConfigMigrator.CreateDefaultConfig(_platform);
+
+    /// <summary>Chooses what changes when switching to this user, and whose setup supplies the rest.</summary>
+    public async Task SetScopeAsync(Guid id, UserSwitchScope scope, SettingParts ownParts, Guid? baseUserId)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var index = await LoadCoreAsync().ConfigureAwait(false);
+            var user = index.Users.FirstOrDefault(u => u.Id == id);
+            if (user is null)
+                return;
+            user.Scope = scope;
+            user.OwnParts = ownParts;
+            // the shared setup must come from somebody else who has a whole setup of their own
+            var candidates = index.Users.Where(u => u.Id != id && u.Scope == UserSwitchScope.Everything).ToList();
+            user.BaseUserId = baseUserId is { } b && candidates.Any(u => u.Id == b) ? b : candidates.FirstOrDefault()?.Id;
+            if (scope != UserSwitchScope.Everything && user.BaseUserId is null)
+                user.Scope = UserSwitchScope.Everything;            // nobody to share with: keep a whole setup of their own
+            await WriteIndexAsync(index).ConfigureAwait(false);
+            Changed?.Invoke();
         }
         finally
         {
