@@ -86,8 +86,9 @@ public partial class ManageWindow : Window
             GalleryPanelView.Load(_vm.PlatformService, null);
             MediaFoldersPanelView.Load(_vm.PlatformService);
             MediaFoldersPanelView.Changed += () => { _vm.NotifySplashAssetsModified(); };
-            void LoadThemeMedia() => ThemeMediaPanelView.Load(_vm.ThemeMedia, _vm.PlatformService, () => _vm.BuildCurrentConfig().Settings, _vm.MenuStyle);
-            ThemeMediaPanelView.Changed += _vm.MarkThemeMediaChanged;
+            var themePanels = new[] { ThemeMediaRadial, ThemeMediaClassic, ThemeMediaTiles, ThemeMediaSpotlight, ThemeMediaDock, ThemeMediaCarousel, ThemeMediaConsoles, ThemeMediaLaunchers };
+            void LoadThemeMedia() { foreach (var tp in themePanels) tp.Load(_vm.ThemeMedia, _vm.PlatformService, () => _vm.BuildCurrentConfig().Settings, _vm.MenuStyle); }
+            foreach (var tp in themePanels) tp.Changed += _vm.MarkThemeMediaChanged;
             _vm.ControllerRemapReloaded += LoadThemeMedia;
             LoadThemeMedia();
             void LoadSaver() => ScreenSaverPanelView.Load(_vm.ScreenSaver, ScreenSaverHost.Current);
@@ -1110,7 +1111,7 @@ public partial class ManageWindow : Window
     private void OnPreviewSplashAnimationClicked(object? sender, RoutedEventArgs e)
     {
         if (_vm is null) return;
-        SplashAnimationWindow.Play(null, _vm.SelectedSplashAnimation?.Id);
+        SplashAnimationWindow.Play(null, ThemeMediaResolver.ConcreteAnimation(_vm.SelectedSplashAnimation?.Id, _vm.MenuStyle));
     }
 
     private async void OnManageSplashAssetsClicked(object? sender, RoutedEventArgs e)
@@ -2362,6 +2363,28 @@ public partial class ManageWindow : Window
     {
         if (_vm?.CrashLogService is { } log)
             ErrorReportWindow.ShowManual(log, _vm.BuildCurrentConfig().Settings, _vm.PlatformService);
+    }
+
+    /// <summary>Developer mode: raises a real exception (with a real stack trace) and shows the error screen, whose Send button opens a pre-filled GitHub issue.</summary>
+    private void OnTestErrorScreenClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.CrashLogService is not { } log)
+            return;
+        try
+        {
+            TestFailure.Throw();
+        }
+        catch (Exception ex)
+        {
+            log.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Error, "Developer test of the error screen", ex);
+            ErrorReportWindow.ShowException("Developer test (Settings → Diagnostics)", ex, log, _vm.BuildCurrentConfig().Settings, _vm.PlatformService, force: true);
+        }
+    }
+
+    private static class TestFailure
+    {
+        public static void Throw() => Step(3);
+        private static void Step(int n) { if (n > 0) Step(n - 1); else throw new InvalidOperationException("Test exception from the --dev error screen button (nothing is wrong)."); }
     }
 
     private void OnPruneLogsClicked(object? sender, RoutedEventArgs e)

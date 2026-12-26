@@ -23,11 +23,13 @@ public static class ErrorReportWindow
     public static bool IsOpen => _open is { IsVisible: true };
 
     /// <summary>Shows the screen for an exception (at most one at a time; the same error is not shown again within a minute).</summary>
-    public static void ShowException(string source, Exception exception, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
+    public static void ShowException(string source, Exception exception, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform, bool force = false)
     {
         var key = exception.GetType().FullName + "|" + exception.Message;
-        if (IsOpen || (key == _lastKey && (DateTime.UtcNow - _lastAt).TotalSeconds < 60))
+        if (!force && (IsOpen || (key == _lastKey && (DateTime.UtcNow - _lastAt).TotalSeconds < 60)))
             return;
+        if (IsOpen)
+            _open?.Close();
         _lastKey = key;
         _lastAt = DateTime.UtcNow;
         Show("Something went wrong", "RadialLauncher hit an error but is still running. You can send the details to the developer so it can be fixed.",

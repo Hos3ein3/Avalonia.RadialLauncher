@@ -12,7 +12,7 @@ Everything in the app, including Settings, prompts and the on-screen keyboard, c
 - **13 console and launcher styles** plus the classic ones: PS5, PS4, PS3 (XMB), Xbox One, Xbox 360, Xbox app, Steam, Epic, GOG, EA, Battle.net, Rockstar, Ubisoft, and **Radial, Classic, Windows 8 Tiles, Carousel, Spotlight, Dock bar, Corner dock**.
 - Cover art where the theme supports it (PS5, Xbox One, tiles, carousel, Steam-like themes); icons everywhere else. Each theme has its own animation, optional startup video and sound, and its own menu order.
 - Theme, opacity, blur, UI scale, fonts per language and target screen are all in Settings.
-- **Per-theme startup, loading and sounds** (Settings → Themes → *Startup, loading & sounds*): each theme can have its own startup splash (video, picture or built-in animation) with its own sound, loading screen and looping background sound. Anything left on "Use the general setting" follows Features & System.
+- **Per-theme startup, loading and sounds**: at the end of each theme's tab (Settings → Themes) you can give that theme its own startup splash (video, picture or built-in animation), startup sound, loading screen and looping background sound. Turning features on and the defaults live in Features & System; consoles and launchers default to their own animation, other themes to the RadialLauncher one.
 
 ### Controller everywhere
 - D-pad / left stick to move, **A** to press, **B** to go back, **LB/RB** to switch tabs, right stick to scroll.

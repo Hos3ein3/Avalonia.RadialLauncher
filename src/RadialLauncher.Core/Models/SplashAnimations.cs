@@ -13,6 +13,10 @@ public static class SplashAnimations
         new[] { new SplashAnimationInfo(ThemeId, "Theme (matches the current menu theme)", "Uses the animation of the console / launcher style that is active, and the RadialLauncher animation for the other menus.", null) }
             .Concat(All).ToList();
 
+    /// <summary>The animation that belongs to a theme: a console / launcher's own, or the RadialLauncher one for every other menu.</summary>
+    public static SplashAnimationInfo ForStyle(MenuStyleMode style) =>
+        All.FirstOrDefault(a => a.Style == style) ?? All[0];
+
     public static SplashAnimationInfo FindLoading(string? id) =>
         LoadingChoices.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase)) ?? LoadingChoices[0];
 

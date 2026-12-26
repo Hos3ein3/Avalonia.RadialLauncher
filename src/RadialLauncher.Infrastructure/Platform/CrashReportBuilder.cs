@@ -44,7 +44,8 @@ public static class CrashReportBuilder
     {
         var text = exception is null ? source : $"{exception.GetType().Name}: {exception.Message.Split('\n')[0]}";
         text = CrashLogService.RedactUserPaths(text);
-        return "[crash] " + (text.Length > 90 ? text[..90] : text);
+        var tag = source.StartsWith("Developer test", StringComparison.Ordinal) ? "[test] " : "[crash] ";
+        return tag + (text.Length > 90 ? text[..90] : text);
     }
 
     /// <summary>A pre-filled "new issue" page. The URL is kept short enough for GitHub; the full report is also copied to the clipboard.</summary>

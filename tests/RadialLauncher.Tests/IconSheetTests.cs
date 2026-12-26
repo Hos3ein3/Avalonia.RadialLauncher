@@ -73,3 +73,26 @@ public class AppIconTests
         w.Close();
     }
 }
+
+public class GuideScrollTests
+{
+    [AvaloniaFact]
+    public void TheHtpcGuideScrollsToItsLastLine()
+    {
+        var panel = new HtpcGuidePanel();
+        panel.Load(Path.GetTempPath(), null);
+        var tabs = new TabControl { ItemsSource = new[] { new TabItem { Header = "HTPC Guide", Content = panel } } };
+        var win = new Window { Width = 900, Height = 700, Content = tabs };
+        win.Show();
+        for (var i = 0; i < 4; i++) { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); }
+        var sv = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel).OfType<ScrollViewer>().First();
+        var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
+        if (!string.IsNullOrEmpty(dir)) win.CaptureRenderedFrame()?.Save(Path.Combine(dir, "htpc-top.png"));
+        sv.ScrollToEnd();
+        for (var i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); win.UpdateLayout(); }
+        if (!string.IsNullOrEmpty(dir)) win.CaptureRenderedFrame()?.Save(Path.Combine(dir, "htpc-end.png"));
+        Assert.True(sv.Extent.Height > sv.Viewport.Height, $"extent {sv.Extent} viewport {sv.Viewport}");
+        Assert.True(sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 1, $"offset {sv.Offset} extent {sv.Extent} viewport {sv.Viewport}");
+        win.Close();
+    }
+}

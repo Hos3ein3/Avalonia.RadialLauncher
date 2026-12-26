@@ -160,7 +160,7 @@ public sealed class ControllerRemapPanel : UserControl
 
     private Control BuildLayout()
     {
-        var root = new StackPanel { Spacing = 14, Margin = new Thickness(0, 10, 0, 0) };
+        var root = new StackPanel { Spacing = 14, Margin = new Thickness(0, 10, 14, 48) };
 
         // 1. enable
         root.Children.Add(Card(
@@ -197,7 +197,8 @@ public sealed class ControllerRemapPanel : UserControl
         tabs.Items.Add(new TabItem { Header = "Games", Content = GamesTab() });
         tabs.Items.Add(new TabItem { Header = "Live view", Content = LiveTab() });
         root.Children.Add(tabs);
-        return new ScrollViewer { Content = root, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 14, 40) };
+        root.Margin = new Thickness(0, 0, 14, 48);
+        return new ScrollViewer { Content = root, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
     }
 
     private static Border Card(params Control[] children)
@@ -266,7 +267,7 @@ public sealed class ControllerRemapPanel : UserControl
             new TextBlock { Text = "Everything mapped in this profile", FontSize = 12, FontWeight = FontWeight.SemiBold, Opacity = 0.8 },
             _chips);
 
-        return new StackPanel { Spacing = 12, Margin = new Thickness(0, 10, 0, 0), Children = { diagram, editor } };
+        return new StackPanel { Spacing = 12, Margin = new Thickness(0, 10, 14, 48), Children = { diagram, editor } };
     }
 
     private static TextBlock Label(string t) => new() { Text = t, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Width = 70 };
@@ -361,7 +362,7 @@ public sealed class ControllerRemapPanel : UserControl
         return new StackPanel
         {
             Spacing = 12,
-            Margin = new Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 10, 14, 48),
             Children =
             {
                 StickBlock("Left stick", () => Profile.LeftStick),
@@ -401,7 +402,7 @@ public sealed class ControllerRemapPanel : UserControl
         return new StackPanel
         {
             Spacing = 12,
-            Margin = new Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 10, 14, 48),
             Children =
             {
                 Card(
@@ -472,7 +473,7 @@ public sealed class ControllerRemapPanel : UserControl
         return new StackPanel
         {
             Spacing = 12,
-            Margin = new Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 10, 14, 48),
             Children =
             {
                 Card(new TextBlock { Text = "Mapping per game", FontSize = 17, FontWeight = FontWeight.SemiBold },
@@ -495,7 +496,7 @@ public sealed class ControllerRemapPanel : UserControl
         return new StackPanel
         {
             Spacing = 12,
-            Margin = new Thickness(0, 10, 0, 0),
+            Margin = new Thickness(0, 10, 14, 48),
             Children =
             {
                 Card(new TextBlock { Text = "Input viewer", FontSize = 17, FontWeight = FontWeight.SemiBold },

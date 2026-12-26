@@ -60,7 +60,7 @@ public class ThemeMediaTests
         Assert.Equal(string.Empty, none.BackgroundSoundPath);
 
         s.ThemeMedia["Radial"] = new ThemeMediaSettings { Startup = ThemeStartupKind.Animation };
-        Assert.Equal(SplashAnimations.ThemeId, ThemeMediaResolver.Resolve(s, MenuStyleMode.Radial, Exists).AnimationId);
+        Assert.Equal(SplashAnimations.AppId, ThemeMediaResolver.Resolve(s, MenuStyleMode.Radial, Exists).AnimationId);     // the theme's own = the unique one
     }
 
     [Fact]
@@ -115,6 +115,42 @@ public class ThemeMediaTests
 
         panel.ResetButton.Focus(Avalonia.Input.NavigationMethod.Directional);
         DialogOverlay.HandleButton("FaceBottom");           // A resets this theme to "use general"
+        Assert.False(store.ContainsKey("PlayStation5"));
+        win.Close();
+    }
+
+    [Fact]
+    public void TheDefaultAnimationIsTheConsolesOwnAndTheUniqueOneForEveryOtherTheme()
+    {
+        var s = new AppSettings { EnableSplashAnimation = true, ShowLoadingScreen = true };
+        Assert.Equal(SplashAnimations.ThemeId, s.SplashAnimationId);          // default
+        Assert.Equal("ps5", ThemeMediaResolver.Resolve(s, MenuStyleMode.PlayStation5, Exists).AnimationId);
+        Assert.Equal("xbox360", ThemeMediaResolver.Resolve(s, MenuStyleMode.Xbox360, Exists).AnimationId);
+        Assert.Equal("steam", ThemeMediaResolver.Resolve(s, MenuStyleMode.SteamBigPicture, Exists).AnimationId);
+        Assert.Equal(SplashAnimations.AppId, ThemeMediaResolver.Resolve(s, MenuStyleMode.Radial, Exists).AnimationId);
+        Assert.Equal(SplashAnimations.AppId, ThemeMediaResolver.Resolve(s, MenuStyleMode.Classic, Exists).AnimationId);
+
+        s.SplashAnimationId = "ps3";                                          // an explicit general choice still applies to every theme
+        Assert.Equal("ps3", ThemeMediaResolver.Resolve(s, MenuStyleMode.Radial, Exists).AnimationId);
+    }
+
+    [AvaloniaFact]
+    public void EachThemeSectionIsFixedToItsThemeAndExplainsWhatItDoesNow()
+    {
+        var store = new Dictionary<string, ThemeMediaSettings>();
+        var panel = new ThemeMediaPanel { StyleKeys = "Radial" };
+        panel.Load(store, null, () => new AppSettings { EnableSplashAnimation = true }, MenuStyleMode.PlayStation5);
+        var win = new Window { Width = 900, Height = 1000, Content = panel };
+        win.Show();
+        Dispatcher.UIThread.RunJobs();
+        var texts = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Assert.Contains(texts, t => t.Contains("Startup, loading & sounds for Radial"));
+        Assert.Contains(texts, t => t.Contains("RadialLauncher (unique)"));         // the default for a non-console theme
+        Assert.False(((Control)panel.ThemeBox.Parent!).IsVisible);                    // one fixed theme: no theme picker
+
+        panel.StartupBox.SelectedIndex = 1;                                           // this theme: nothing at startup
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ThemeStartupKind.None, store["Radial"].Startup);
         Assert.False(store.ContainsKey("PlayStation5"));
         win.Close();
     }
