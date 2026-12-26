@@ -2041,6 +2041,10 @@ public partial class ManageWindow : Window
 
     private void InitializeManageControllerNavigation()
     {
+        // DialogOverlay (registered for this window) now owns controller navigation here. This older handler listened to the
+        // same buttons too, so every press was handled twice: tabs jumped two pages and the focus skipped. Kept switched off.
+        return;
+#pragma warning disable CS0162
         var gp = _vm?.GamepadService;
         if (gp is null) return;
 
@@ -2051,6 +2055,7 @@ public partial class ManageWindow : Window
             gp.ButtonPressed -= OnManageGamepadButtonPressed;
             gp.StickMoved -= OnManageGamepadStickMoved;
         };
+#pragma warning restore CS0162
     }
 
     private void OnManageGamepadStickMoved(double x, double y)

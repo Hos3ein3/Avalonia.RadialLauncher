@@ -231,6 +231,7 @@ public sealed class AppCoordinator
             Dispatcher.UIThread.Post(() =>
             {
                 _screenSaver?.NotifyControllerActivity();
+                InputDeviceTracker.LastGamepadActivityUtc = DateTime.UtcNow;
                 _heldGamepadButtons.Add(buttonKey);
                 NotifyGamepadThrottled();
                 HandleGamepadButton(buttonKey);
