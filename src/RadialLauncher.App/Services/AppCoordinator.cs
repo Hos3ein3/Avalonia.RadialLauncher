@@ -106,6 +106,7 @@ public sealed class AppCoordinator
         _capabilities = capabilities;
         _iconDetector = iconDetector;
         _soundFeedback = soundFeedback;
+        SoundPreviewHost.Current = soundFeedback;
         _launchHistory = launchHistory;
         _mediaControl = mediaControl;
         _runningApps = runningApps;
@@ -1474,9 +1475,14 @@ public sealed class AppCoordinator
         catch { }
     }
 
+    /// <summary>The sound for moving between icons follows the theme in use (Settings → Themes).</summary>
+    private void ApplyNavigationSound() =>
+        _soundFeedback.Profile = EffectiveThemeMedia().NavigationSoundId;
+
     public async void ShowRadialMenu()
     {
         _screenSaver?.NotifyAppActivity();
+        ApplyNavigationSound();
         UpdateMenuStatusInfo();
         // Second --show while Open toggles (closes) and restores previous focus, never stacking.
         if (IsAnyMenuVisible())
@@ -1770,6 +1776,7 @@ public sealed class AppCoordinator
     private async Task ApplyConfigAsync(MenuConfig updatedConfig)
     {
         _currentConfig = updatedConfig;
+        ApplyNavigationSound();
         AppStrings.SetLanguage(updatedConfig.Settings.LanguageCode);
         ThemeService.ApplyTheme(updatedConfig.Settings.Theme, updatedConfig.Settings.AccentColorHex);
         ApplyAccessibilityAndFonts(updatedConfig.Settings);

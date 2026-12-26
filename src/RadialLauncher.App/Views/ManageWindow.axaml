@@ -1462,8 +1462,6 @@
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding HitTargetSizePx, StringFormat='Hit-target size ({0} px)'}" VerticalAlignment="Center" />
                     <Slider Grid.Row="0" Grid.Column="1" Minimum="48" Maximum="96" Value="{Binding HitTargetSizePx, Mode=TwoWay}" />
 
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Sound feedback" VerticalAlignment="Center" />
-                    <CheckBox Grid.Row="1" Grid.Column="1" Content="Play subtle hover and click sounds" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="48" />
 
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="Auto-close timeout (sec)" VerticalAlignment="Center" />
                     <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10">
@@ -1767,6 +1765,16 @@
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="Launch feedback" VerticalAlignment="Center" />
                     <CheckBox Grid.Row="2" Grid.Column="1" Content="Show a notification after an item launches" IsChecked="{Binding ShowLaunchToast, Mode=TwoWay}" MinHeight="44" />
                   </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Navigation sound (on / off here; the sound itself is chosen per theme) -->
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="Navigation sound" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
+                             Text="A short sound when you move between icons and when you choose one. Switch it on or off here; choose which sound each theme uses (with a preview) at the end of that theme's tab in Settings → Themes." />
+                  <CheckBox Content="Play a sound when moving between icons and choosing" IsChecked="{Binding EnableSoundFeedback, Mode=TwoWay}" MinHeight="44" />
                 </StackPanel>
               </Border>
 

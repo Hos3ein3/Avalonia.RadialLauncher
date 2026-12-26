@@ -29,6 +29,9 @@ public sealed class ThemeMediaSettings
     /// <summary>0 = the general time.</summary>
     public int LoadingSeconds { get; set; }
 
+    /// <summary>Sound for moving between icons and choosing one (a <see cref="NavigationSounds"/> id). Empty = the default for this theme.</summary>
+    public string NavigationSound { get; set; } = string.Empty;
+
     // Sound looped while this theme's menu is open
     public ThemeSoundKind BackgroundSound { get; set; }
     public string BackgroundSoundPath { get; set; } = string.Empty;
@@ -38,7 +41,7 @@ public sealed class ThemeMediaSettings
     /// <summary>True when everything is "use general" (nothing to store).</summary>
     public bool IsDefault =>
         Startup == ThemeStartupKind.UseGeneral && StartupSound == ThemeSoundKind.UseGeneral && Loading == ThemeToggle.UseGeneral &&
-        BackgroundSound == ThemeSoundKind.UseGeneral && LoadingSeconds == 0 && string.IsNullOrEmpty(LoadingAnimationId);
+        BackgroundSound == ThemeSoundKind.UseGeneral && LoadingSeconds == 0 && string.IsNullOrEmpty(LoadingAnimationId) && string.IsNullOrEmpty(NavigationSound);
 
     public void Normalize()
     {
@@ -48,6 +51,7 @@ public sealed class ThemeMediaSettings
         StartupSoundPath ??= string.Empty;
         LoadingAnimationId ??= string.Empty;
         BackgroundSoundPath ??= string.Empty;
+        NavigationSound = NavigationSounds.IsKnown(NavigationSound) ? NavigationSound : string.Empty;
         LoadingSeconds = LoadingSeconds <= 0 ? 0 : Math.Clamp(LoadingSeconds, 3, 120);
     }
 }
@@ -66,7 +70,8 @@ public sealed record EffectiveThemeMedia(
     bool LoadingEnabled,
     string LoadingAnimationId,
     int LoadingSeconds,
-    string BackgroundSoundPath);
+    string BackgroundSoundPath,
+    string NavigationSoundId);
 
 public static class ThemeMediaResolver
 {
@@ -140,6 +145,8 @@ public static class ThemeMediaResolver
                 break;
         }
 
-        return new EffectiveThemeMedia(startup, video, image, anim, sound, soundPath, loading, loadingAnim, loadingSeconds, bg);
+        var nav = NavigationSounds.IsKnown(own.NavigationSound) ? NavigationSounds.Find(own.NavigationSound).Id : NavigationSounds.DefaultFor(style);
+
+        return new EffectiveThemeMedia(startup, video, image, anim, sound, soundPath, loading, loadingAnim, loadingSeconds, bg, nav);
     }
 }

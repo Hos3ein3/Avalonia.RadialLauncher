@@ -169,6 +169,11 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - Settings panels built in code no longer put the padding on the ScrollViewer (it cut the last cards off); the margin is on the content instead (HTPC Guide, Gallery, Credentials, Screen saver, Controller mapper). A headless test scrolls the guide to its last line.
 - With `--dev`, Settings → Diagnostics has *Test the error screen*: it raises a real exception, logs it and shows the error screen; *Send to developer* opens a pre-filled GitHub issue titled `[test] …` so you can check the whole path.
 
+## 22. Navigation sound (moving between icons)
+- **On / off**: Settings → Features & System → *Navigation sound* (`EnableSoundFeedback`). It used to sit under Menu Display → Interaction & Behaviour, which is why it was hard to find; it is now only in Features & System.
+- **Which sound, per theme**: at the end of each theme's tab (Settings → Themes) a dropdown chooses the sound with a **Preview** button (plays the hover and then the click sound; it works even while the switch is off). Choices: Soft beep, Tick, Bubble pop, Glass bell, Retro blip, Wood block, PlayStation style, Xbox style, Silent. Defaults: PlayStation themes → PlayStation style, Xbox themes → Xbox style, other launchers → Tick, all other menus → Soft beep.
+- **How**: sounds are drawn in code (`NavigationSoundSynth`, no audio files). `ThemeMediaSettings.NavigationSound` → `ThemeMediaResolver` → `AppCoordinator.ApplyNavigationSound()` sets `ISoundFeedbackService.Profile` whenever a menu opens or settings are saved.
+
 ## 20. Updater documentation
 - [docs/UPDATER.md](docs/UPDATER.md) explains what the user sees, the check, asset choice, download, helper scripts, what is kept, security notes and troubleshooting.
 
