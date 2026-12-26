@@ -51,6 +51,16 @@ public sealed class AppCoordinator
     private readonly Dictionary<ScreenCorner, CornerDockWindow> _cornerWindows = new();
     private readonly HashSet<string> _heldGamepadButtons = new(StringComparer.OrdinalIgnoreCase);
     private bool _isGamepadMouseMode;
+    private bool _touchpadClickHeld;
+    private bool _touchpadClickRight;
+
+    /// <summary>The touchpad should move the cursor now: switched on, no launcher window in front, not in an excepted program.</summary>
+    private bool TouchpadMouseActive()
+    {
+        var s = _currentConfig.Settings;
+        return s.EnableTouchpadMouse && !IsAnyMenuVisible() && DialogOverlay.Top is null && _oskWindow is not { IsVisible: true }
+               && !s.IsGamepadMouseExcepted(ForegroundProcess.CurrentName());
+    }
 
     /// <summary>The stick should move the cursor now: mouse mode was toggled on, or "always on" while no menu is open — never in a program on the exception list.</summary>
     private bool GamepadMouseActive()
@@ -181,6 +191,27 @@ public sealed class AppCoordinator
     private void WireGamepadEvents()
     {
         DialogOverlay.TextInputRequested += () => Dispatcher.UIThread.Post(() => { if (_currentConfig.Settings.EnableOnScreenKeyboard && _oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
+        _gamepad.TouchpadMoved += (dx, dy) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!TouchpadMouseActive())
+                return;
+            var k = _currentConfig.Settings.TouchpadMouseSensitivity;
+            var mx = (int)Math.Round(dx * k * 0.6);
+            var my = (int)Math.Round(dy * k * 0.6);
+            if (mx != 0 || my != 0)
+                _syntheticInput.MoveMouseRelative(mx, my);
+        });
+        _gamepad.TouchpadTapped += fingers => Dispatcher.UIThread.Post(() =>
+        {
+            if (!TouchpadMouseActive())
+                return;
+            var s = _currentConfig.Settings;
+            var right = fingers >= 2;
+            if (right ? !s.TouchpadTwoFingerRightClick : !s.TouchpadTapToClick)
+                return;
+            _syntheticInput.MouseButton(isRightButton: right, isDown: true);
+            _syntheticInput.MouseButton(isRightButton: right, isDown: false);
+        });
         _gamepad.StickMoved += (dx, dy) =>
         {
             if (Math.Abs(dx) + Math.Abs(dy) > 0.45)
@@ -245,6 +276,14 @@ public sealed class AppCoordinator
                 InputDeviceTracker.LastGamepadActivityUtc = DateTime.UtcNow;
                 _heldGamepadButtons.Add(buttonKey);
                 NotifyGamepadThrottled();
+                if (buttonKey == "Touchpad" && TouchpadMouseActive())
+                {
+                    // pressing the pad in = a click held while it is held; the right half is the right button (like a laptop)
+                    _touchpadClickRight = _currentConfig.Settings.TouchpadPressRightSide && _gamepad.TouchpadX > 0.5;
+                    _touchpadClickHeld = true;
+                    _syntheticInput.MouseButton(isRightButton: _touchpadClickRight, isDown: true);
+                    return;
+                }
                 HandleGamepadButton(buttonKey);
             });
         };
@@ -253,6 +292,11 @@ public sealed class AppCoordinator
             Dispatcher.UIThread.Post(() =>
             {
                 _heldGamepadButtons.Remove(buttonKey);
+                if (buttonKey == "Touchpad" && _touchpadClickHeld)
+                {
+                    _touchpadClickHeld = false;
+                    _syntheticInput.MouseButton(isRightButton: _touchpadClickRight, isDown: false);
+                }
                 if (_currentConfig.Settings.EnableGamepadMouse && (_isGamepadMouseMode || _currentConfig.Settings.GamepadMouseAlwaysOn) && _oskWindow is null)
                 {
                     if (buttonKey is "FaceBottom" or "RT")

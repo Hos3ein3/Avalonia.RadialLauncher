@@ -334,6 +334,14 @@ public sealed class AppSettings
     public bool GamepadMouseDpadArrows { get; set; } = true;
     /// <summary>The stick moves the cursor all the time (while no launcher menu is open), without the toggle chord.</summary>
     public bool GamepadMouseAlwaysOn { get; set; }
+    /// <summary>PS5 / DualShock 4 touchpad moves the cursor (press = left click, tap = optional click), except in the programs listed in <see cref="GamepadMouseExceptPrograms"/>.</summary>
+    public bool EnableTouchpadMouse { get; set; }
+    public double TouchpadMouseSensitivity { get; set; } = 1.0;
+    public bool TouchpadTapToClick { get; set; } = true;
+    /// <summary>Tap with two fingers = right click.</summary>
+    public bool TouchpadTwoFingerRightClick { get; set; } = true;
+    /// <summary>Pressing the pad in on its right half = right click (left half = left click), like a laptop touchpad.</summary>
+    public bool TouchpadPressRightSide { get; set; } = true;
     /// <summary>Programs where the controller is left alone (comma or line separated, e.g. "steam, steamwebhelper"): no cursor, no mouse mode.</summary>
     public string GamepadMouseExceptPrograms { get; set; } = "steam, steamwebhelper";
     public bool IsGamepadMouseExcepted(string? program)
@@ -519,6 +527,7 @@ public sealed class AppSettings
         PersianFontFamily = string.IsNullOrWhiteSpace(PersianFontFamily) ? "Vazirmatn" : PersianFontFamily.Trim();
         GamepadMouseToggleChord = string.IsNullOrWhiteSpace(GamepadMouseToggleChord) ? "Back+Start" : GamepadMouseToggleChord.Trim();
         GamepadMouseSensitivity = Math.Clamp(GamepadMouseSensitivity, 2.0, 40.0);
+        TouchpadMouseSensitivity = Math.Clamp(TouchpadMouseSensitivity <= 0 ? 1.0 : TouchpadMouseSensitivity, 0.2, 5.0);
         GamepadMouseDeadZone = Math.Clamp(GamepadMouseDeadZone, 0.05, 0.5);
         GamepadMouseAcceleration = Math.Clamp(GamepadMouseAcceleration, 1.0, 3.0);
         GamepadMouseScrollSpeed = Math.Clamp(GamepadMouseScrollSpeed, 1, 10);
@@ -770,6 +779,11 @@ public sealed class AppSettings
         GamepadMouseInvertY = GamepadMouseInvertY,
         GamepadMouseDpadArrows = GamepadMouseDpadArrows,
         GamepadMouseAlwaysOn = GamepadMouseAlwaysOn,
+        EnableTouchpadMouse = EnableTouchpadMouse,
+        TouchpadMouseSensitivity = TouchpadMouseSensitivity,
+        TouchpadTapToClick = TouchpadTapToClick,
+        TouchpadTwoFingerRightClick = TouchpadTwoFingerRightClick,
+        TouchpadPressRightSide = TouchpadPressRightSide,
         GamepadMouseExceptPrograms = GamepadMouseExceptPrograms,
         OskLayout = OskLayout,
         OskToggleChord = OskToggleChord,

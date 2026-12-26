@@ -17,7 +17,7 @@ public static class ControllerButtonLabels
     public static readonly IReadOnlyList<string> OverridableKeys =
         ChordButtonKeys.Concat(new[]
         {
-            "Touchpad", "LStickUp", "LStickDown", "LStickLeft", "LStickRight", "RStickUp", "RStickDown", "RStickLeft", "RStickRight"
+            "Touchpad", "Misc1", "LStickUp", "LStickDown", "LStickLeft", "LStickRight", "RStickUp", "RStickDown", "RStickLeft", "RStickRight"
         }).ToList();
 
     public enum Family { Xbox, PlayStation, Nintendo, SteamDeck }
@@ -33,6 +33,8 @@ public static class ControllerButtonLabels
 
     public static string LabelFor(string key, Family family) => (family, key) switch
     {
+        (Family.PlayStation, "Misc1") => "Mic mute",
+        (_, "Misc1") => "Share button",
         (_, "Touchpad") => "Touchpad",
         (_, "LStickUp") => "Left stick up",
         (_, "LStickDown") => "Left stick down",

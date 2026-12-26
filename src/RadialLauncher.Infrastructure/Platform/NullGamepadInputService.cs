@@ -18,6 +18,8 @@ public sealed class NullGamepadInputService : IGamepadInputService
     public event Action? ConfirmPressed;
     public event Action? BackPressed;
     public event Action<string>? ButtonPressed;
+    public event Action<double, double>? TouchpadMoved;
+    public event Action<int>? TouchpadTapped;
     public event Action<string>? ButtonReleased;
     public event Action<RadialLauncher.Core.Models.GamepadSnapshot>? SnapshotUpdated;
 #pragma warning restore CS0067

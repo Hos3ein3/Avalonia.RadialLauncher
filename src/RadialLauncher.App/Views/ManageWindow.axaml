@@ -2950,7 +2950,28 @@
                 </TabItem>
 
                 <TabItem Header="PS5 Controller">
-                  <controls:ControllerMapperControl x:Name="Ps5ControllerMapper" Margin="0,10,0,0" />
+                  <StackPanel Spacing="12" Margin="0,10,0,0">
+                    <Border Classes="card">
+                      <StackPanel Spacing="10">
+                        <TextBlock Text="Touchpad as a mouse (PS5 and DualShock 4)" FontSize="17" FontWeight="SemiBold" />
+                        <CheckBox Content="Move the cursor with the touchpad" IsChecked="{Binding EnableTouchpadMouse, Mode=TwoWay}" MinHeight="40" />
+                        <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                          <TextBlock Grid.Column="0" Text="{Binding TouchpadMouseSensitivity, StringFormat='Speed ({0:F1}x)'}" VerticalAlignment="Center" />
+                          <Slider Grid.Column="1" Minimum="0.2" Maximum="5" Value="{Binding TouchpadMouseSensitivity, Mode=TwoWay}" />
+                        </Grid>
+                        <CheckBox Content="Left click: a short tap (tap twice quickly = double click)" IsChecked="{Binding TouchpadTapToClick, Mode=TwoWay}" MinHeight="40" />
+                        <CheckBox Content="Right click: tap with two fingers" IsChecked="{Binding TouchpadTwoFingerRightClick, Mode=TwoWay}" MinHeight="40" />
+                        <CheckBox Content="Press the pad in: left half = left click, right half = right click" IsChecked="{Binding TouchpadPressRightSide, Mode=TwoWay}" MinHeight="40" />
+                        <Grid ColumnDefinitions="210,*" ColumnSpacing="14">
+                          <TextBlock Grid.Column="0" Text="Leave alone in" VerticalAlignment="Center" />
+                          <TextBox Grid.Column="1" Text="{Binding GamepadMouseExceptPrograms, Mode=TwoWay}" Watermark="steam, steamwebhelper" MinHeight="40" />
+                        </Grid>
+                        <TextBlock FontSize="11.5" Opacity="0.7" TextWrapping="Wrap"
+                                   Text="Press the pad in twice quickly (or tap twice) for a double click. Only while no launcher menu is open. In the programs listed (the same list as the Gamepad Mouse page, e.g. Steam Big Picture or a game with its own touchpad support) the touchpad is left alone. Needs SDL2 (Settings → Input &amp; Controls shows whether it is installed)." />
+                      </StackPanel>
+                    </Border>
+                    <controls:ControllerMapperControl x:Name="Ps5ControllerMapper" />
+                  </StackPanel>
                 </TabItem>
 
                 <TabItem Header="Custom">

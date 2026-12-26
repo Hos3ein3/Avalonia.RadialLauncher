@@ -104,6 +104,12 @@ public interface IGamepadInputService : IAsyncDisposable
     event Action<string>? ButtonReleased;
     /// <summary>Raised on every poll while a controller is connected, with the raw (analog) state. Used by the controller mapper.</summary>
     event Action<GamepadSnapshot>? SnapshotUpdated;
+    /// <summary>PlayStation touchpad: finger movement since the last poll, in touchpad units (about 1920 x 1080 for the whole pad).</summary>
+    event Action<double, double>? TouchpadMoved { add { } remove { } }
+    /// <summary>A short touch on the PlayStation touchpad without moving (a tap); the number is how many fingers touched (2 = a two-finger tap).</summary>
+    event Action<int>? TouchpadTapped { add { } remove { } }
+    /// <summary>Horizontal position (0 = left edge, 1 = right edge) of the finger on the touchpad, 0.5 when unknown.</summary>
+    double TouchpadX => 0.5;
     /// <summary>How often the controller is read, in ms (default 33). The mapper lowers it for smooth mouse movement.</summary>
     int PollIntervalMs { get; set; }
     /// <summary>True while at least one controller is connected (also when it was plugged in after the launcher started).</summary>
