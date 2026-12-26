@@ -162,7 +162,7 @@ public static class SplashAssetsService
                     var ext = Path.GetExtension(fileName);
                     if (!extensions.Contains(ext))
                         continue;
-                    if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
+                    if (isImage && (string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileNameWithoutExtension(fileName), "app-icon", StringComparison.OrdinalIgnoreCase)))
                         continue;
                     if (excluded.Contains(fileName))
                         continue;
@@ -193,7 +193,7 @@ public static class SplashAssetsService
                     var ext = Path.GetExtension(fileName);
                     if (!extensions.Contains(ext))
                         continue;
-                    if (isImage && string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase))
+                    if (isImage && (string.Equals(Path.GetFileNameWithoutExtension(fileName), "tray-icon", StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFileNameWithoutExtension(fileName), "app-icon", StringComparison.OrdinalIgnoreCase)))
                         continue;
                     if (excluded.Contains(fileName))
                         continue;

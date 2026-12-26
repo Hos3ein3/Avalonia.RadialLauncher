@@ -908,6 +908,7 @@ public partial class ManageViewModel : ObservableObject
     private bool _menuOrderPerTheme;
 
     private Dictionary<string, List<string>> _hiddenByStyle = new();
+    private Dictionary<string, List<string>> _builtInItemOrder = new();
 
     /// <summary>One row per built-in category in the Menu editor: show it at all, and show it in the selected theme.</summary>
     public ObservableCollection<SystemCategoryToggle> SystemCategoryToggles { get; } = new();
@@ -1651,6 +1652,7 @@ public partial class ManageViewModel : ObservableObject
 
         var s = config.Settings;
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        _builtInItemOrder = (s.BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         ControllerRemap = (s.ControllerRemap ?? new ControllerRemapSettings()).Clone();
         ControllerRemap.EnsureDefaults();
         ScreenSaver = (s.ScreenSaver ?? new ScreenSaverSettings()).Clone();
@@ -2131,6 +2133,17 @@ public partial class ManageViewModel : ObservableObject
         }
 
         PreviewViewModel.RecentItems = new List<MenuNode> { Sample("Recent app 1", "builtin:star"), Sample("Recent app 2", "builtin:star") };
+        PreviewViewModel.TaskManagerProvider = () =>
+        {
+            var consumption = Category("monitor", "Consumption", "builtin:chart_bar", Sample("CPU 23%", "builtin:cpu"), Sample("RAM 8.2 / 16 GB", "builtin:cpu"), Sample("GPU 41%", "builtin:cpu"), Sample("Network ↓ 1.2 MB/s  ↑ 0.2 MB/s", "builtin:cpu"));
+            var apps = Category("monitor", "Applications", "builtin:apps", Sample("Browser  1.2 GB", "builtin:terminal"), Sample("Game launcher  480 MB", "builtin:games"));
+            var root = Category("monitor", "Task manager", "builtin:desktop", consumption, apps);
+            consumption.Id = Guid.NewGuid();
+            apps.Id = Guid.NewGuid();
+            return root;
+        };
+        PreviewViewModel.GalleryProvider = () => Category("gallery", "Gallery", "builtin:photo", Sample("Holiday photos", "builtin:photo"), Sample("Favourite song", "builtin:music"), Sample("Trailer", "builtin:video"));
+        PreviewViewModel.GamesSampleProvider = () => Category("games", "Games", "builtin:games", Sample("Sample game 1", "builtin:games"), Sample("Sample game 2", "builtin:games"));
         PreviewViewModel.RunningAppsCategory = Category("running", "Running Apps", "builtin:terminal", Sample("Running app 1", "builtin:terminal"), Sample("Running app 2", "builtin:terminal"));
         PreviewViewModel.DevicesCategory = Category("devices", "Devices", "builtin:speaker", Sample("Speakers", "builtin:speaker"), Sample("Headphones", "builtin:headphones"));
     }
@@ -2349,6 +2362,7 @@ public partial class ManageViewModel : ObservableObject
     partial void OnSelectedNodeChanged(MenuNodeViewModel? value)
     {
         UpdateSelectedNodeErrors(ValidateCurrentTree());
+        RefreshBuiltInItems();
         OnPropertyChanged(nameof(IsRootSelected));
         OnPropertyChanged(nameof(AddTargetLabel));
     }
@@ -3623,6 +3637,7 @@ public partial class ManageViewModel : ObservableObject
         settings.ControllerRemap = ControllerRemap.Clone();
         settings.ScreenSaver = ScreenSaver.Clone();
         settings.HiddenSystemCategoriesByStyle = _hiddenByStyle.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
+        settings.BuiltInItemOrder = _builtInItemOrder.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.Normalize();
 
         var styleOrders = MenuOrderService.CloneAll(_styleOrders);
@@ -3653,6 +3668,54 @@ public partial class ManageViewModel : ObservableObject
         UpdateSelectedNodeErrors(summary);
         ApplyPreviewSamples();
         PreviewViewModel.LoadConfig(currentConfig, resetNavigation: false);
+        RefreshBuiltInItems();
+    }
+
+    // ── Order of the items inside a built-in category ──
+    public ObservableCollection<string> BuiltInItems { get; } = new();
+
+    [ObservableProperty]
+    private string? _selectedBuiltInItem;
+
+    public bool HasBuiltInItems => BuiltInItems.Count > 1;
+
+    private string? SelectedBuiltInKey => SelectedNode is { IsSystemPlaceholder: true } n ? SystemCategoryCatalog.Find(n.Id)?.Key : null;
+
+    private void RefreshBuiltInItems()
+    {
+        var keep = SelectedBuiltInItem;
+        BuiltInItems.Clear();
+        if (SelectedBuiltInKey is { } key && SystemCategoryCatalog.Find(SelectedNode!.Id) is { } entry &&
+            PreviewViewModel.OpenRingCategories.Count > 0 &&
+            new MenuTreeService().FindNode(PreviewViewModel.OpenRingCategories[0], entry.Id) is { } live)
+        {
+            foreach (var c in live.Children)
+                BuiltInItems.Add(c.Name);
+        }
+
+        SelectedBuiltInItem = keep is not null && BuiltInItems.Contains(keep) ? keep : null;
+        OnPropertyChanged(nameof(HasBuiltInItems));
+    }
+
+    [RelayCommand]
+    private void MoveBuiltInItemUp() => MoveBuiltInItem(-1);
+
+    [RelayCommand]
+    private void MoveBuiltInItemDown() => MoveBuiltInItem(1);
+
+    private void MoveBuiltInItem(int delta)
+    {
+        if (SelectedBuiltInKey is not { } key || SelectedBuiltInItem is null)
+            return;
+        var names = BuiltInItems.ToList();
+        var i = names.IndexOf(SelectedBuiltInItem);
+        var j = i + delta;
+        if (i < 0 || j < 0 || j >= names.Count)
+            return;
+        (names[i], names[j]) = (names[j], names[i]);
+        _builtInItemOrder[key] = names;
+        MarkDirty();
+        RefreshValidationAndPreview();
     }
 
     private static void ApplyValidationFlags(IEnumerable<MenuNodeViewModel> nodes, ValidationSummary summary)

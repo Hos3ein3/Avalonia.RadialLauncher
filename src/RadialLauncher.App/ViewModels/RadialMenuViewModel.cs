@@ -99,6 +99,19 @@ public partial class RadialMenuViewModel : ObservableObject
 
     /// <summary>Builds the live "Gallery" folder (the files in Assets/myMedia/gallery).</summary>
     public Func<MenuNode?>? GalleryProvider { get; set; }
+    /// <summary>Example Games category for the Menu editor's live preview when the library is empty.</summary>
+    public Func<MenuNode?>? GamesSampleProvider { get; set; }
+
+    /// <summary>Puts the items of a built-in category in the order the user chose in the Menu editor (by item name; the rest keep their order and go last).</summary>
+    private void ApplyBuiltInOrder(string key, MenuNode node)
+    {
+        if (Settings.BuiltInItemOrder is { } all && all.TryGetValue(key, out var names) && names.Count > 0 && node.Children.Count > 1)
+        {
+            node.Children = node.Children.Select((c, i) => (c, i))
+                .OrderBy(x => { var r = names.IndexOf(x.c.Name); return r < 0 ? int.MaxValue : r; })
+                .ThenBy(x => x.i).Select(x => x.c).ToList();
+        }
+    }
 
     private MenuConfig? _lastConfig;
 
@@ -137,6 +150,7 @@ public partial class RadialMenuViewModel : ObservableObject
                 return;
             var entry = SystemCategoryCatalog.All.First(e => e.Key == key);
             node.Id = entry.Id;
+            ApplyBuiltInOrder(key, node);
             live[entry.Id] = node;
         }
 
@@ -174,7 +188,7 @@ public partial class RadialMenuViewModel : ObservableObject
             AddLive("gallery", GalleryProvider());
 
         if (Settings.ShowGameLibrary)
-            AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher));
+            AddLive("games", BuildGamesCategory(config.GameLibrary, Settings.GameLibraryFolderPerLauncher) ?? GamesSampleProvider?.Invoke());
 
         if (Settings.ShowPowerMenu && _powerMenuProvider is not null)
             AddLive("power", _powerMenuProvider.CreatePowerCategory());

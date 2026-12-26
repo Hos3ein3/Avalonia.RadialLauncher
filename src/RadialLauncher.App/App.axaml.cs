@@ -35,6 +35,7 @@ public partial class App : Application
         Avalonia.Controls.Image.SourceProperty.Changed.AddClassHandler<Avalonia.Controls.Image>((img, _) =>
             Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(img, Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality));
         AvaloniaXamlLoader.Load(this);
+        RadialLauncher.App.Services.AppIcon.Install();
     }
 
     public override async void OnFrameworkInitializationCompleted()

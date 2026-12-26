@@ -153,6 +153,11 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 - **Error screen** (`Views/ErrorReportWindow.cs`): an unhandled UI-thread exception no longer ends the tray app; a controller-usable screen shows the exact report (paths redacted) with *Send to developer*, *Save diagnostics (zip)*, *Copy details* and *Close*. After a hard crash the same screen is shown on the next start. Settings → Diagnostics → *Send diagnostics to the developer* opens it manually.
 - **Sending**: nothing is sent automatically. *Send to developer* copies the full report to the clipboard, saves a diagnostics zip on the Desktop and opens a pre-filled GitHub issue (`CrashReportBuilder.IssueUrl`); the user presses Submit and can attach the zip. No server, key or email address is built into the app.
 
+## 18. App icon, built-in icons & menu editor ordering
+- **App icon**: `Assets/app-icon.ico` (16–256 px) is the .exe icon (`<ApplicationIcon>`), `Assets/app-icon.png` is set on every window at runtime (`Services/AppIcon.cs`), `Assets/tray-icon.png` is the crisp tray icon, `Assets/app-icon.icns` is for a macOS bundle.
+- **Built-in icons**: 22 new drawn icons for HTPC / gaming hardware (remote, popcorn, clapperboard, projector, soundbar, graphics card, RAM, controller, handheld, VR headset, broadcast, library, vinyl, screenshot, screen record, favourites folder, ultrawide screen, speaker, RGB, leaderboard, living room, D-pad, face buttons, analog stick, streaming stick). Holes use the `F0` (even-odd) fill rule. A test checks every icon parses and stays inside the 24x24 grid.
+- **Menu editor**: Live preview now shows Task manager, Gallery and (with an empty library) Games when enabled. The order of the built-in categories follows their position in the tree for all ten; the **items inside** a built-in category (for example Task manager → Consumption / Applications, Power entries) are ordered with *Move item up / down* when the category is selected (`AppSettings.BuiltInItemOrder`).
+
 ## 15. Localization
 - **Status**: Partially localized
 - **How it works**:
