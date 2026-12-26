@@ -1,3 +1,4 @@
+using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -153,5 +154,153 @@ public class ConnectedControllerHintTests
 
         RadialLauncher.App.Services.InputDeviceTracker.SyncConnected(false, "Xbox", new List<RadialLauncher.Core.Interfaces.ControllerBatteryInfo>());
         Assert.Equal(string.Empty, RadialLauncher.App.Services.InputDeviceTracker.ConnectedControllerName);
+    }
+}
+
+public class DialogKeyboardTests
+{
+    private static (Window Dialog, Button No, Button Yes, List<string> Clicks) Open(bool withText = false)
+    {
+        var clicks = new List<string>();
+        var no = new Button { Content = "Cancel", MinWidth = 100, MinHeight = 44 };
+        var yes = new Button { Content = "End task", MinWidth = 100, MinHeight = 44, Tag = "default-focus" };
+        no.Click += (_, _) => clicks.Add("no");
+        yes.Click += (_, _) => clicks.Add("yes");
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { no, yes } };
+        var text = new TextBox { Width = 200 };
+        var panel = new StackPanel { Spacing = 14, Children = { new TextBlock { Text = "End Chrome?" } } };
+        if (withText) panel.Children.Add(text);
+        panel.Children.Add(row);
+        var dialog = DialogOverlay.Create("End task", new Border { Width = 380, Child = panel }, new AppSettings(), null);
+        dialog.Show();
+        for (var i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); dialog.UpdateLayout(); }
+        return (dialog, no, yes, clicks);
+    }
+
+    private static void Press(Window w, Avalonia.Input.Key key)
+    {
+        w.KeyPress(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void ArrowsEnterAndEscapeWorkOnEveryPrompt()
+    {
+        var (dialog, no, yes, clicks) = Open();
+        Assert.True(yes.IsFocused);                                    // starts on the primary button, with the keyboard focus
+        Press(dialog, Avalonia.Input.Key.Left);
+        Assert.True(no.IsFocused);
+        Press(dialog, Avalonia.Input.Key.Enter);                       // Enter presses the focused button
+        Assert.Equal(new[] { "no" }, clicks);
+        Press(dialog, Avalonia.Input.Key.Right);
+        Assert.True(yes.IsFocused);
+        Press(dialog, Avalonia.Input.Key.Space);                       // so does Space
+        Assert.Equal(new[] { "no", "yes" }, clicks);
+        Press(dialog, Avalonia.Input.Key.Escape);                      // Esc cancels: the prompt closes
+        Assert.False(dialog.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void TypingInATextBoxKeepsTheKeysButEscapeStillCancels()
+    {
+        var (dialog, _, _, clicks) = Open(withText: true);
+        var box = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<TextBox>().First();
+        box.Focus(Avalonia.Input.NavigationMethod.Tab);
+        Dispatcher.UIThread.RunJobs();
+        Press(dialog, Avalonia.Input.Key.Left);                        // arrows belong to the text while typing
+        Assert.Empty(clicks);
+        Assert.True(box.IsFocused);
+        Press(dialog, Avalonia.Input.Key.Enter);                       // Enter confirms with the primary button
+        Assert.Equal(new[] { "yes" }, clicks);
+        Press(dialog, Avalonia.Input.Key.Escape);
+        Assert.False(dialog.IsVisible);
+    }
+}
+
+public class DialogEnterInTextBoxTests
+{
+    [AvaloniaFact]
+    public void EnterInAOneLineBoxPressesThePrimaryButton()
+    {
+        var done = 0;
+        var ok = new Button { Content = "Set", Tag = "default-focus", MinHeight = 44 };
+        ok.Click += (_, _) => done++;
+        var box = new TextBox { Width = 200 };
+        var dialog = DialogOverlay.Create("Custom timer", new Border { Width = 360, Child = new StackPanel { Children = { box, ok } } }, new AppSettings(), null);
+        dialog.Show();
+        for (var i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); dialog.UpdateLayout(); }
+        box.Focus(Avalonia.Input.NavigationMethod.Tab);
+        box.Text = "25";
+        dialog.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, done);
+        dialog.Close();
+    }
+}
+
+public class ConfirmPromptTests
+{
+    private static (Window Dialog, TaskCompletionSource<bool> Result, Button Yes, Button No) Open(string yes = "End task")
+    {
+        var result = new TaskCompletionSource<bool>();
+        var dialog = ConfirmPrompt.Build(new AppSettings(), null, "End Chrome?", "Unsaved work in this program will be lost.", yes, result);
+        dialog.Show();
+        for (var i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); dialog.UpdateLayout(); }
+        var buttons = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(dialog).OfType<Button>().ToList();
+        return (dialog, result, buttons.First(b => b.Name == "ConfirmYes"), buttons.First(b => b.Name == "ConfirmNo"));
+    }
+
+    private static void Key(Window w, Avalonia.Input.Key key)
+    {
+        w.KeyPress(key, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.None, null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void EndTaskAndPowerPromptsStartOnCancelAndAnswerToTheKeyboard()
+    {
+        var (d1, r1, yes1, no1) = Open("Shut down now");
+        Assert.True(no1.IsFocused);                            // a stray Enter can never shut the computer down
+        Key(d1, Avalonia.Input.Key.Enter);
+        Assert.False(r1.Task.Result);                          // Enter on Cancel = no
+        Assert.False(d1.IsVisible);
+
+        var (d2, r2, yes2, _) = Open();
+        Key(d2, Avalonia.Input.Key.Right);                     // arrows move to the other button
+        Assert.True(yes2.IsFocused);
+        Key(d2, Avalonia.Input.Key.Enter);
+        Assert.True(r2.Task.Result);                           // Enter on the confirm button = yes
+        Assert.False(d2.IsVisible);
+
+        var (d3, r3, _, _) = Open();
+        Key(d3, Avalonia.Input.Key.Escape);
+        Assert.False(r3.Task.Result);                          // Esc = no
+        Assert.False(d3.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void EndTaskAndPowerPromptsAnswerToTheController()
+    {
+        var (d1, r1, yes1, no1) = Open("Restart now");
+        Assert.True(no1.IsFocused);
+        DialogOverlay.HandleButton("DpadRight");
+        Assert.True(yes1.IsFocused);
+        DialogOverlay.HandleButton("FaceBottom");              // A
+        Assert.True(r1.Task.Result);
+
+        var (d2, r2, _, _) = Open();
+        DialogOverlay.HandleButton("FaceRight");               // B
+        Assert.False(r2.Task.Result);
+        Assert.False(d2.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void ProfilePicturesNeverShowUpAsSplashMedia()
+    {
+        Assert.True(SplashAssetsService.IsAppAssetFolder("/Assets/Avatars/cat.png"));
+        Assert.True(SplashAssetsService.IsAppAssetFolder("/Assets/Controllers/x/y.svg"));
+        Assert.False(SplashAssetsService.IsAppAssetFolder("/Assets/myMedia/intro.png"));
+        var images = SplashAssetsService.GetAssets(isImage: true, null, null);
+        Assert.DoesNotContain(images, i => i.IsBuiltIn && i.ResourceUri is { } u && u.AbsolutePath.Contains("/Avatars/", StringComparison.OrdinalIgnoreCase));
     }
 }

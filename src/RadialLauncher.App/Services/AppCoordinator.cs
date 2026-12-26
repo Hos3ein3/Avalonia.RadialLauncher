@@ -571,39 +571,8 @@ public sealed class AppCoordinator
         return LaunchResult.Ok();
     }
 
-    private Task<bool> ConfirmAsync(string title, string text, string yesLabel) => Dispatcher.UIThread.InvokeAsync(async () =>
-    {
-        var tcs = new TaskCompletionSource<bool>();
-        Window dialog = null!;
-        var yes = new Button { Content = yesLabel, MinWidth = 100, MinHeight = 44 };
-        var no = new Button { Content = AppStrings.Cancel, MinWidth = 100, MinHeight = 44 };
-        yes.Click += (_, _) => { tcs.TrySetResult(true); dialog.Close(); };
-        no.Click += (_, _) => { tcs.TrySetResult(false); dialog.Close(); };
-        var card = new Border
-        {
-            Width = 380,
-            Padding = new Thickness(22),
-            CornerRadius = new CornerRadius(14),
-            Background = DialogOverlay.CardSurfaceBrush(_currentConfig.Settings),
-            BorderThickness = new Thickness(1.5),
-            Child = new StackPanel
-            {
-                Spacing = 14,
-                Children =
-                {
-                    new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
-                    new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 },
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { no, yes } }
-                }
-            }
-        };
-        card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
-        dialog = DialogOverlay.Create(title, card, _currentConfig.Settings, _capabilities);
-        dialog.Closed += (_, _) => tcs.TrySetResult(false);
-        dialog.Show();
-        WindowFocusHelper.BringToFront(dialog, no);
-        return await tcs.Task;
-    });
+    private Task<bool> ConfirmAsync(string title, string text, string yesLabel) =>
+        ConfirmPrompt.ShowAsync(_currentConfig.Settings, _capabilities, title, text, yesLabel);
 
     // ── Floating control (media / remote / mouse / keyboard panel) ──
     private FloatingControlWindow? _floatingWindow;
@@ -2645,7 +2614,9 @@ public sealed class AppCoordinator
         if (node.AppDetails.RequireConfirmation)
         {
             var power = PowerQuestions.For(node.Name);
-            var confirmed = await ShowLaunchConfirmationAsync(node.Name, power);
+            var confirmed = power is not null
+                ? await ConfirmPrompt.ShowAsync(_currentConfig.Settings, _capabilities, "Are you sure?", power.Text, power.ConfirmLabel)
+                : await ShowLaunchConfirmationAsync(node.Name);
             if (!confirmed)
                 return;
         }
