@@ -149,6 +149,10 @@ public interface ICrashLogService
     string ExportDiagnosticsZip(string outputZipPath);
     string ReadLogTail(int maxLines = 250);
     void ClearLogs();
+    /// <summary>Deletes logs older than 10 days, keeps the newest crash reports and the folder under its size cap.</summary>
+    int PruneOldLogs();
+    /// <summary>Text of the newest crash report, or null.</summary>
+    string? ReadLatestCrashReport();
 }
 
 public interface IPowerMenuProvider

@@ -49,6 +49,17 @@ public partial class App : Application
                 Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
                 {
                     crashLog.WriteCrashReport("Dispatcher.UIThread.UnhandledException", e.Exception, gamepad.ActiveBackendName, permissions.CheckAll());
+                    e.Handled = true;           // a tray launcher should survive a UI error; the user is shown what happened
+                    var ex = e.Exception;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        try
+                        {
+                            var coord = _services.GetRequiredService<AppCoordinator>();
+                            ErrorReportWindow.ShowException("UI thread", ex, crashLog, coord.CurrentSettings, _services.GetService<IPlatformService>());
+                        }
+                        catch { }
+                    });
                 };
 
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;

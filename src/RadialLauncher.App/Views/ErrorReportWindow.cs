@@ -1,0 +1,144 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using RadialLauncher.App.Services;
+using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Core.Models;
+using RadialLauncher.Infrastructure.Platform;
+
+namespace RadialLauncher.App.Views;
+
+/// <summary>
+/// "Something went wrong" screen. The user sees exactly what would be shared and decides: send to the developer (a pre-filled
+/// GitHub issue plus the full report on the clipboard and a diagnostics zip on disk), save the zip, copy the text, or close.
+/// Nothing is sent automatically. Fully usable with a controller.
+/// </summary>
+public static class ErrorReportWindow
+{
+    private static Window? _open;
+    private static string _lastKey = string.Empty;
+    private static DateTime _lastAt = DateTime.MinValue;
+
+    public static bool IsOpen => _open is { IsVisible: true };
+
+    /// <summary>Shows the screen for an exception (at most one at a time; the same error is not shown again within a minute).</summary>
+    public static void ShowException(string source, Exception exception, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
+    {
+        var key = exception.GetType().FullName + "|" + exception.Message;
+        if (IsOpen || (key == _lastKey && (DateTime.UtcNow - _lastAt).TotalSeconds < 60))
+            return;
+        _lastKey = key;
+        _lastAt = DateTime.UtcNow;
+        Show("Something went wrong", "RadialLauncher hit an error but is still running. You can send the details to the developer so it can be fixed.",
+            source, exception, crashLog.ReadLogTail(60), crashLog, settings, platform);
+    }
+
+    /// <summary>Shown at startup after the app closed unexpectedly last time.</summary>
+    public static void ShowPreviousCrash(ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
+    {
+        if (IsOpen)
+            return;
+        var report = crashLog.ReadLatestCrashReport() ?? crashLog.ReadLogTail(80);
+        Show("RadialLauncher closed unexpectedly", "The last time it ran, the app stopped because of an error. You can send the details to the developer.",
+            "Previous run", null, report, crashLog, settings, platform);
+    }
+
+    /// <summary>The same screen from Settings → Diagnostics ("Send diagnostics to the developer").</summary>
+    public static void ShowManual(ICrashLogService crashLog, AppSettings settings, IPlatformService? platform) =>
+        Show("Send diagnostics", "Share your recent log with the developer. You see everything before it is sent.",
+            "Manual report from Settings", null, crashLog.ReadLogTail(80), crashLog, settings, platform);
+
+    private static void Show(string title, string intro, string source, Exception? ex, string logTail, ICrashLogService crashLog, AppSettings settings, IPlatformService? platform)
+    {
+        var note = new TextBox { Watermark = "What were you doing? (optional, A opens the keyboard)", MinHeight = 44, AcceptsReturn = false };
+        var reportText = CrashReportBuilder.Build(source, ex, logTail, string.Empty);
+        var preview = new TextBox { Text = reportText, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 170, FontSize = 11, FontFamily = new FontFamily("Menlo, Consolas, monospace") };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.85, IsVisible = false };
+
+        var send = new Button { Content = "Send to developer", MinHeight = 48, MinWidth = 170, Tag = "default-focus", FontWeight = FontWeight.SemiBold };
+        var save = new Button { Content = "Save diagnostics (zip)", MinHeight = 48, MinWidth = 150 };
+        var copy = new Button { Content = "Copy details", MinHeight = 48, MinWidth = 120 };
+        var close = new Button { Content = "Close", MinHeight = 48, MinWidth = 100 };
+
+        string FullReport() => CrashReportBuilder.Build(source, ex, logTail, note.Text ?? string.Empty);
+
+        string? SaveZip()
+        {
+            try
+            {
+                var dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                    dir = Path.GetTempPath();
+                var path = Path.Combine(dir, $"RadialLauncher-Diagnostics-{DateTime.Now:yyyyMMdd-HHmm}.zip");
+                crashLog.ExportDiagnosticsZip(path);
+                return path;
+            }
+            catch { return null; }
+        }
+
+        void Say(string text) { status.Text = text; status.IsVisible = true; }
+
+        copy.Click += async (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(copy)?.Clipboard is { } cb)
+                await cb.SetTextAsync(FullReport());
+            Say("Copied.");
+        };
+        save.Click += (_, _) =>
+        {
+            var path = SaveZip();
+            Say(path is null ? "Could not save the zip." : "Saved: " + path);
+        };
+        send.Click += async (_, _) =>
+        {
+            var full = FullReport();
+            if (TopLevel.GetTopLevel(send)?.Clipboard is { } cb)
+                await cb.SetTextAsync(full);
+            var zip = SaveZip();
+            var url = CrashReportBuilder.IssueUrl(CrashReportBuilder.Title(source, ex), full);
+            var opened = false;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+                opened = true;
+            }
+            catch { }
+            Say(opened
+                ? "A GitHub page opened with the report filled in. Press Submit there (a free GitHub login is needed)." + (zip is null ? string.Empty : $" For more detail attach {zip}.") + " The full text is also on your clipboard."
+                : "Could not open the browser. The full report is on your clipboard; paste it at " + CrashReportBuilder.IssuesUrl + (zip is null ? string.Empty : $" and attach {zip}."));
+        };
+
+        var card = new Border
+        {
+            Width = 640,
+            Padding = new Thickness(26),
+            CornerRadius = new CornerRadius(22),
+            Background = DialogOverlay.CardSurfaceBrush(settings),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = intro, FontSize = 13, Opacity = 0.85, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = "This is exactly what is shared (file paths are shortened, passwords are never logged):", FontSize = 12, Opacity = 0.7, TextWrapping = TextWrapping.Wrap },
+                    preview,
+                    note,
+                    status,
+                    new WrapPanel { Children = { send, save, copy, close } }
+                }
+            }
+        };
+        card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));
+        foreach (var b in new[] { send, save, copy, close })
+            b.Margin = new Thickness(0, 0, 8, 6);
+
+        var window = DialogOverlay.Create(title, card, settings, null);
+        close.Click += (_, _) => window.Close();
+        window.Closed += (_, _) => { if (ReferenceEquals(_open, window)) _open = null; };
+        _open = window;
+        window.Show();
+    }
+}

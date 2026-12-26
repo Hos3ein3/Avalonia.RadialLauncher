@@ -2547,9 +2547,13 @@
                           <Button Content="Open log folder" Click="OnOpenLogFolderClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Open menu.json (settings file)" Click="OnOpenConfigFileClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Export diagnostics (zip)" Click="OnExportDiagnosticsClicked" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Send diagnostics to the developer" Click="OnSendDiagnosticsClicked" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Clean up old logs" Click="OnPruneLogsClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clear logs" Command="{Binding ClearLogsCommand}" MinHeight="40" Margin="0,0,0,4" />
                         </WrapPanel>
                       </Grid>
+                      <TextBlock Text="Logs are deleted automatically after 10 days, one day's log is capped at 5 MB, and the whole log folder is kept under 25 MB. Nothing is sent anywhere unless you press Send."
+                                 Opacity="0.7" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
 

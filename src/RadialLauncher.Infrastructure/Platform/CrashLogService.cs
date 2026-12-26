@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Infrastructure.Logging;
 using RadialLauncher.Core.Models;
 
 namespace RadialLauncher.Infrastructure.Platform;
@@ -37,6 +38,21 @@ public sealed class CrashLogService : ICrashLogService
         LogDirectory = Path.Combine(appData, "RadialLauncher", "logs");
         _markerFile = Path.Combine(LogDirectory, ".last_crash");
         try { Directory.CreateDirectory(LogDirectory); } catch { }
+        PruneOldLogs();
+    }
+
+    private DateOnly _lastPrune = DateOnly.FromDateTime(DateTime.Now);
+
+    public int PruneOldLogs() => LogRetention.Prune(LogDirectory);
+
+    public string? ReadLatestCrashReport()
+    {
+        try
+        {
+            var f = Directory.EnumerateFiles(LogDirectory, "crash-*.log").OrderByDescending(File.GetLastWriteTime).FirstOrDefault();
+            return f is null ? null : File.ReadAllText(f);
+        }
+        catch { return null; }
     }
 
     public void ClearPendingCrashFlag()
@@ -153,6 +169,11 @@ public sealed class CrashLogService : ICrashLogService
         try
         {
             Directory.CreateDirectory(LogDirectory);
+            if (_lastPrune != DateOnly.FromDateTime(DateTime.Now))
+            {
+                _lastPrune = DateOnly.FromDateTime(DateTime.Now);
+                PruneOldLogs();
+            }
             var currentPath = Path.Combine(LogDirectory, "app.log");
             if (File.Exists(currentPath) && new FileInfo(currentPath).Length > MaxFileSizeBytes)
             {

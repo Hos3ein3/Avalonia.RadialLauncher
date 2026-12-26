@@ -35,6 +35,9 @@ Steam, Epic, Rockstar and friends sign you out at random. Settings → Credentia
 - Game library import, per-game controller profiles, context-aware profiles, multiple user profiles.
 - Menu editor with drag and drop, installed-apps picker, icon picker, test launch, import/export, and a list of built-in categories you can switch on or off per theme.
 
+### Errors and diagnostics
+If something goes wrong, a controller-friendly screen shows exactly what would be shared and lets you **send it to the developer** (a pre-filled GitHub issue; nothing is sent automatically). Logs are deleted after 10 days and kept under 25 MB.
+
 ### Updates
 Settings → Updates checks GitHub releases, downloads the zip for your OS, installs it, restarts and **opens Settings once** after the update. See [docs/UPDATING.md](docs/UPDATING.md).
 
