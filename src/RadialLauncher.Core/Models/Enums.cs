@@ -77,7 +77,9 @@ public enum LaunchType
     OpenUrl = 11,
     /// <summary>Opens the built-in task manager (most consuming programs, End Task).</summary>
     OpenResourceMonitor = 12,
-    EndTask = 13
+    EndTask = 13,
+    /// <summary>Opens an image, sound or video from the Gallery in the built-in viewer / player.</summary>
+    OpenGallery = 14
 }
 
 public enum MediaAction

@@ -2,20 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RadialLauncher.App.Controls.InputHintsBar">
   <StackPanel Spacing="6">
-  <!-- Who / which controller profile / which game profile is in effect -->
-  <LayoutTransformControl x:Name="ProfileChipHost" HorizontalAlignment="Left">
-    <Border x:Name="ProfileChip"
-            IsVisible="False"
-            Padding="12,4"
-            CornerRadius="12"
-            Background="{DynamicResource ThemeSurfaceBrush}"
-            BorderBrush="{DynamicResource ThemeAccentBrush}"
-            BorderThickness="1"
-            Opacity="0.95">
-      <TextBlock x:Name="ProfileChipText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextBrush}" />
-    </Border>
-  </LayoutTransformControl>
-  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
     <!-- Controller / keyboard hints: scaled by "Hints size" (0 = hidden) -->
     <LayoutTransformControl x:Name="HintsHost" Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
       <Border Padding="12,6"
@@ -27,6 +14,20 @@
         <WrapPanel x:Name="HintsPanel"
                    Orientation="Horizontal"
                    VerticalAlignment="Center" />
+      </Border>
+    </LayoutTransformControl>
+
+    <!-- Who / which controller / which profiles are in effect: one small line next to the hints (not above them, so it never covers the menu) -->
+    <LayoutTransformControl x:Name="ProfileChipHost" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border x:Name="ProfileChip"
+              IsVisible="False"
+              Padding="10,3"
+              CornerRadius="10"
+              Background="{DynamicResource ThemeSurfaceBrush}"
+              BorderBrush="{DynamicResource ThemeBorderBrush}"
+              BorderThickness="1"
+              Opacity="0.85">
+        <TextBlock x:Name="ProfileChipText" FontSize="10.5" Foreground="{DynamicResource ThemeMutedTextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="620" />
       </Border>
     </LayoutTransformControl>
 

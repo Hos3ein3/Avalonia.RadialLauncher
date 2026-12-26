@@ -118,7 +118,7 @@ public sealed class CornerDockWindow : Window
         {
             try
             {
-                var artPath = RadialLauncher.App.Services.CoverArt.Has(_node) ? _node.CoverArtPath : _node.IconPath;
+                var artPath = _node.IconPath;                // icons only: cover art is a different thing
                 if (!string.IsNullOrWhiteSpace(artPath) &&
                     !artPath.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) &&
                     File.Exists(artPath))

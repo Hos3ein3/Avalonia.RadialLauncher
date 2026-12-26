@@ -64,6 +64,15 @@ public static class DialogOverlay
     /// <summary>
     /// Makes a window controller-navigable: prompts (always) and ordinary windows such as Settings or Help (while they are the active window).
     /// </summary>
+    // Windows with their own controller behaviour (the media player, the picture viewer): their handler gets the buttons first.
+    private static readonly ConditionalWeakTable<Window, Func<string, bool>> CustomHandlers = new();
+
+    public static void Register(Window window, bool always, Func<string, bool> customHandler)
+    {
+        CustomHandlers.AddOrUpdate(window, customHandler);
+        Register(window, always);
+    }
+
     public static void Register(Window window, bool always = false)
     {
         window.Styles.Add(FocusHighlightStyle());
@@ -88,7 +97,7 @@ public static class DialogOverlay
     // ListBox / TreeView are not focusable themselves (their items are): they count as one stop and the focus goes to the selected item.
     private static bool IsFocusTarget(Control c) =>
         (c.Focusable || c is ListBox or TreeView) && c.IsEffectivelyVisible && c.IsEffectivelyEnabled &&
-        (c is Button or ComboBox or NumericUpDown or Slider or TextBox or ListBox or TreeView or TabItem);
+        (c is Button or ComboBox or NumericUpDown or Slider or TextBox or ListBox or TreeView);       // tab headers are switched with LB/RB, not walked through
 
     private static List<Control> Targets(Window w) =>
         w.GetVisualDescendants().OfType<Control>().Where(IsFocusTarget).ToList();
@@ -109,6 +118,7 @@ public static class DialogOverlay
     private static void FocusControl(Window w, Control c)
     {
         Mark(w, c);
+        c.BringIntoView();              // scroll the page so the selection is always on screen
         switch (c)
         {
             case ListBox lb:
@@ -206,11 +216,21 @@ public static class DialogOverlay
         (first ?? container).Focus(NavigationMethod.Directional);
     }
 
+    private static bool AtTreeEdge(TreeView tv, bool up)
+    {
+        var nodes = tv.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.IsEffectivelyVisible).ToList();
+        var at = nodes.FindIndex(i => i.IsSelected);
+        return nodes.Count == 0 || (up ? at <= 0 : at >= nodes.Count - 1);
+    }
+
     /// <summary>Routes a controller button to the window the controller drives. Returns false when there is none.</summary>
     public static bool HandleButton(string button)
     {
         if (Top is not { } w)
             return false;
+
+        if (CustomHandlers.TryGetValue(w, out var custom) && custom(button))
+            return true;
 
         var focused = Current(w);
         // Controls built from parts (a number box has a text box inside, a combo box a button): act on the whole control.
@@ -220,8 +240,8 @@ public static class DialogOverlay
 
         switch (button)
         {
-            case "DpadUp" or "DpadDown" when focused is NumericUpDown n:
-                n.Value = (n.Value ?? 0) + ((button == "DpadUp" ? 1 : -1) * n.Increment);
+            case "DpadLeft" or "DpadRight" when focused is NumericUpDown n:
+                n.Value = (n.Value ?? 0) + ((button == "DpadRight" ? 1 : -1) * n.Increment);       // up / down still move on to the next control
                 return true;
             case "DpadLeft" or "DpadRight" when focused is Slider s:
                 s.Value = Math.Clamp(s.Value + ((button == "DpadRight" ? 1 : -1) * (s.Maximum - s.Minimum) / 20.0), s.Minimum, s.Maximum);
@@ -238,6 +258,9 @@ public static class DialogOverlay
                 lb.SelectedIndex = Math.Clamp((lb.SelectedIndex < 0 ? 0 : lb.SelectedIndex) + (button == "DpadDown" ? 1 : -1), 0, Math.Max(0, lb.ItemCount - 1));
                 lb.ScrollIntoView(lb.SelectedIndex);
                 lb.Focus(NavigationMethod.Directional);
+                return true;
+            case "DpadUp" or "DpadDown" when inList && listControl is TreeView edgeTree && AtTreeEdge(edgeTree, button == "DpadUp"):
+                Move(w, 0, button == "DpadUp" ? -1 : 1);       // first / last node: leave the tree
                 return true;
             case "DpadUp" or "DpadDown" when inList && listControl is TreeView tv:
             {
@@ -257,8 +280,10 @@ public static class DialogOverlay
             case "DpadRight" or "DpadLeft" when listControl is TreeView tree:
             {
                 var sel = tree.GetVisualDescendants().OfType<TreeViewItem>().FirstOrDefault(i => i.IsSelected);
-                if (sel is not null)
-                    sel.IsExpanded = button == "DpadRight";
+                var hasKids = sel is not null && sel.ItemCount > 0;
+                if (button == "DpadRight" && hasKids && !sel!.IsExpanded) { sel.IsExpanded = true; return true; }
+                if (button == "DpadLeft" && hasKids && sel!.IsExpanded) { sel.IsExpanded = false; return true; }
+                Move(w, button == "DpadRight" ? 1 : -1, 0);   // nothing to open / close here: go to the neighbouring control
                 return true;
             }
             case "DpadUp": Move(w, 0, -1); return true;
@@ -276,12 +301,14 @@ public static class DialogOverlay
                         t.IsChecked = !(t.IsChecked ?? false);          // check boxes, switches, expanders, radio buttons
                         break;
                     case Button b:
-                        // Same as a mouse click: runs the Click handlers and the bound Command.
-                        if (Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(b) is Avalonia.Automation.Provider.IInvokeProvider invoke)
-                            invoke.Invoke();
-                        else
-                            b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    {
+                        // Exactly what a mouse click does: the Click handlers, then the bound Command.
+                        var click = new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent) { Source = b };
+                        b.RaiseEvent(click);
+                        if (!click.Handled && b.Command is { } command && command.CanExecute(b.CommandParameter))
+                            command.Execute(b.CommandParameter);
                         break;
+                    }
                     case ComboBox c: c.IsDropDownOpen = !c.IsDropDownOpen; break;
                     case TabItem t: t.IsSelected = true; FocusFirstInside(w, t.FindAncestorOfType<TabControl>() ?? (Control)t); break;
                     case TextBox: TextInputRequested?.Invoke(); break;

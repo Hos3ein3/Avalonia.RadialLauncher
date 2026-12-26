@@ -11,48 +11,11 @@ namespace RadialLauncher.App.Views;
 /// <summary>Borderless full-screen video (startup video). Any key, click or controller button skips it; it closes itself at the end.</summary>
 public sealed class SplashVideoWindow : Window
 {
-    private static LibVLC? _libVlc;
-    private static bool _initTried;
     private MediaPlayer? _player;
     private Media? _media;
     private bool _closing;
 
     public static string? LastError { get; private set; }
-
-    /// <summary>VLC runtime available? (Windows ships with the app; Linux / macOS need VLC installed.)</summary>
-    private static bool EnsureLibVlc()
-    {
-        if (_libVlc is not null)
-            return true;
-        if (_initTried)
-            return false;
-        _initTried = true;
-        try
-        {
-            string? vlcDir = null;
-            if (OperatingSystem.IsMacOS() && Directory.Exists("/Applications/VLC.app/Contents/MacOS/lib"))
-                vlcDir = "/Applications/VLC.app/Contents/MacOS/lib";
-            else if (OperatingSystem.IsWindows())
-                vlcDir = new[]
-                {
-                    Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VideoLAN", "VLC"),
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "VideoLAN", "VLC")
-                }.FirstOrDefault(d => File.Exists(Path.Combine(d, "libvlc.dll")));
-
-            if (vlcDir is not null)
-                LibVLCSharp.Shared.Core.Initialize(vlcDir);
-            else
-                LibVLCSharp.Shared.Core.Initialize();
-            _libVlc = new LibVLC("--no-video-title-show", "--quiet");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            LastError = "Video playback needs VLC (libvlc). " + "Install the free VLC player (videolan.org; Linux: 'sudo apt install vlc' / 'sudo dnf install vlc'). " + ex.Message;
-            return false;
-        }
-    }
 
     /// <summary>Completes when the last video window has closed (used to hold the menu back at startup).</summary>
     public static Task LastPlayback { get; private set; } = Task.CompletedTask;
@@ -66,8 +29,11 @@ public sealed class SplashVideoWindow : Window
             return false;
         }
 
-        if (!EnsureLibVlc())
+        if (!RadialLauncher.App.Services.VlcHost.EnsureLibVlc())
+        {
+            LastError = RadialLauncher.App.Services.VlcHost.LastError;
             return false;
+        }
 
         try
         {
@@ -97,8 +63,8 @@ public sealed class SplashVideoWindow : Window
         Background = Brushes.Black;
         Cursor = new Cursor(StandardCursorType.None);
 
-        _player = new MediaPlayer(_libVlc!);
-        _media = new Media(_libVlc!, new Uri(path));
+        _player = new MediaPlayer(RadialLauncher.App.Services.VlcHost.Instance!);
+        _media = new Media(RadialLauncher.App.Services.VlcHost.Instance!, new Uri(path));
         var view = new VideoView { MediaPlayer = _player };
         Content = view;
 

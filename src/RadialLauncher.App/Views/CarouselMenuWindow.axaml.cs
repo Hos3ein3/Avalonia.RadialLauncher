@@ -321,7 +321,20 @@ public partial class CarouselMenuWindow : Window
             card.ClipToBounds = true;
             content.Margin = new Thickness(14);
             card.Child = null;                  // a control can only have one parent
-            card.Child = new Grid { Children = { coverFill, content } };
+            var badge = new Border
+            {
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(17),
+                Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(10),
+                Child = bmp is not null
+                    ? new Image { Source = bmp, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                    : new PathIcon { Data = BuiltInIcons.GetGeometry(node.Type == MenuNodeType.Category ? (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "builtin:folder") : (node.IconPath?.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase) == true ? node.IconPath : "ui:app")), Width = 20, Height = 20, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            card.Child = new Grid { Children = { coverFill, content, badge } };
         }
 
         return card;

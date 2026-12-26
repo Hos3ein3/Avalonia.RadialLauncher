@@ -22,6 +22,23 @@ public static class InputDeviceTracker
     /// <summary>Name of the context-aware profile in effect (night time, game running ...); empty when none.</summary>
     public static string ActiveContextProfileName { get; set; } = string.Empty;
 
+    /// <summary>Name of the controller that is actually connected (empty when none, or when the system does not give a name).</summary>
+    public static string ConnectedControllerName { get; set; } = string.Empty;
+    /// <summary>Profile of the controller mapper in use, and the smart menu profile (empty when default / off).</summary>
+    public static string ActiveMapperProfileName { get; set; } = string.Empty;
+    public static string ActiveMenuProfileName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// When a menu opens: if a controller is connected (even one plugged in after the app started) its buttons are shown, with
+    /// the pictures of that controller. A key press afterwards switches back to keyboard hints, as before.
+    /// </summary>
+    public static void SyncConnected(bool connected, string? profileKey, IReadOnlyList<ControllerBatteryInfo>? controllers)
+    {
+        ConnectedControllerName = controllers is { Count: > 0 } ? controllers[0].Name : string.Empty;
+        if (connected || controllers is { Count: > 0 })
+            NotifyGamepad(profileKey, controllers);
+    }
+
     /// <summary>Controller family and PlayStation generation of the pad in use (drives the button pictures in the menus).</summary>
     public static ControllerButtonLabels.Family CurrentFamily { get; private set; } = ControllerButtonLabels.Family.Xbox;
     public static string CurrentPsModel { get; private set; } = "PS4";

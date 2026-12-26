@@ -10,6 +10,7 @@ public sealed class NullGamepadInputService : IGamepadInputService
 {
     public bool IsEnabled { get; private set; }
     public int PollIntervalMs { get; set; } = 33;
+    public bool HasConnectedController => false;
 
 #pragma warning disable CS0067
     public event Action<double, double>? StickMoved;

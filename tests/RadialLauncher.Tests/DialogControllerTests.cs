@@ -97,7 +97,7 @@ public class DialogControllerTests
         DialogOverlay.HandleButton("DpadRight");
         Assert.True(slider.Value > 50);
         spin.Focus(Avalonia.Input.NavigationMethod.Directional);
-        DialogOverlay.HandleButton("DpadUp");
+        DialogOverlay.HandleButton("DpadRight");           // left / right change a number; up / down move on
         Assert.Equal(6, spin.Value);
 
         // check box: A toggles
@@ -135,5 +135,23 @@ public class DialogControllerTests
         Assert.True(update.IsFocused);
         DialogOverlay.HandleButton("FaceBottom");           // A on the focused primary button
         dialog.Close();
+    }
+}
+
+public class ConnectedControllerHintTests
+{
+    [Fact]
+    public void AControllerPluggedInLaterSwitchesTheHintsToItsOwnButtons()
+    {
+        RadialLauncher.App.Services.InputDeviceTracker.NotifyKeyboardOrMouse();
+        var pads = new List<RadialLauncher.Core.Interfaces.ControllerBatteryInfo> { new("PS5 Controller", 80, false) };
+        RadialLauncher.App.Services.InputDeviceTracker.SyncConnected(true, "Xbox", pads);
+
+        Assert.Equal(RadialLauncher.App.Services.InputDeviceKind.PlayStation, RadialLauncher.App.Services.InputDeviceTracker.CurrentDevice);
+        Assert.Equal("PS5", RadialLauncher.App.Services.InputDeviceTracker.CurrentPsModel);
+        Assert.Equal("PS5 Controller", RadialLauncher.App.Services.InputDeviceTracker.ConnectedControllerName);
+
+        RadialLauncher.App.Services.InputDeviceTracker.SyncConnected(false, "Xbox", new List<RadialLauncher.Core.Interfaces.ControllerBatteryInfo>());
+        Assert.Equal(string.Empty, RadialLauncher.App.Services.InputDeviceTracker.ConnectedControllerName);
     }
 }

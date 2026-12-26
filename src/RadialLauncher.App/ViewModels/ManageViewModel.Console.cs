@@ -14,6 +14,15 @@ public partial class ManageViewModel
     [ObservableProperty] private int _resourceMonitorScalePercent = 100;
 
     partial void OnShowMenuOnStartupChanged(bool value) => MarkDirty();
+    [ObservableProperty] private bool _showGalleryMenu;
+
+    partial void OnShowGalleryMenuChanged(bool value)
+    {
+        MarkDirty();
+        SyncSystemPlaceholder("gallery", value);
+        RefreshValidationAndPreview();
+    }
+
     partial void OnShowResourceMonitorChanged(bool value)
     {
         MarkDirty();
@@ -32,6 +41,7 @@ public partial class ManageViewModel
     {
         _showMenuOnStartup = s.ShowMenuOnStartup;
         _showResourceMonitor = s.ShowResourceMonitor;
+        _showGalleryMenu = s.ShowGalleryMenu;
         _resourceMonitorAlwaysOn = s.ResourceMonitorAlwaysOn;
         _resourceMonitorCorner = s.ResourceMonitorCorner;
         _resourceMonitorScalePercent = s.ResourceMonitorScalePercent;
@@ -48,6 +58,7 @@ public partial class ManageViewModel
     {
         OnPropertyChanged(nameof(ShowMenuOnStartup));
         OnPropertyChanged(nameof(ShowResourceMonitor));
+        OnPropertyChanged(nameof(ShowGalleryMenu));
         OnPropertyChanged(nameof(ResourceMonitorAlwaysOn));
         OnPropertyChanged(nameof(ResourceMonitorCorner));
         OnPropertyChanged(nameof(ResourceMonitorScalePercent));
@@ -57,6 +68,7 @@ public partial class ManageViewModel
     {
         settings.ShowMenuOnStartup = ShowMenuOnStartup;
         settings.ShowResourceMonitor = ShowResourceMonitor;
+        settings.ShowGalleryMenu = ShowGalleryMenu;
         settings.ResourceMonitorAlwaysOn = ResourceMonitorAlwaysOn;
         settings.ResourceMonitorCorner = ResourceMonitorCorner;
         settings.ResourceMonitorScalePercent = ResourceMonitorScalePercent;

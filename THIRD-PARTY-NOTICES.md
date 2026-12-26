@@ -16,3 +16,8 @@ This project includes third-party assets and libraries:
 - **Copyright**: The Vazirmatn Project Authors
 - **Project**: https://github.com/rastikerdar/vazirmatn
 - **Used files**: `src/RadialLauncher.App/Assets/Fonts/Vazirmatn-{Regular,Medium,SemiBold,Bold}.ttf` (bundled Persian / Arabic-script UI font).
+
+## LibVLCSharp (LibVLCSharp.Avalonia)
+- **License**: LGPL-2.1+
+- **Project**: https://github.com/videolan/libvlcsharp
+- **Note**: Used for the Gallery media player and startup videos. RadialLauncher does not bundle VLC itself; the user installs the VLC player (https://www.videolan.org/).

@@ -24,6 +24,8 @@ public sealed class GamepadInputService : IGamepadInputService
     public event Action<double, double>? RightStickMoved;
     public event Action<GamepadSnapshot>? SnapshotUpdated;
     private volatile int _pollIntervalMs = 33;
+    private volatile bool _connected;
+    public bool HasConnectedController => _connected;
     public int PollIntervalMs { get => _pollIntervalMs; set => _pollIntervalMs = Math.Clamp(value, 4, 100); }
     private void RaiseSnapshot(GamepadSnapshot snap) { var h = SnapshotUpdated; if (h is not null) Guard(() => h(snap)); }
     public event Action? ConfirmPressed;
@@ -148,6 +150,7 @@ public sealed class GamepadInputService : IGamepadInputService
                 for (uint slot = 0; slot < 4 && !connected; slot++)
                     connected = XInputGetState(slot, out state) == 0;
 
+                _connected = connected;
                 if (connected)
                 {
                     var nx = Math.Clamp(state.Gamepad.sThumbLX / 32767.0, -1.0, 1.0);
@@ -201,15 +204,44 @@ public sealed class GamepadInputService : IGamepadInputService
         }
     }
 
+    /// <summary>
+    /// Waits for a joystick device (/dev/input/js0..7) and re-opens it whenever it disappears, so a controller connected after the
+    /// launcher started (or unplugged and plugged back in) works without restarting the app.
+    /// </summary>
     private async Task ReadLinuxJoystickLoopAsync(CancellationToken ct)
     {
-        const string devPath = "/dev/input/js0";
-        if (!File.Exists(devPath))
-            return;
+        var announced = false;
+        while (!ct.IsCancellationRequested)
+        {
+            var dev = Enumerable.Range(0, 8).Select(i => $"/dev/input/js{i}").FirstOrDefault(File.Exists);
+            if (dev is null)
+            {
+                announced = false;
+                try { await Task.Delay(1500, ct).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+                continue;
+            }
 
+            if (!announced)
+            {
+                _logger.LogInformation("Controller connected: {Device}", dev);
+                announced = true;
+            }
+
+            await ReadLinuxJoystickOnceAsync(dev, ct).ConfigureAwait(false);      // returns when the device goes away
+            _connected = false;
+            if (ct.IsCancellationRequested)
+                return;
+            announced = false;
+            try { await Task.Delay(800, ct).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private async Task ReadLinuxJoystickOnceAsync(string devPath, CancellationToken ct)
+    {
         try
         {
             await using var fs = new FileStream(devPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 64, useAsync: true);
+            _connected = true;
             var buf = new byte[8];
             double axisX = 0, axisY = 0;
 
@@ -289,6 +321,9 @@ public sealed class GamepadInputService : IGamepadInputService
     private delegate nint SdlGameControllerGetJoystickFn(nint ctrl);
     private delegate int SdlJoystickCurrentPowerLevelFn(nint joy);
     private delegate int SdlGameControllerRumbleFn(nint ctrl, ushort lowFreq, ushort highFreq, uint durationMs);
+    private delegate void SdlPumpEventsFn();
+    private delegate int SdlGetAttachedFn(nint ctrl);
+    private delegate int SdlSetHintFn([MarshalAs(UnmanagedType.LPStr)] string name, [MarshalAs(UnmanagedType.LPStr)] string value);
 
     private SdlUpdateFn? _sdlUpdate;
     private SdlNumJoysticksFn? _sdlNumJoysticks;
@@ -302,6 +337,8 @@ public sealed class GamepadInputService : IGamepadInputService
     private SdlGameControllerGetJoystickFn? _sdlGetJoystick;
     private SdlJoystickCurrentPowerLevelFn? _sdlPowerLevel;
     private SdlGameControllerRumbleFn? _sdlRumble;
+    private SdlPumpEventsFn? _sdlPump;
+    private SdlGetAttachedFn? _sdlGetAttached;
 
     private bool TryInitSdl2()
     {
@@ -341,6 +378,16 @@ public sealed class GamepadInputService : IGamepadInputService
             TryGetOptionalSdlProc("SDL_GameControllerGetJoystick", out _sdlGetJoystick);
             TryGetOptionalSdlProc("SDL_JoystickCurrentPowerLevel", out _sdlPowerLevel);
             TryGetOptionalSdlProc("SDL_GameControllerRumble", out _sdlRumble);
+
+            TryGetOptionalSdlProc("SDL_PumpEvents", out _sdlPump);
+            TryGetOptionalSdlProc("SDL_GameControllerGetAttached", out _sdlGetAttached);
+            // Controllers must keep working while the launcher has no window in front, and be noticed when they are plugged in later.
+            if (NativeLibrary.TryGetExport(_sdlHandle, "SDL_SetHint", out var hintPtr))
+            {
+                var setHint = Marshal.GetDelegateForFunctionPointer<SdlSetHintFn>(hintPtr);
+                setHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
+                setHint("SDL_JOYSTICK_HIDAPI", "1");
+            }
 
             const uint SDL_INIT_GAMECONTROLLER = 0x00002000;
             return init(SDL_INIT_GAMECONTROLLER) == 0;
@@ -387,7 +434,18 @@ public sealed class GamepadInputService : IGamepadInputService
         {
             while (!ct.IsCancellationRequested)
             {
+                // SDL only notices controllers that are connected (or removed) after start-up when its event queue is pumped.
+                _sdlPump?.Invoke();
                 _sdlUpdate?.Invoke();
+
+                if (controller != nint.Zero && _sdlGetAttached is not null && _sdlGetAttached(controller) == 0)
+                {
+                    // unplugged: forget it so the next one plugged in is opened
+                    _logger.LogInformation("Controller disconnected.");
+                    _connected = false;
+                    CloseSdlController(ref controller);
+                    Array.Clear(prevButtons);
+                }
 
                 if (controller == nint.Zero && _sdlNumJoysticks is not null && _sdlIsGameController is not null && _sdlOpen is not null)
                 {
@@ -401,6 +459,8 @@ public sealed class GamepadInputService : IGamepadInputService
                             {
                                 lock (_sdlControllers)
                                     _sdlControllers.Add(controller);
+                                _logger.LogInformation("Controller connected (SDL2).");
+                                _connected = true;
                                 break;
                             }
                         }

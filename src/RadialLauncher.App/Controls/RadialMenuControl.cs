@@ -1096,25 +1096,7 @@ public sealed class RadialMenuControl : Control
 
         using (isEnabled ? default : context.PushOpacity(0.45))
         {
-            if (RadialLauncher.App.Services.CoverArt.Has(slice.Node) &&
-                RadialLauncher.App.Services.CoverArt.Load(slice.Node.CoverArtPath, 640) is { } cover)
-            {
-                // Cover art replaces the icon: a rounded picture that fades and eases in the first time it is drawn.
-                var k = RadialLauncher.App.Services.CoverArt.FadeProgress(slice.Node.Id);
-                var big = iconRect.Inflate(iconRect.Width * 0.22);
-                using (context.PushOpacity(k))
-                using (context.PushClip(new RoundedRect(big, 6)))
-                {
-                    var src = new Rect(0, 0, cover.PixelSize.Width, cover.PixelSize.Height);
-                    var side = Math.Min(src.Width, src.Height);
-                    using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
-                        context.DrawImage(cover, new Rect((src.Width - side) / 2, (src.Height - side) / 2, side, side), big);
-                }
-
-                if (k < 1)
-                    Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateVisual, Avalonia.Threading.DispatcherPriority.Render);
-            }
-            else if (slice.Node.IconPath is { } iconKey && iconKey.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
+            if (slice.Node.IconPath is { } iconKey && iconKey.StartsWith("builtin:", StringComparison.OrdinalIgnoreCase))
             {
                 DrawBuiltInIcon(context, iconRect, iconKey, (isHovered && radialSettings?.RadialIconTintOnHover != false) ? palette.Accent : palette.Text);
             }

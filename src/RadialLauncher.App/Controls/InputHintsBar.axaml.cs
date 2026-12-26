@@ -187,7 +187,7 @@ public partial class InputHintsBar : UserControl
         {
             var f = hints / 100.0;
             HintsHost.LayoutTransform = new ScaleTransform(f, f);
-            ProfileChipHost.LayoutTransform = new ScaleTransform(f, f);
+            ProfileChipHost.LayoutTransform = new ScaleTransform(Math.Min(f, 1.2), Math.Min(f, 1.2));
         }
 
         RefreshProfileChip(s, hints > 0);
@@ -201,28 +201,39 @@ public partial class InputHintsBar : UserControl
         }
     }
 
-    /// <summary>"User: Anna • Context: Night • Controller: DualSense • Game profile: The Last of Us" (only the parts that apply). The one profile line used by every menu style.</summary>
+    /// <summary>
+    /// One small line used by every menu style: "Anna · Night · DualSense Wireless Controller · Mapper: Desktop · Game: Elden Ring".
+    /// The controller shown is the one that is really connected.
+    /// </summary>
     private void RefreshProfileChip(AppSettings s, bool visible)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveUserName))
             parts.Add($"User: {InputDeviceTracker.ActiveUserName}");
 
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveMenuProfileName))
+            parts.Add($"Menu: {InputDeviceTracker.ActiveMenuProfileName}");
+
         if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveContextProfileName))
             parts.Add($"Context: {InputDeviceTracker.ActiveContextProfileName}");
 
-        if (s.EnableGamepad)
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ConnectedControllerName))
+            parts.Add($"Controller: {InputDeviceTracker.ConnectedControllerName}");
+        else if (s.EnableGamepad)
         {
             var key = string.IsNullOrWhiteSpace(s.ActiveControllerProfileKey) ? "Xbox" : s.ActiveControllerProfileKey;
             var label = ControllerProfileDefaults.CustomControllerOptions.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase)).DisplayName ?? key;
-            parts.Add($"Controller: {label}");
+            parts.Add($"Controller profile: {label}");
         }
 
-        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveGameProfileName))
-            parts.Add($"Game profile: {InputDeviceTracker.ActiveGameProfileName}");
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveMapperProfileName))
+            parts.Add($"Mapper: {InputDeviceTracker.ActiveMapperProfileName}");
 
-        ProfileChipText.Text = string.Join("  •  ", parts);
-        ProfileChip.IsVisible = visible && parts.Count > 0;
+        if (!string.IsNullOrWhiteSpace(InputDeviceTracker.ActiveGameProfileName))
+            parts.Add($"Game: {InputDeviceTracker.ActiveGameProfileName}");
+
+        ProfileChipText.Text = string.Join("  ·  ", parts);
+        ProfileChip.IsVisible = parts.Count > 0;      // independent of the hints size: it is information, not a hint
     }
 
     private void RefreshBattery()

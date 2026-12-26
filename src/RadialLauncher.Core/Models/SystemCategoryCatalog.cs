@@ -15,6 +15,7 @@ public static class SystemCategoryCatalog
         new("devices", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0007"), "Devices",        "builtin:speaker", s => s.ShowDeviceSwitcherMenu),
         new("monitor", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0009"), "Task manager",   "builtin:desktop",  s => s.ShowResourceMonitor),
         new("games",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0008"), "Games",          "builtin:games",    s => s.ShowGameLibrary),
+        new("gallery", Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee000a"), "Gallery",         "builtin:photo",    s => s.ShowGalleryMenu),
         new("power",   Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0001"), "Power",          "builtin:shutdown", s => s.ShowPowerMenu),
     ];
 

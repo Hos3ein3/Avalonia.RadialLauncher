@@ -39,11 +39,8 @@ public partial class SpotlightMenuWindow : Window
             if (entry is null)
                 return new Border();
 
-            var cover = RadialLauncher.App.Services.CoverArt.TryCreate(entry.Node, Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 20, 56), 6);
-            var bmp = cover is null ? GetCachedBitmap(entry.Node.IconPath) : null;
-            Control iconControl = cover is not null
-                ? cover
-                : bmp is not null
+            var bmp = GetCachedBitmap(entry.Node.IconPath);   // icons only: cover art is a different thing
+            Control iconControl = bmp is not null
                 ? new Image { Source = bmp, Width = Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48), Height = Math.Clamp(_vm?.Settings.SpotlightIconSizePx ?? 30, 16, 48), VerticalAlignment = VerticalAlignment.Center }
                 : new PathIcon
                 {
