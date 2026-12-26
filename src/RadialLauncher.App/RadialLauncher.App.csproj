@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <Nullable>enable</Nullable>
     <LangVersion>12</LangVersion>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
@@ -53,6 +53,7 @@
   <ItemGroup>
     <None Include="steamgriddb.key" Condition="Exists('steamgriddb.key')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="rawg.key" Condition="Exists('rawg.key')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="apileague.key" Condition="Exists('apileague.key')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="ggdeals.key" Condition="Exists('ggdeals.key')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

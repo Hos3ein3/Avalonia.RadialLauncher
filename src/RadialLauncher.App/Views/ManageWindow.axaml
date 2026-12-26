@@ -2212,7 +2212,8 @@
                           <CheckBox Content="Best deals" IsChecked="{Binding StoreShowBest, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
                           <CheckBox Content="New releases" IsChecked="{Binding StoreShowNew, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
                           <CheckBox Content="Historical low" IsChecked="{Binding StoreShowLow, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
-                          <CheckBox Content="Stores and sites (Steam, Epic, GOG, Ubisoft, EA ... as icons)" IsChecked="{Binding StoreShowSites, Mode=TwoWay}" MinHeight="36" />
+                          <CheckBox Content="Stores and sites (Steam, Epic, GOG, Ubisoft, EA ... as icons)" IsChecked="{Binding StoreShowSites, Mode=TwoWay}" MinHeight="36" Margin="0,0,16,0" />
+                          <CheckBox Content="Similar games (needs the API League key)" IsChecked="{Binding StoreShowSimilar, Mode=TwoWay}" MinHeight="36" />
                         </WrapPanel>
                         <TextBlock Text="More games for your wishlist (Steam app ids or store links, one per line)" FontSize="12" Opacity="0.8" />
                         <TextBox Text="{Binding StoreWishlist, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" Watermark="620&#x0a;https://store.steampowered.com/app/1145360/Hades/" />
@@ -2227,7 +2228,9 @@
                         <TextBlock Text="Game information (RAWG and Steam)" FontSize="15" FontWeight="SemiBold" />
                         <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12"
                                    Text="Shows facts about each game in the menu: year, genres, developer, Metacritic and user rating, the average time to beat, and (Steam games) your time played and when you last played. RAWG needs a free key from rawg.io/apidocs. The Steam Web API needs a key from steamcommunity.com/dev/apikey and your SteamID64, and your Steam profile's game details must be public. Only game names and Steam ids are sent." />
-                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+                        <Grid ColumnDefinitions="210,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="14">
+                          <TextBlock Grid.Row="3" Grid.Column="0" Text="API League key" VerticalAlignment="Center" />
+                          <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ApiLeagueApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="from apileague.com (Search, Retrieve and Similar games APIs); empty uses apileague.key" />
                           <TextBlock Grid.Row="0" Grid.Column="0" Text="RAWG API key" VerticalAlignment="Center" />
                           <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding RawgApiKey, Mode=TwoWay}" PasswordChar="●" MinHeight="40" Watermark="from rawg.io/apidocs; empty uses the key in rawg.key if there is one" />
                           <TextBlock Grid.Row="1" Grid.Column="0" Text="Steam Web API key" VerticalAlignment="Center" />

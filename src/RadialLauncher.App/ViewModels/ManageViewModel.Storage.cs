@@ -53,9 +53,9 @@ public partial class ManageViewModel
         var result = StorageUsage.Clear(AppDataPath, key);
         switch (key)
         {
-            case "gameinfo": GameInfoCache.Clear(); break;
+            case "gameinfo": GameInfoCache.Clear(); GameDetailsCache.ClearDetails(); break;
             case "protondb": ProtonDbCache.Clear(); break;
-            case "store": DealCache.Clear(); break;
+            case "store": DealCache.Clear(); GameDetailsCache.ClearSimilar(); break;
             case "browser": BrowserHistory.Shared.Clear(); break;
         }
 

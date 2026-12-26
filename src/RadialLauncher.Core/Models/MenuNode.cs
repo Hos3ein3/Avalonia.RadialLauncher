@@ -25,6 +25,15 @@ public sealed class MenuNode
     /// <summary>The Steam app id of a Store game (its command is a gg.deals page, so the id cannot be read from it); set when the menu is built, not saved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? SteamAppIdHint { get; set; }
+    /// <summary>A game of the Store (so "Read more" is offered); set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool StoreGame { get; set; }
+    /// <summary>The Store category and everything inside it (the Refresh button and hint belong to it); set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool StoreSection { get; set; }
+    /// <summary>The key this card shows a loading ring under while its information is fetched; set when the menu is built, not saved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? LoadKey { get; set; }
     public MenuNodeType Type { get; set; } = MenuNodeType.Category;
     public TileSize TileSize { get; set; } = TileSize.Auto;
     public int? MaxSlicesPerRing { get; set; }
@@ -52,6 +61,9 @@ public sealed class MenuNode
         DiscountBadge = DiscountBadge,
         HistoricalLow = HistoricalLow,
         SteamAppIdHint = SteamAppIdHint,
+        StoreGame = StoreGame,
+        StoreSection = StoreSection,
+        LoadKey = LoadKey,
         Type = Type,
         TileSize = TileSize,
         MaxSlicesPerRing = MaxSlicesPerRing,
