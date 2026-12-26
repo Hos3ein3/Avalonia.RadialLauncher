@@ -1,5 +1,19 @@
 # Publishing a new version of RadialLauncher on GitHub
 
+## How to bump the version (the short version)
+The app's version lives in one line of `src/RadialLauncher.App/RadialLauncher.App.csproj`:
+
+```xml
+<Version>1.0.8</Version>
+```
+
+1. Change it to a **higher** number (`1.0.9`, or `1.1.0` for bigger changes, `2.0.0` for breaking ones). Format: `major.minor.patch`.
+2. `git add -A`, `git commit -m "v1.0.9"`, `git push`.
+3. GitHub Actions builds and publishes release `v1.0.9`; apps with an older version are offered the update.
+
+Or let the script do steps 1-2: `scripts/bump-version.sh 1.0.9 push`.
+A push **without** a higher version publishes nothing (the release for that version already exists).
+
 ## Automatic (recommended)
 `.github/workflows/release.yml` builds the three zips and creates the release for you:
 
