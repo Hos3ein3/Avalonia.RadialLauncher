@@ -40,9 +40,7 @@ public partial class StartupSplashWindow : Window
             return SplashVideoWindow.LastPlayback;
 
         if (fx.Startup == EffectiveStartupKind.Animation)
-            return SplashAnimationWindow.Play(settings, fx.AnimationId == SplashAnimations.ThemeId
-                ? (SplashAnimations.All.FirstOrDefault(a => a.Style == (style ?? settings.MenuStyle)) ?? SplashAnimations.All[0]).Id
-                : fx.AnimationId);
+            return SplashAnimationWindow.Play(settings, fx.AnimationId);
 
         if (fx.Startup is not (EffectiveStartupKind.Image or EffectiveStartupKind.Video))
             return Task.CompletedTask;

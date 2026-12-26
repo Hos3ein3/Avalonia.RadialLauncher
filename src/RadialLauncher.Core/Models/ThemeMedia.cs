@@ -72,6 +72,10 @@ public static class ThemeMediaResolver
 {
     public static string Key(MenuStyleMode style) => style.ToString();
 
+    /// <summary>"theme" or empty means the animation of this theme (a console's own, otherwise the RadialLauncher one).</summary>
+    public static string ConcreteAnimation(string? id, MenuStyleMode style) =>
+        string.IsNullOrWhiteSpace(id) || string.Equals(id, SplashAnimations.ThemeId, StringComparison.OrdinalIgnoreCase) ? SplashAnimations.ForStyle(style).Id : id;
+
     public static EffectiveThemeMedia Resolve(AppSettings s, MenuStyleMode style, Func<string, bool>? fileExists = null)
     {
         fileExists ??= File.Exists;
@@ -90,14 +94,14 @@ public static class ThemeMediaResolver
             case ThemeStartupKind.Image:
                 startup = EffectiveStartupKind.Image; image = own.StartupImagePath; break;
             case ThemeStartupKind.Animation:
-                startup = EffectiveStartupKind.Animation; anim = string.IsNullOrWhiteSpace(own.StartupAnimationId) ? SplashAnimations.ThemeId : own.StartupAnimationId; break;
+                startup = EffectiveStartupKind.Animation; anim = ConcreteAnimation(own.StartupAnimationId, style); break;
             default:     // use general (also a video that has gone missing)
                 if (s.EnableSplashVideo && legacy is not null && !string.IsNullOrWhiteSpace(legacy.StartupVideoPath) && fileExists(legacy.StartupVideoPath))
                 { startup = EffectiveStartupKind.Video; video = legacy.StartupVideoPath; }
                 else if (s.EnableSplashVideo && !string.IsNullOrWhiteSpace(s.SplashVideoPath) && fileExists(s.SplashVideoPath))
                 { startup = EffectiveStartupKind.Video; video = s.SplashVideoPath; }
                 else if (s.EnableSplashAnimation)
-                { startup = EffectiveStartupKind.Animation; anim = s.SplashAnimationId; }
+                { startup = EffectiveStartupKind.Animation; anim = ConcreteAnimation(s.SplashAnimationId, style); }
                 else if (s.EnableSplashImage)
                     startup = EffectiveStartupKind.Image;
                 break;

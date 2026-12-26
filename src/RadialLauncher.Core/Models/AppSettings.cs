@@ -229,7 +229,8 @@ public sealed class AppSettings
     public Dictionary<string, List<string>> BuiltInItemOrder { get; set; } = new();
     /// <summary>Per-theme startup splash, sounds and loading screen (key = menu style name). Missing = use the general settings.</summary>
     public Dictionary<string, ThemeMediaSettings> ThemeMedia { get; set; } = new();
-    public string SplashAnimationId { get; set; } = SplashAnimations.AppId;
+    /// <summary>"theme" (default) = a console / launcher's own animation, the RadialLauncher one for every other menu; or an animation id.</summary>
+    public string SplashAnimationId { get; set; } = SplashAnimations.ThemeId;
     public List<string> RemovedSplashAssets { get; set; } = new();
     public string NavRightKey { get; set; } = "Right";
     public string NavLeftKey { get; set; } = "Left";
@@ -451,7 +452,7 @@ public sealed class AppSettings
         ThemeMedia ??= new Dictionary<string, ThemeMediaSettings>();
         foreach (var tm in ThemeMedia.Values) tm?.Normalize();
         if (string.IsNullOrWhiteSpace(SplashAnimationId))
-            SplashAnimationId = SplashAnimations.AppId;
+            SplashAnimationId = SplashAnimations.ThemeId;
         NavRightKey = string.IsNullOrWhiteSpace(NavRightKey) ? "Right" : NavRightKey.Trim();
         NavLeftKey = string.IsNullOrWhiteSpace(NavLeftKey) ? "Left" : NavLeftKey.Trim();
         NavDownKey = string.IsNullOrWhiteSpace(NavDownKey) ? "Down" : NavDownKey.Trim();

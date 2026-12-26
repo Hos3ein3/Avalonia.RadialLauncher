@@ -90,4 +90,21 @@ public class DiagnosticsTests
         Dispatcher.UIThread.RunJobs();
         Assert.False(ErrorReportWindow.IsOpen);
     }
+
+    [AvaloniaFact]
+    public void TheDeveloperTestOpensTheErrorScreenEvenIfOneIsAlreadyOpenAndIsLabelledAsATest()
+    {
+        var log = new CrashLogService();
+        ErrorReportWindow.ShowManual(log, new AppSettings(), null);
+        Dispatcher.UIThread.RunJobs();
+        Exception? caught = null;
+        try { throw new InvalidOperationException("test"); } catch (Exception ex) { caught = ex; }
+        ErrorReportWindow.ShowException("Developer test (Settings → Diagnostics)", caught!, log, new AppSettings(), null, force: true);
+        for (var i = 0; i < 3; i++) Dispatcher.UIThread.RunJobs();
+        Assert.True(ErrorReportWindow.IsOpen);
+        Assert.StartsWith("[test]", CrashReportBuilder.Title("Developer test (Settings → Diagnostics)", caught));
+        Assert.StartsWith("[crash]", CrashReportBuilder.Title("UI thread", caught));
+        DialogOverlay.HandleButton("FaceRight");
+        Dispatcher.UIThread.RunJobs();
+    }
 }

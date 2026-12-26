@@ -160,8 +160,14 @@ _Last updated: 2026-12-26 | Target: `.NET 8.0` / `Avalonia 11.3.23` | Tests: **2
 
 ## 19. Per-theme startup, loading & sounds
 - **Status**: Implemented; resolver and panel are headless-tested. Video/sound playback on Windows/Linux needs real-device testing.
-- **Where**: Settings → Themes → *Startup, loading & sounds* (`Controls/ThemeMediaPanel.cs`). Pick a theme, then choose: startup (general / nothing / video / picture / built-in animation), startup sound (general / none / random / a file), loading screen (general / off / on, animation, longest wait) and background sound (general / none / a file). Preview and Reset buttons.
-- **How**: `AppSettings.ThemeMedia` (key = menu style) → `ThemeMediaResolver.Resolve` mixes the theme's own choices with the general settings (Features & System) and the older per-console video/sound; a missing file falls back to the general choice. Used by the startup splash, the loading screen and the background-sound watcher. Files chosen for a theme are copied to `myMedia/themes`.
+- **Where**: each theme's own tab under Settings → Themes (Radial, Classic, Windows 8 Tiles, Spotlight, Dock Bar, Carousel; the Console styles and Launcher styles tabs have a theme picker for their group) ends with *Startup, loading & sounds*. `Controls/ThemeMediaPanel.cs`.
+- **Defaults and switches** stay in Settings → Features & System (enable splash, loading screen, background sound, pick the general animation / video / sound). The general animation defaults to **Theme**: a console or launcher theme plays its own animation, every other theme the RadialLauncher one. A line at the top of each section shows what the theme will do right now.
+- **Per theme you can choose**: startup (default / nothing / video / picture / built-in animation), startup sound (default / none / random / a file), loading screen (default / off / on, animation, longest wait) and background sound (default / none / a file). Choosing something applies to that theme only; Preview and Reset buttons are included.
+- **How**: `AppSettings.ThemeMedia` (key = menu style) → `ThemeMediaResolver.Resolve` mixes the theme's own choices with the general settings and the older per-console video/sound; a missing file falls back to the default. Used by the startup splash, the loading screen and the background-sound watcher. Files chosen for a theme are copied to `myMedia/themes`.
+
+## 21. HTPC Guide scrolling & developer error-screen test
+- Settings panels built in code no longer put the padding on the ScrollViewer (it cut the last cards off); the margin is on the content instead (HTPC Guide, Gallery, Credentials, Screen saver, Controller mapper). A headless test scrolls the guide to its last line.
+- With `--dev`, Settings → Diagnostics has *Test the error screen*: it raises a real exception, logs it and shows the error screen; *Send to developer* opens a pre-filled GitHub issue titled `[test] …` so you can check the whole path.
 
 ## 20. Updater documentation
 - [docs/UPDATER.md](docs/UPDATER.md) explains what the user sees, the check, asset choice, download, helper scripts, what is kept, security notes and troubleshooting.

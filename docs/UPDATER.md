@@ -10,6 +10,7 @@ RadialLauncher updates itself from **GitHub Releases**. This page explains what 
 - [What an update replaces (and what it never touches)](#what-an-update-replaces-and-what-it-never-touches)
 - [Install on each operating system](#install-on-each-operating-system)
 - [After the update](#after-the-update)
+- [Sample code: build your own updater](#sample-code-build-your-own-updater-c-and-avalonia)
 - [Security notes](#security-notes)
 - [Troubleshooting](#troubleshooting)
 - [For forks and testing](#for-forks-and-testing)
@@ -164,6 +165,262 @@ Because files are **copied over** the old ones, a file you added to the install 
 - The app restarts by itself within a second or two.
 - **Settings opens once** so you can see the new version's options, and a toast confirms the version. The marker file is deleted straight away, so this happens only once per update.
 - If the app does not come back, see [Troubleshooting](#troubleshooting).
+
+---
+
+## Sample code: build your own updater (C# and Avalonia)
+
+A small, self-contained version of the same idea, for any Avalonia 11 / .NET 8 app that publishes zips on GitHub Releases. It compiles as is (only `Avalonia` is needed). Replace `<owner>/<repo>` with your repository and name your release zips `MyApp-win-x64.zip`, `MyApp-linux-x64.zip`, `MyApp-osx-arm64.zip`.
+
+The app's version comes from the project file, and the release tag must match it:
+
+```xml
+<PropertyGroup>
+  <Version>1.2.3</Version>          <!-- release tag: v1.2.3 -->
+</PropertyGroup>
+```
+
+### 1. `UpdateChecker.cs` — is there a newer release?
+
+```csharp
+// 1) Check GitHub for a newer release ---------------------------------------------------------------
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+public sealed record UpdateInfo(Version Latest, string Notes, string? DownloadUrl, string ReleasePage);
+
+public static class UpdateChecker
+{
+    // https://api.github.com/repos/<owner>/<repo>/releases/latest  (drafts and pre-releases are never returned)
+    public static async Task<UpdateInfo?> CheckAsync(string latestReleaseUrl, CancellationToken ct = default)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("MyApp-Updater/1.0");   // GitHub rejects requests without a user agent
+
+        using var response = await http.GetAsync(latestReleaseUrl, ct);
+        if (!response.IsSuccessStatusCode)
+            return null;                                                       // offline, rate limit (403), no release yet (404)
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root = doc.RootElement;
+
+        var tag = root.GetProperty("tag_name").GetString() ?? "";              // "v1.2.3"
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var latest))
+            return null;
+
+        var current = Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(1, 0, 0);
+        if (latest <= new Version(current.Major, current.Minor, Math.Max(0, current.Build)))
+            return null;                                                       // up to date
+
+        var zips = root.GetProperty("assets").EnumerateArray()
+            .Select(a => (Name: a.GetProperty("name").GetString() ?? "", Url: a.GetProperty("browser_download_url").GetString()))
+            .Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        return new UpdateInfo(
+            latest,
+            root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
+            PickZipForThisSystem(zips)?.Url,
+            root.GetProperty("html_url").GetString() ?? "");
+    }
+
+    // The zip for this OS and CPU is chosen by its file name: RadialLauncher-win-x64.zip, -linux-x64.zip, -osx-arm64.zip
+    public static (string Name, string? Url)? PickZipForThisSystem(IReadOnlyList<(string Name, string? Url)> zips)
+    {
+        var os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        var cpu = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm" : "x64";
+        var forOs = zips.Where(z => z.Name.Contains(os, StringComparison.OrdinalIgnoreCase)).ToList();
+        return forOs.FirstOrDefault(z => z.Name.Contains(cpu, StringComparison.OrdinalIgnoreCase)) is { } hit
+            ? hit
+            : forOs.Cast<(string, string?)?>().FirstOrDefault();
+    }
+}
+```
+
+### 2. `UpdateInstaller.cs` — download, unpack, replace the files after the app quits
+
+```csharp
+using System.Diagnostics;
+using System.IO.Compression;
+
+// 2) Download, unpack and start a helper that replaces the files after the app has quit -------------
+public static class UpdateInstaller
+{
+    public static async Task PrepareAsync(string zipUrl, IProgress<double>? progress, CancellationToken ct = default)
+    {
+        var work = Path.Combine(Path.GetTempPath(), "myapp-update-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(work);
+        var zipPath = Path.Combine(work, "update.zip");
+
+        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) })
+        using (var response = await http.GetAsync(zipUrl, HttpCompletionOption.ResponseHeadersRead, ct))
+        {
+            response.EnsureSuccessStatusCode();
+            var total = response.Content.Headers.ContentLength ?? 0;
+            await using var source = await response.Content.ReadAsStreamAsync(ct);
+            await using var target = File.Create(zipPath);
+            var buffer = new byte[81920];
+            long done = 0;
+            int n;
+            while ((n = await source.ReadAsync(buffer, ct)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, n), ct);
+                done += n;
+                if (total > 0) progress?.Report(done / (double)total);
+            }
+        }
+
+        var extracted = Path.Combine(work, "new");
+        ZipFile.ExtractToDirectory(zipPath, extracted);
+        var payload = Directory.GetFiles(extracted).Length == 0 && Directory.GetDirectories(extracted).Length == 1
+            ? Directory.GetDirectories(extracted)[0]               // the zip wrapped everything in one folder
+            : extracted;
+
+        var installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var exe = Environment.ProcessPath!;
+        var pid = Environment.ProcessId;
+
+        // A running program cannot overwrite itself: a tiny script waits for this process to exit, copies the files, starts the app again.
+        if (OperatingSystem.IsWindows())
+        {
+            var bat = Path.Combine(work, "apply-update.bat");
+            File.WriteAllText(bat, string.Join("\r\n",
+                "@echo off",
+                ":wait",
+                $"tasklist /FI \"PID eq {pid}\" 2>NUL | find \"{pid}\" >NUL",
+                "if not errorlevel 1 (timeout /t 1 /nobreak >NUL & goto wait)",
+                $"xcopy \"{payload}\\*\" \"{installDir}\\\" /E /Y /I /Q >NUL",
+                $"start \"\" \"{exe}\""));
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{bat}\"") { CreateNoWindow = true, UseShellExecute = false });
+        }
+        else
+        {
+            var sh = Path.Combine(work, "apply-update.sh");
+            File.WriteAllText(sh, string.Join("\n",
+                "#!/bin/sh",
+                $"while kill -0 {pid} 2>/dev/null; do sleep 1; done",
+                $"cp -R \"{payload}/.\" \"{installDir}/\"",
+                $"chmod +x \"{exe}\" 2>/dev/null",
+                $"nohup \"{exe}\" >/dev/null 2>&1 &"));
+            Process.Start(new ProcessStartInfo("/bin/sh", $"\"{sh}\"") { UseShellExecute = false });
+        }
+        // The caller must now quit the application so the helper can replace the files.
+    }
+}
+```
+
+### 3. `UpdatePrompt.cs` — an Avalonia prompt with a progress bar
+
+```csharp
+// 3) An Avalonia prompt that ties it together ------------------------------------------------------
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Threading;
+
+public static class UpdatePrompt
+{
+    private const string LatestReleaseUrl = "https://api.github.com/repos/<owner>/<repo>/releases/latest";
+
+    /// <summary>Call once after the main window is shown (for example from App.OnFrameworkInitializationCompleted).</summary>
+    public static async Task CheckOnStartupAsync()
+    {
+        var update = await Task.Run(() => UpdateChecker.CheckAsync(LatestReleaseUrl));    // network work off the UI thread
+        if (update is null)
+            return;
+        await Dispatcher.UIThread.InvokeAsync(() => Show(update));
+    }
+
+    private static void Show(UpdateInfo update)
+    {
+        var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsVisible = false };
+        var status = new TextBlock { IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var install = new Button { Content = update.DownloadUrl is null ? "Open release page" : "Update now", MinHeight = 44 };
+        var later = new Button { Content = "Not now", MinHeight = 44 };
+
+        var window = new Window
+        {
+            Title = "Update available",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(24),
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = $"Version {update.Latest} is available", FontSize = 18, FontWeight = Avalonia.Media.FontWeight.SemiBold },
+                    new TextBlock { Text = update.Notes.Length > 400 ? update.Notes[..400] + "…" : update.Notes, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Opacity = 0.75 },
+                    progress,
+                    status,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { install, later } }
+                }
+            }
+        };
+
+        later.Click += (_, _) => window.Close();
+        install.Click += async (_, _) =>
+        {
+            if (update.DownloadUrl is null)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(update.ReleasePage) { UseShellExecute = true });
+                window.Close();
+                return;
+            }
+
+            install.IsEnabled = false;
+            progress.IsVisible = status.IsVisible = true;
+            status.Text = "Downloading the update…";
+            try
+            {
+                await UpdateInstaller.PrepareAsync(update.DownloadUrl, new Progress<double>(p => progress.Value = p));
+                status.Text = "Installing… the app restarts in a moment.";
+                await Task.Delay(800);
+                // quit so the helper script can replace the files and start the new version
+                (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                status.Text = "Update failed: " + ex.Message;
+                install.Content = "Try again";
+                install.IsEnabled = true;
+            }
+        };
+
+        window.Show();
+    }
+}
+```
+
+### 4. Hook it up
+
+```csharp
+public override void OnFrameworkInitializationCompleted()
+{
+    if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        desktop.MainWindow = new MainWindow();
+        desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+        _ = UpdatePrompt.CheckOnStartupAsync();          // fire and forget; failures are silent
+    }
+    base.OnFrameworkInitializationCompleted();
+}
+```
+
+### Notes on the sample
+
+- **Version rule:** only a *higher* `major.minor.patch` counts. Pre-releases and drafts are never returned by `releases/latest`.
+- **Rate limit:** the unauthenticated GitHub API allows a limited number of calls per hour for one IP address; checking once per start is fine.
+- **Nothing is verified:** the sample, like RadialLauncher, trusts the repository. For stronger protection publish a SHA-256 file next to each zip and compare it before extracting, or sign the zips.
+- **Windows install folders:** the folder must be writable by the user, otherwise `xcopy` fails silently. Install per user (`%LOCALAPPDATA%`) or ask for elevation.
+- **Keep user data out of the install folder:** the update copies over the install folder, so store settings under `Environment.SpecialFolder.ApplicationData`.
+- **Testing:** publish a release with a higher version number, point `LatestReleaseUrl` at it and start the app.
 
 ---
 

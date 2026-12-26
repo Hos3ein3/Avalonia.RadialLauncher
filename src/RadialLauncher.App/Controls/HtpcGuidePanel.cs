@@ -25,9 +25,8 @@ public sealed class HtpcGuidePanel : UserControl
     {
         Content = new ScrollViewer
         {
-            Content = new StackPanel { Spacing = 14, Margin = new Thickness(0, 10, 0, 0), Children = { Header(), _body } },
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 14, 40)
+            Content = new StackPanel { Spacing = 14, Margin = new Thickness(0, 10, 14, 48), Children = { Header(), _body } },
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         };
     }
 

@@ -26,13 +26,13 @@ public sealed class ThemeMediaPanel : UserControl
     public event Action? Changed;
 
     public ComboBox ThemeBox { get; } = new() { MinWidth = 280, MinHeight = 40 };
-    public ComboBox StartupBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Use the general setting", "Nothing", "Video", "Picture", "Built-in animation" } };
+    public ComboBox StartupBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Default (Features & System)", "Nothing", "Video", "Picture", "Built-in animation" } };
     public ComboBox AnimationBox { get; } = new() { MinWidth = 320, MinHeight = 40 };
-    public ComboBox SoundBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Use the general setting", "No sound", "A random sound from my media", "Choose a sound file" } };
-    public ComboBox LoadingBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Use the general setting", "No loading screen", "Show a loading screen" } };
+    public ComboBox SoundBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Default (Features & System)", "No sound", "A random sound from my media", "Choose a sound file" } };
+    public ComboBox LoadingBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Default (Features & System)", "No loading screen", "Show a loading screen" } };
     public ComboBox LoadingAnimationBox { get; } = new() { MinWidth = 320, MinHeight = 40 };
     public NumericUpDown LoadingSeconds { get; } = new() { Minimum = 0, Maximum = 120, Increment = 1, Value = 0, Width = 140, FormatString = "0" };
-    public ComboBox BackgroundBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Use the general setting", "No background sound", "Choose a sound file" } };
+    public ComboBox BackgroundBox { get; } = new() { MinWidth = 280, MinHeight = 40, ItemsSource = new[] { "Default (Features & System)", "No background sound", "Choose a sound file" } };
     public Button PreviewButton { get; } = new() { Content = "Preview this theme's startup", MinHeight = 42, Margin = new Thickness(0, 0, 8, 6) };
     public Button ResetButton { get; } = new() { Content = "Reset this theme to the general settings", MinHeight = 42, Margin = new Thickness(0, 0, 8, 6) };
 
@@ -40,7 +40,13 @@ public sealed class ThemeMediaPanel : UserControl
     private readonly FileRow _picture = new("Picture (empty = a random splash picture)", "Choose a picture…", true);
     private readonly FileRow _sound = new("Startup sound file", "Choose a sound…", false);
     private readonly FileRow _bgSound = new("Background sound file", "Choose a sound…", false);
-    private readonly Control _animRow, _loadingAnimRow, _loadingSecRow;
+    private readonly Control _themeRow, _animRow, _loadingAnimRow, _loadingSecRow;
+    private readonly TextBlock _summary = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Opacity = 0.9 };
+    private readonly TextBlock _title;
+    private string _styleKeys = string.Empty;
+
+    /// <summary>Comma separated menu style names this section customizes (one = a fixed theme, several = a theme picker). Empty = all themes.</summary>
+    public string StyleKeys { get => _styleKeys; set => _styleKeys = value ?? string.Empty; }
     private IReadOnlyList<MenuStyleMode> _styles = Array.Empty<MenuStyleMode>();
 
     private sealed class FileRow : StackPanel
@@ -65,8 +71,9 @@ public sealed class ThemeMediaPanel : UserControl
     public ThemeMediaPanel()
     {
         AnimationBox.ItemsSource = new[] { "This theme's own animation" }.Concat(SplashAnimations.All.Select(a => a.Name)).ToList();
-        LoadingAnimationBox.ItemsSource = new[] { "Use the general setting" }.Concat(SplashAnimations.LoadingChoices.Select(a => a.Name)).ToList();
+        LoadingAnimationBox.ItemsSource = new[] { "Default (Features & System)" }.Concat(SplashAnimations.LoadingChoices.Select(a => a.Name)).ToList();
 
+        _themeRow = Row("Theme", ThemeBox);
         _animRow = Row("Animation", AnimationBox);
         _loadingAnimRow = Row("Loading animation", LoadingAnimationBox);
         _loadingSecRow = Row("Longest wait (seconds, 0 = the general time)", LoadingSeconds);
@@ -78,14 +85,16 @@ public sealed class ThemeMediaPanel : UserControl
             Spacing = 12,
             Children =
             {
-                new TextBlock { Text = "Startup, loading & sounds per theme", FontSize = 17, FontWeight = FontWeight.SemiBold },
+                new TextBlock { Text = "Startup, loading & sounds", FontSize = 17, FontWeight = FontWeight.SemiBold },
                 new TextBlock
                 {
                     TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.8,
-                    Text = "Pick a theme and choose what it shows when RadialLauncher starts, while an app is loading, and what it plays while its menu is open. " +
-                           "Anything on “Use the general setting” follows Settings → Features & System."
+                    Text = "Customize what this theme shows when RadialLauncher starts, while an app is loading, and what it plays while its menu is open. " +
+                           "Turn the features on and set the defaults in Settings → Features & System; a console or launcher theme defaults to its own animation, every other theme to the RadialLauncher one. " +
+                           "Choosing something here applies to this theme only."
                 },
-                Row("Theme", ThemeBox),
+                _summary,
+                _themeRow,
                 new TextBlock { Text = "Startup", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) },
                 Row("What to show", StartupBox), _video, _picture, _animRow,
                 Row("Startup sound (played together with the above)", SoundBox), _sound,
@@ -96,12 +105,8 @@ public sealed class ThemeMediaPanel : UserControl
                 new WrapPanel { Children = { PreviewButton, ResetButton } }
             }
         };
-        Content = new ScrollViewer
-        {
-            Content = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { card } },
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 14, 40)
-        };
+        _title = (TextBlock)((StackPanel)card.Child!).Children[0];
+        Content = card;
 
         ThemeBox.SelectionChanged += (_, _) => { if (!_loading) ShowTheme(); };
         StartupBox.SelectionChanged += (_, _) => Edit(t => t.Startup = (ThemeStartupKind)Math.Max(0, StartupBox.SelectedIndex));
@@ -186,7 +191,10 @@ public sealed class ThemeMediaPanel : UserControl
         _platform = platform;
         _settings = settings;
         _loading = true;
-        _styles = Enum.GetValues<MenuStyleMode>().Where(s => s != MenuStyleMode.Auto).ToList();
+        var wanted = _styleKeys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => Enum.TryParse<MenuStyleMode>(k, out var m) ? (MenuStyleMode?)m : null).Where(m => m is not null).Select(m => m!.Value).ToList();
+        _styles = wanted.Count > 0 ? wanted : Enum.GetValues<MenuStyleMode>().Where(s => s != MenuStyleMode.Auto).ToList();
+        _themeRow.IsVisible = _styles.Count > 1;
         ThemeBox.ItemsSource = _styles.Select(PrettyName).ToList();
         var idx = _styles.ToList().IndexOf(selected);
         ThemeBox.SelectedIndex = idx < 0 ? 0 : idx;
@@ -215,6 +223,36 @@ public sealed class ThemeMediaPanel : UserControl
         Refresh();
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_styles.Count > 0)
+            Refresh();           // the general settings may have changed since this tab was last shown
+    }
+
+    /// <summary>What this theme will do right now, after mixing its own choices with the general settings.</summary>
+    private string Describe()
+    {
+        if (_settings is null)
+            return string.Empty;
+        var style = Current;
+        var fx = ThemeMediaResolver.Resolve(_settings(), style);
+        string Name(string path) => string.IsNullOrWhiteSpace(path) ? "a random one" : System.IO.Path.GetFileName(path);
+        var startup = fx.Startup switch
+        {
+            EffectiveStartupKind.Video => "video (" + Name(fx.VideoPath) + ")",
+            EffectiveStartupKind.Image => "picture (" + Name(fx.ImagePath) + ")",
+            EffectiveStartupKind.Animation => "animation (" + SplashAnimations.Find(fx.AnimationId).Name + ")",
+            _ => "nothing"
+        };
+        var sound = fx.StartupSound switch { EffectiveSoundKind.Random => "a random sound", EffectiveSoundKind.File => Name(fx.StartupSoundPath), _ => "no sound" };
+        var loading = fx.LoadingEnabled
+            ? "on (" + SplashAnimations.FindLoading(ThemeMediaResolver.ConcreteAnimation(fx.LoadingAnimationId, style)).Name + ", up to " + fx.LoadingSeconds + " s)"
+            : "off";
+        var bg = string.IsNullOrEmpty(fx.BackgroundSoundPath) ? "none" : System.IO.Path.GetFileName(fx.BackgroundSoundPath);
+        return $"Right now {PrettyName(style)} uses:  startup: {startup}  ·  startup sound: {sound}  ·  loading screen: {loading}  ·  background sound: {bg}.";
+    }
+
     /// <summary>Only the rows that matter for the current choice are shown.</summary>
     private void Refresh()
     {
@@ -225,5 +263,7 @@ public sealed class ThemeMediaPanel : UserControl
         _sound.IsVisible = t.StartupSound == ThemeSoundKind.File;
         _loadingAnimRow.IsVisible = _loadingSecRow.IsVisible = t.Loading != ThemeToggle.Off;
         _bgSound.IsVisible = t.BackgroundSound == ThemeSoundKind.File;
+        _summary.Text = Describe();
+        _title.Text = _styles.Count == 1 ? "Startup, loading & sounds for " + PrettyName(_styles[0]) : "Startup, loading & sounds";
     }
 }

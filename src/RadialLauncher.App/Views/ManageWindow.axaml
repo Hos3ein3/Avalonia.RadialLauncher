@@ -886,6 +886,7 @@
                 </StackPanel>
               </Border>
 
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaRadial" StyleKeys="Radial" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -940,6 +941,7 @@
 </Grid>
                         </StackPanel>
                       </Border>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaClassic" StyleKeys="Classic" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -992,6 +994,7 @@
 </Grid>
                         </StackPanel>
                       </Border>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaTiles" StyleKeys="Windows8Tiles" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -1052,6 +1055,7 @@
 </Grid>
                         </StackPanel>
                       </Border>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaSpotlight" StyleKeys="Spotlight" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -1102,6 +1106,7 @@
 </Grid>
                         </StackPanel>
                       </Border>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaDock" StyleKeys="DockBar" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -1153,6 +1158,7 @@
 </Grid>
                         </StackPanel>
                       </Border>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaCarousel" StyleKeys="Carousel" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -1241,6 +1247,7 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaConsoles" StyleKeys="PlayStation5,PlayStation4,PlayStation3,XboxOne,Xbox360" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
@@ -1310,13 +1317,11 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                        <controls:ThemeMediaPanel x:Name="ThemeMediaLaunchers" StyleKeys="XboxApp,SteamBigPicture,RockstarLauncher,GogGalaxy,EpicGames,UbisoftConnect,EaApp,BattleNet" />
                     </StackPanel>
                   </ScrollViewer>
                 </TabItem>
 
-                <TabItem Header="Startup, loading &amp; sounds">
-                  <controls:ThemeMediaPanel x:Name="ThemeMediaPanelView" />
-                </TabItem>
                 <TabItem Header="Corner Docks">
                   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="Transparent">
                     <StackPanel Spacing="16" MaxWidth="740" Margin="4,10,18,48">
@@ -2560,6 +2565,7 @@
                           <Button Content="Export diagnostics (zip)" Click="OnExportDiagnosticsClicked" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Send diagnostics to the developer" Click="OnSendDiagnosticsClicked" Classes="accent" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clean up old logs" Click="OnPruneLogsClicked" MinHeight="40" Margin="0,0,8,4" />
+                          <Button Content="Test the error screen (--dev)" Click="OnTestErrorScreenClicked" IsVisible="{Binding IsDevLogsVisible}" MinHeight="40" Margin="0,0,8,4" />
                           <Button Content="Clear logs" Command="{Binding ClearLogsCommand}" MinHeight="40" Margin="0,0,0,4" />
                         </WrapPanel>
                       </Grid>

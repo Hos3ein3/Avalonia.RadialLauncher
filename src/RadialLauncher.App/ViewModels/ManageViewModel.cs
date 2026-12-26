@@ -952,9 +952,10 @@ public partial class ManageViewModel : ObservableObject
     private bool _keepOrderOnReload;
 
     [ObservableProperty]
-    private SplashAnimationInfo _selectedSplashAnimation = SplashAnimations.All[0];
+    private SplashAnimationInfo _selectedSplashAnimation = SplashAnimations.LoadingChoices[0];
 
-    public IReadOnlyList<SplashAnimationInfo> SplashAnimationItems => SplashAnimations.All;
+    /// <summary>"Theme" first (the default), then every animation.</summary>
+    public IReadOnlyList<SplashAnimationInfo> SplashAnimationItems => SplashAnimations.LoadingChoices;
 
     [ObservableProperty]
     private string _navRightKey = "Right";
@@ -1847,7 +1848,7 @@ public partial class ManageViewModel : ObservableObject
         _loadingScreenSeconds = s.LoadingScreenSeconds <= 0 ? 15 : s.LoadingScreenSeconds;
         RefreshSplashVideos();
         RefreshUpdateCooldown();
-        _selectedSplashAnimation = SplashAnimations.Find(s.SplashAnimationId);
+        _selectedSplashAnimation = SplashAnimations.FindLoading(s.SplashAnimationId);
         _navRightKey = s.NavRightKey;
         _navLeftKey = s.NavLeftKey;
         _navDownKey = s.NavDownKey;
@@ -3579,7 +3580,7 @@ public partial class ManageViewModel : ObservableObject
             ShowLoadingScreen = ShowLoadingScreen,
             LoadingScreenAnimationId = SelectedLoadingScreen?.Id ?? SplashAnimations.ThemeId,
             LoadingScreenSeconds = LoadingScreenSeconds,
-            SplashAnimationId = SelectedSplashAnimation?.Id ?? SplashAnimations.AppId,
+            SplashAnimationId = SelectedSplashAnimation?.Id ?? SplashAnimations.ThemeId,
             RemovedSplashAssets = new List<string>(RemovedSplashAssets),
             NavRightKey = NavRightKey,
             NavLeftKey = NavLeftKey,

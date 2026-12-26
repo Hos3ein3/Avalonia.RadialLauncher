@@ -65,9 +65,8 @@ public sealed class ScreenSaverPanel : UserControl
         };
         Content = new ScrollViewer
         {
-            Content = new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { card } },
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Padding = new Thickness(0, 0, 14, 40)
+            Content = new StackPanel { Margin = new Thickness(0, 10, 14, 48), Children = { card } },
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
         };
 
         EnabledBox.IsCheckedChanged += (_, _) => Push(() => _s.Enabled = EnabledBox.IsChecked == true);
