@@ -48,6 +48,7 @@ public partial class ToastNotificationWindow : Window
         Topmost = true;
         ShowInTaskbar = false;
         Show();
+        WindowFocusHelper.KeepOnTop(this);                     // above every window, the menus too
         PositionBottomRight();
         Dispatcher.UIThread.Post(PositionBottomRight, DispatcherPriority.Loaded);
         Dispatcher.UIThread.Post(PositionBottomRight, DispatcherPriority.Render);

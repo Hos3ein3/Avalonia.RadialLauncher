@@ -186,6 +186,7 @@ public sealed class BrowserView : UserControl
         toolbar.Children.Add(pill);
         toolbar.Children.Add(right);
 
+        _tabRowControl = tabRow;
         var chrome = new Border { Background = card, BorderBrush = border, BorderThickness = new Thickness(0, 0, 0, 1), Child = new StackPanel { Children = { tabRow, toolbar } } };
         // the selected tab and the toolbar share the card colour, so the tab seems to be part of the bar
         _bannerText.Foreground = Brushes.White;
@@ -253,8 +254,25 @@ public sealed class BrowserView : UserControl
     public double CurrentZoom => _current?.Zoom ?? 1.0;
 
     /// <summary>Opens an address (or a search) in a new tab and shows it.</summary>
+    private bool _singleTab;
+
+    /// <summary>"Inside the menu": no tab strip; every link opens in the page that is on screen.</summary>
+    public bool SingleTab
+    {
+        get => _singleTab;
+        set { _singleTab = value; _tabRowControl?.SetCurrentValue(IsVisibleProperty, !value); }
+    }
+
+    private Control? _tabRowControl;
+
     public void OpenTab(string? urlOrText, bool select = true)
     {
+        if (_singleTab && _current is not null)
+        {
+            Navigate(urlOrText);
+            return;
+        }
+
         var url = string.IsNullOrWhiteSpace(urlOrText) || urlOrText == "home" ? _settings.BrowserHomeUrl : BrowserAddress.Normalize(urlOrText, _settings.BrowserSearchUrl);
         IWebEngine engine;
         try
@@ -281,7 +299,11 @@ public sealed class BrowserView : UserControl
         header.PointerPressed += (_, e) => { if (e.GetCurrentPoint(header).Properties.IsLeftButtonPressed) SelectTab(tab); };
         close.Click += (_, e) => { CloseTab(tab); e.Handled = true; };
         engine.StateChanged += () => Dispatcher.UIThread.Post(() => { if (ReferenceEquals(tab, _current)) UpdateChrome(); });
-        engine.Loaded += () => Dispatcher.UIThread.Post(async () => await OnLoadedAsync(tab));
+        engine.Loaded += () => Dispatcher.UIThread.Post(async () =>
+        {
+            try { await OnLoadedAsync(tab); }
+            catch { }                      // a page that loaded after its tab was closed (or a web view that is gone) must never take the app down
+        });
         engine.NewWindowRequested += address => Dispatcher.UIThread.Post(() => OnNewWindowRequested(tab, address));
         if (engine is IBrowserEngineFailure failing)
             failing.Failed += message => Dispatcher.UIThread.Post(() => ShowEngineProblem(message, tab.Engine.CurrentUrl ?? tab.Url));
@@ -661,8 +683,8 @@ public sealed class BrowserView : UserControl
     {
         switch (button)
         {
-            case "LB": StepTab(-1); return true;
-            case "RB": StepTab(1); return true;
+            case "LB": if (!_singleTab) StepTab(-1); return true;
+            case "RB": if (!_singleTab) StepTab(1); return true;
             case "FaceRight":
                 if (!GoBack())
                 {

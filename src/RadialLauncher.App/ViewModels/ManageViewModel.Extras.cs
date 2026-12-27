@@ -531,7 +531,7 @@ public partial class ManageViewModel
         settings.ContextProfilesChangeTheme = ContextProfilesChangeTheme;
         settings.ShowGameLibrary = ShowGameLibrary;
         settings.ShowStore = ShowStore;
-        settings.BrowserMode = (RadialLauncher.Core.Models.BrowserMode)Math.Clamp(BrowserModeIndex, 0, 2);
+        settings.BrowserMode = (RadialLauncher.Core.Models.BrowserMode)Math.Clamp(BrowserModeIndex, 0, 3);
         settings.BrowserHomeUrl = string.IsNullOrWhiteSpace(BrowserHomeUrl) ? "https://duckduckgo.com/" : BrowserHomeUrl.Trim();
         settings.BrowserSearchUrl = BrowserSearchUrl;
         settings.BrowserOpenLinksInside = BrowserOpenLinksInside;

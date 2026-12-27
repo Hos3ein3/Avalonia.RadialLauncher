@@ -10,6 +10,8 @@ public static class BrowserEngineSetup
     public static AppBuilder Use(AppBuilder builder)
     {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RadialLauncher", "browser-engine");
+        try { Directory.CreateDirectory(folder); }          // WebKitGTK / WebView2 keep their data here: the folder must exist
+        catch { }
         AvaloniaWebViewBuilder.Initialize(config =>
         {
             config.AreDevToolEnabled = true;

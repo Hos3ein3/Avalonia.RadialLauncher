@@ -30,7 +30,8 @@ public sealed class AvaloniaWebViewEngine : IWebEngine, RadialLauncher.App.Views
         {
             _loadedOnce = true;
             _loading = false;
-            _url = _view.Url?.AbsoluteUri ?? _url;
+            try { _url = _view.Url?.AbsoluteUri ?? _url; }
+            catch { }
             StateChanged?.Invoke();
             Loaded?.Invoke();
         };
@@ -71,9 +72,35 @@ public sealed class AvaloniaWebViewEngine : IWebEngine, RadialLauncher.App.Views
     }
 
     public Control View => _view;
-    public string? CurrentUrl => _url ?? _view.Url?.AbsoluteUri;
-    public bool CanGoBack => _view.IsCanGoBack;
-    public bool CanGoForward => _view.IsCanGoForward;
+    // The web view of the platform (WebKitGTK on Linux) does not exist until the control is on screen and its "created" signal came; before that, and
+    // when it failed to start, its members can throw (a NullReferenceException inside the package). The browser's chrome asks these on every change, so
+    // none of them may throw: an engine that is not ready simply says "no" / does nothing.
+    public string? CurrentUrl
+    {
+        get
+        {
+            try { return _url ?? _view.Url?.AbsoluteUri; }
+            catch { return _url; }
+        }
+    }
+
+    public bool CanGoBack
+    {
+        get
+        {
+            try { return _view.IsCanGoBack; }
+            catch { return false; }
+        }
+    }
+
+    public bool CanGoForward
+    {
+        get
+        {
+            try { return _view.IsCanGoForward; }
+            catch { return false; }
+        }
+    }
     public bool IsLoading => _loading;
     public event Action? StateChanged;
     public event Action? Loaded;
@@ -110,10 +137,29 @@ public sealed class AvaloniaWebViewEngine : IWebEngine, RadialLauncher.App.Views
         }
     }
 
-    public bool GoBack() => _view.GoBack();
-    public bool GoForward() => _view.GoForward();
-    public void Reload() => _view.Reload();
-    public void Stop() => _view.Stop();
+    public bool GoBack()
+    {
+        try { return _view.GoBack(); }
+        catch { return false; }
+    }
+
+    public bool GoForward()
+    {
+        try { return _view.GoForward(); }
+        catch { return false; }
+    }
+
+    public void Reload()
+    {
+        try { _view.Reload(); }
+        catch { }
+    }
+
+    public void Stop()
+    {
+        try { _view.Stop(); }
+        catch { }
+    }
 
     /// <summary>
     /// Wraps a script so it always returns a value (an empty string instead of undefined / null) and never throws. The macOS web view
@@ -152,7 +198,11 @@ public sealed class AvaloniaWebViewEngine : IWebEngine, RadialLauncher.App.Views
         catch { return null; }
     }
 
-    public void OpenDevTools() => _view.OpenDevToolsWindow();
+    public void OpenDevTools()
+    {
+        try { _view.OpenDevToolsWindow(); }
+        catch { }
+    }
 
     public async Task ClearCookiesAsync()
     {

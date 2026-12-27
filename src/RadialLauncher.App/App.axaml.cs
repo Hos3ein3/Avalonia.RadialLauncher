@@ -73,7 +73,7 @@ public partial class App : Application
                 try
                 {
                     var dir = _services.GetRequiredService<IPlatformService>().GetAppDataDirectory();
-                    if (CrashRecovery.ConsumeBrowserCrash(dir) && coordinator.CurrentSettings.BrowserMode == RadialLauncher.Core.Models.BrowserMode.Embedded)
+                    if (CrashRecovery.ConsumeBrowserCrash(dir) && coordinator.CurrentSettings.BrowserMode is RadialLauncher.Core.Models.BrowserMode.Embedded or RadialLauncher.Core.Models.BrowserMode.InMenu)
                     {
                         coordinator.CurrentSettings.BrowserMode = RadialLauncher.Core.Models.BrowserMode.AppWindow;     // safe mode: the web engine crashed
                         crashLog.Log(RadialLauncher.Core.Models.DiagnosticLogLevel.Warning, "The built-in web engine crashed; the browser now opens in an app window (Settings → Features & System).");

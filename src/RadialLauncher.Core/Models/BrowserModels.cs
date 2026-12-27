@@ -7,7 +7,9 @@ public enum BrowserMode
     /// <summary>An app-style window (no tabs / address bar) of an installed Chromium browser or Firefox, with its own profile.</summary>
     AppWindow = 1,
     /// <summary>The system's default browser.</summary>
-    System = 2
+    System = 2,
+    /// <summary>The built-in browser, always as a page inside the menu itself: it never opens a window of its own and never leaves the menu (Back / Esc returns to it).</summary>
+    InMenu = 3
 }
 
 public sealed record BrowserBookmark(string Title, string Url);
