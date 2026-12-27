@@ -31,7 +31,13 @@ public sealed class SplashAnimationControl : Control
     {
         _id = id;
         var info = SplashAnimations.Find(id);
-        if (info.Style is { } style)
+        if (info.Style is MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)
+        {
+            // light or dark (Basic White / Basic Black, the Dark / Light setting), exactly as the pages of the theme
+            var pal = RadialLauncher.App.Views.ProfilePalette.For(settings ?? new AppSettings(), info.Style.Value);
+            (_bgTop, _bgBottom, _accent, _text) = (pal.Top, pal.Bottom, pal.Accent, pal.Text);
+        }
+        else if (info.Style is { } style)
         {
             var def = ConsoleStyles.Default(style);
             var p = settings?.ConsoleStyleFor(style) ?? def;
@@ -123,8 +129,10 @@ public sealed class SplashAnimationControl : Control
                 case "ps5": Ps5(ctx, w, h, c, u, t); break;
                 case "ps4": Ps4(ctx, w, h, c, u, t); break;
                 case "ps3": Ps3(ctx, w, h, c, u, t); break;
-                case "xboxone": XboxOne(ctx, w, h, c, u, t); break;
+                case "xboxone" or "xboxseries": XboxOne(ctx, w, h, c, u, t); break;
                 case "xbox360": Xbox360(ctx, w, h, c, u, t); break;
+                case "switch2": Switch2(ctx, w, h, c, u, t); break;
+                case "switch": SwitchOne(ctx, w, h, c, u, t); break;
                 case "xboxapp": XboxApp(ctx, c, u, t); break;
                 case "steam": Steam(ctx, c, u, t); break;
                 case "rockstar": Rockstar(ctx, w, h, c, u, t); break;
@@ -373,6 +381,184 @@ public sealed class SplashAnimationControl : Control
             RadiusY = RelativeScalar.Parse("70%"),
             GradientStops = { new GradientStop(A(Colors.White, orb), 0), new GradientStop(A(_accent, orb), 0.7), new GradientStop(A(Color.Parse("#2F6B14"), orb), 1) }
         }, null, c, u * 0.2 * orb, u * 0.2 * orb);
+    }
+
+    private static double Back(double t)
+    {
+        t = Clamp01(t);
+        const double c1 = 1.70158;
+        const double c3 = c1 + 1;
+        return 1 + (c3 * Math.Pow(t - 1, 3)) + (c1 * Math.Pow(t - 1, 2));
+    }
+
+    private static Color Mix(Color a, Color b, double k) =>
+        Color.FromArgb(255, (byte)(a.R + ((b.R - a.R) * Clamp01(k))), (byte)(a.G + ((b.G - a.G) * Clamp01(k))), (byte)(a.B + ((b.B - a.B) * Clamp01(k))));
+
+    private static void Round(DrawingContext ctx, IBrush? fill, Pen? pen, Rect r, double radius) =>
+        ctx.DrawRectangle(fill, pen, r, radius, radius);
+
+    /// <summary>A Joy-Con: a rounded body with its stick and four buttons (or the D-pad side), drawn flat.</summary>
+    private static void JoyCon(DrawingContext ctx, Rect r, Color color, bool left, double alpha, double u)
+    {
+        Round(ctx, new SolidColorBrush(A(color, alpha)), null, r, r.Width * 0.38);
+        var dark = A(Mix(color, Colors.Black, 0.55), alpha);
+        var light = A(Colors.White, alpha * 0.9);
+        var stickY = left ? r.Y + (r.Height * 0.26) : r.Y + (r.Height * 0.7);
+        var padY = left ? r.Y + (r.Height * 0.68) : r.Y + (r.Height * 0.26);
+        var cx = r.X + (r.Width / 2);
+        ctx.DrawEllipse(new SolidColorBrush(dark), null, new Point(cx, stickY), r.Width * 0.24, r.Width * 0.24);
+        ctx.DrawEllipse(new SolidColorBrush(A(Mix(color, Colors.Black, 0.25), alpha)), null, new Point(cx, stickY), r.Width * 0.15, r.Width * 0.15);
+        var d = r.Width * 0.17;
+        foreach (var (dx, dy) in new[] { (0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0) })
+            ctx.DrawEllipse(new SolidColorBrush(left ? light : dark), null, new Point(cx + (dx * d), padY + (dy * d)), r.Width * 0.065, r.Width * 0.065);
+    }
+
+    /// <summary>
+    /// Switch: the HOME menu's own flat world. A red and a blue wash flood in from the two edges while the red and the blue Joy-Con fly in and click onto
+    /// the console (a short squash, a ring and a soft flash); the screen then lights up with the row of tiles and the cyan frame pulsing round the first one.
+    /// </summary>
+    private void SwitchOne(DrawingContext ctx, double w, double h, Point c, double u, double t)
+    {
+        var red = Color.Parse("#FF3C28");
+        var blue = Color.Parse("#0AB9E6");
+        var cyan = Color.Parse("#00C3E3");
+        var slide = Ease(Seg(t, 0.06, 0.5));
+        var impact = Seg(t, 0.5, 0.66);
+        var bump = Math.Sin(impact * Math.PI);                                  // 0 → 1 → 0 at the click
+        var settle = 1 - Ease(Seg(t, 0.62, 0.95));
+
+        // the washes of the two Joy-Con colours cover the whole screen from its edges, and drain away after the click
+        var flood = Ease(Seg(t, 0.02, 0.5)) * (0.35 + (0.65 * settle));
+        ctx.DrawRectangle(new LinearGradientBrush { StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative), EndPoint = new RelativePoint(0.55, 0.5, RelativeUnit.Relative), GradientStops = { new GradientStop(A(red, 0.7 * flood), 0), new GradientStop(A(red, 0), 1) } }, null, new Rect(0, 0, w, h));
+        ctx.DrawRectangle(new LinearGradientBrush { StartPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative), EndPoint = new RelativePoint(0.45, 0.5, RelativeUnit.Relative), GradientStops = { new GradientStop(A(blue, 0.7 * flood), 0), new GradientStop(A(blue, 0), 1) } }, null, new Rect(0, 0, w, h));
+
+        // the console: the screen with a thin dark bezel
+        var bodyW = u * 1.55;
+        var bodyH = u * 0.88;
+        var body = new Rect(c.X - (bodyW / 2), c.Y - (bodyH / 2), bodyW, bodyH);
+        var appear = Ease(Seg(t, 0.04, 0.3));
+        var shadow = (0.299 * _bgTop.R) + (0.587 * _bgTop.G) + (0.114 * _bgTop.B) > 150 ? 0.08 : 0.28;          // a soft shadow under the console, lighter on the light theme
+        Glow(ctx, c, u * 1.5, Colors.Black, shadow * appear);
+        Round(ctx, new SolidColorBrush(A(Color.Parse("#26262B"), appear)), null, body, u * 0.06);
+        var screen = new Rect(body.X + (u * 0.05), body.Y + (u * 0.05), bodyW - (u * 0.1), bodyH - (u * 0.1));
+        var on = Ease(Seg(t, 0.58, 0.74));
+        Round(ctx, new SolidColorBrush(A(Mix(Color.Parse("#0E0E12"), _bgTop, on), appear)), null, screen, u * 0.025);
+
+        // the Joy-Cons fly in from beyond the screen edges and click on to the sides (they overshoot a little and settle)
+        var far = (1 - Back(slide)) * w * 0.6;
+        var jw = u * 0.26;
+        var jh = bodyH * 1.02;
+        var squash = 1 + (bump * 0.025);
+        JoyCon(ctx, new Rect(body.X - jw + (u * 0.012) - far, body.Y - (jh * (squash - 1) / 2) + ((bodyH - jh) / 2), jw, jh * squash), red, true, Clamp01(slide * 1.6), u);
+        JoyCon(ctx, new Rect(body.Right - (u * 0.012) + far, body.Y - (jh * (squash - 1) / 2) + ((bodyH - jh) / 2), jw, jh * squash), blue, false, Clamp01(slide * 1.6), u);
+
+        // the click: a ring leaves the console and a soft white flash goes over the screen
+        if (impact > 0 && impact < 1)
+        {
+            var rr = u * (0.8 + (1.2 * impact));
+            ctx.DrawEllipse(null, P(A(Colors.White, 0.8 * (1 - impact)), u * 0.03), c, rr, rr * 0.62);
+            ctx.DrawRectangle(new SolidColorBrush(A(Colors.White, 0.22 * bump)), null, new Rect(0, 0, w, h));
+        }
+
+        // the HOME menu on the lit screen: a row of tiles with the pulsing cyan frame on the first, the round icons under them
+        if (on > 0.02)
+        {
+            var tileS = screen.Height * 0.36;
+            var gap = tileS * 0.16;
+            var x0 = screen.X + (screen.Width * 0.08);
+            var y0 = screen.Y + (screen.Height * 0.2);
+            var tileColor = Mix(_bgTop, _text, 0.1);
+            for (var i = 0; i < 4; i++)
+            {
+                var pop = Ease(Seg(t, 0.62 + (i * 0.03), 0.8 + (i * 0.03)));
+                var r = new Rect(x0 + (i * (tileS + gap)), y0 + ((1 - pop) * tileS * 0.3), tileS, tileS);
+                Round(ctx, new SolidColorBrush(A(i == 0 ? Mix(red, Colors.White, 0.25) : tileColor, pop * on)), null, r, 3);
+                if (i == 0)
+                {
+                    var beat = 0.5 + (0.5 * Math.Sin(t * Math.PI * 10));            // the cursor frame pulses (thickness 4 ↔ 6)
+                    Round(ctx, null, P(A(cyan, pop), (u * 0.016) + (beat * u * 0.008), false), r.Inflate(u * 0.014), 4);
+                }
+            }
+
+            var dockY = y0 + tileS + (screen.Height * 0.2);
+            var colors = new[] { Color.Parse("#E4000F"), Color.Parse("#FF8A00"), Color.Parse("#1FB45A"), Color.Parse("#2D6BFF") };
+            for (var i = 0; i < colors.Length; i++)
+            {
+                var pop = Ease(Seg(t, 0.72 + (i * 0.03), 0.9 + (i * 0.02)));
+                ctx.DrawEllipse(new SolidColorBrush(A(Mix(colors[i], _bgTop, 0.35), pop * on)), null, new Point(x0 + (tileS / 2) + (i * (tileS + gap)), dockY + ((1 - pop) * tileS * 0.3)), tileS * 0.23, tileS * 0.23);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switch 2: red and cyan light beams cross the whole screen, the thin-bezel console glides to the middle and a sheen runs over it while the two
+    /// Joy-Con snap on magnetically (a quick overshoot); a ring of cyan light opens round it and a big, glowing "2" builds in the middle of the screen.
+    /// </summary>
+    private void Switch2(DrawingContext ctx, double w, double h, Point c, double u, double t)
+    {
+        var red = Color.Parse("#E60012");
+        var cyan = Color.Parse("#00C3E3");
+        var blue = Color.Parse("#1E7BFF");
+        var enter = Ease(Seg(t, 0.02, 0.36));
+        var snap = Back(Seg(t, 0.26, 0.58));
+        var impact = Seg(t, 0.52, 0.7);
+        var bump = Math.Sin(impact * Math.PI);
+        var reveal = Ease(Seg(t, 0.55, 0.85));
+
+        // two big diagonal beams (red, cyan) sliding across the whole screen
+        var beamA = (-0.5 + (1.6 * Ease(Seg(t, 0.0, 0.7)))) * w;
+        var beamB = (1.3 - (1.6 * Ease(Seg(t, 0.05, 0.75)))) * w;
+        var slant = h * 0.55;
+        double drawn = 0.5 * (1 - Seg(t, 0.7, 1));
+        Poly(ctx, new SolidColorBrush(A(red, 0.30 * drawn + 0.05)), null, new Point(beamA, 0), new Point(beamA + (w * 0.18), 0), new Point(beamA + (w * 0.18) - slant, h), new Point(beamA - slant, h));
+        Poly(ctx, new SolidColorBrush(A(cyan, 0.30 * drawn + 0.05)), null, new Point(beamB, 0), new Point(beamB + (w * 0.14), 0), new Point(beamB + (w * 0.14) - slant, h), new Point(beamB - slant, h));
+        Glow(ctx, c, u * 1.9, cyan, 0.22 * reveal);
+
+        // the console (thin bezel, big radius) and its Joy-Con
+        var bodyW = u * 1.62;
+        var bodyH = u * 0.9;
+        var cy = c.Y + ((1 - enter) * u * 0.5);
+        var body = new Rect(c.X - (bodyW / 2), cy - (bodyH / 2), bodyW, bodyH);
+        var shade = (0.299 * _bgTop.R) + (0.587 * _bgTop.G) + (0.114 * _bgTop.B) > 150 ? 0.1 : 0.3;
+        Glow(ctx, new Point(c.X, cy + (u * 0.05)), u * 1.5, Colors.Black, shade * enter);
+        Round(ctx, new SolidColorBrush(A(Color.Parse("#1D1D22"), enter)), null, body, u * 0.1);
+        var screen = new Rect(body.X + (u * 0.035), body.Y + (u * 0.035), bodyW - (u * 0.07), bodyH - (u * 0.07));
+        var lit = Mix(Mix(Color.Parse("#0C0C10"), blue, 0.5 * reveal), cyan, 0.35 * reveal);
+        Round(ctx, new SolidColorBrush(A(Mix(Color.Parse("#0C0C10"), Color.Parse("#0B2A3A"), reveal), enter)), null, screen, u * 0.07);
+        using (ctx.PushClip(new RoundedRect(screen, u * 0.07)))
+        {
+            // a sheen band runs over the screen
+            var sx = screen.X + ((screen.Width + (u * 0.6)) * Seg(t, 0.4, 0.95)) - (u * 0.3);
+            ctx.DrawRectangle(new LinearGradientBrush { StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative), GradientStops = { new GradientStop(A(lit, 0), 0), new GradientStop(A(lit, 0.45 * reveal), 0.5), new GradientStop(A(lit, 0), 1) } }, null, new Rect(sx - (u * 0.3), screen.Y, u * 0.6, screen.Height));
+
+            // the big "2": it scales in and glows (cyan fading to blue), with a short pop at the click
+            var two = Ease(Seg(t, 0.6, 0.82));
+            if (two > 0.02)
+            {
+                var size = u * 0.72 * (0.75 + (0.25 * two)) * (1 + (0.05 * bump));
+                Glow(ctx, new Point(c.X, cy), u * 0.9, cyan, 0.5 * two);
+                var ft = new FormattedText("2", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Black), size,
+                    new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(A(cyan, two), 0), new GradientStop(A(blue, two), 1) } });
+                ctx.DrawText(ft, new Point(c.X - (ft.Width / 2), cy - (ft.Height / 2)));
+            }
+        }
+
+        // the Joy-Con snap on from both sides, magnetically
+        var jw = u * 0.28;
+        var jh = bodyH * 1.0;
+        var far = (1 - snap) * w * 0.5;
+        var a = Clamp01(Ease(Seg(t, 0.12, 0.4)) * 1.6);
+        JoyCon(ctx, new Rect(body.X - jw + (u * 0.02) - far, cy - (jh / 2), jw, jh), red, true, a, u);
+        JoyCon(ctx, new Rect(body.Right - (u * 0.02) + far, cy - (jh / 2), jw, jh), Color.Parse("#00A5E0"), false, a, u);
+
+        // the ring of light that opens at the click
+        if (impact > 0 && impact < 1)
+        {
+            var r1 = u * (0.9 + (1.3 * impact));
+            ctx.DrawEllipse(null, P(A(cyan, 0.85 * (1 - impact)), u * 0.035), new Point(c.X, cy), r1, r1 * 0.58);
+            var r2 = u * (0.7 + (1.0 * impact));
+            ctx.DrawEllipse(null, P(A(red, 0.6 * (1 - impact)), u * 0.02), new Point(c.X, cy), r2, r2 * 0.58);
+        }
     }
 
     private void XboxApp(DrawingContext ctx, Point c, double u, double t)

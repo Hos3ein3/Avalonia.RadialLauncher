@@ -22,6 +22,12 @@ namespace RadialLauncher.App.Services;
 /// blurred backdrop (Blur setting), with the dialog card centered in it, scaled by the UI scale setting
 /// and tinted by the Opacity setting.
 /// </summary>
+/// <summary>A window with a page of its own on top (the built-in browser): while it says so, the controller is not routed through the dialog helper but reaches that page.</summary>
+public interface IControllerPassThrough
+{
+    bool PassThrough { get; }
+}
+
 public static class DialogOverlay
 {
     // ── controller navigation (every prompt must be usable without a mouse or keyboard) ──
@@ -91,7 +97,7 @@ public static class DialogOverlay
         get
         {
             lock (OpenDialogs)
-                return OpenDialogs.LastOrDefault(d => d.Window.IsVisible && (d.Always || d.Window.IsActive)).Window;
+                return OpenDialogs.LastOrDefault(d => d.Window.IsVisible && (d.Always || d.Window.IsActive) && d.Window is not IControllerPassThrough { PassThrough: true }).Window;
         }
     }
 
@@ -506,6 +512,11 @@ public static class DialogOverlay
         return new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * opacity), c.R, c.G, c.B));
     }
 
+    /// <summary>True while a console theme with its own dialog look (PlayStation 5 / 4 / 3, Xbox Series X|S / One / 360) is in use: dialogs then take their buttons and colours from it.</summary>
+    public static bool ThemeSkinActive =>
+        RadialLauncher.App.Views.PS5.Ps5DialogSkin.IsActive || RadialLauncher.App.Views.PS4.Ps4DialogSkin.IsActive || RadialLauncher.App.Views.Ps3.Ps3DialogSkin.IsActive
+        || RadialLauncher.App.Views.XboxX.XboxXDialogSkin.IsActive || RadialLauncher.App.Views.XboxOne.XboxOneDialogSkin.IsActive || RadialLauncher.App.Views.Xbox360.Xbox360DialogSkin.IsActive || RadialLauncher.App.Views.Switch2.Switch2DialogSkin.IsActive || RadialLauncher.App.Views.Switch.SwitchDialogSkin.IsActive;
+
     public static Window Create(
         string title,
         Control card,
@@ -569,6 +580,23 @@ public static class DialogOverlay
         WindowFocusHelper.ConfigureWindowBlur(window, null, settings, capabilities);
         if (settings.BlurStrengthPercent <= 0 || !(capabilities?.IsBlurSupported() ?? false) || settings.HighContrastTheme)
             window.Background = new SolidColorBrush(Color.FromArgb(settings.HighContrastTheme ? (byte)200 : (byte)64, 0, 0, 0));
+
+        if (RadialLauncher.App.Views.Ps3.Ps3DialogSkin.IsActive)
+            RadialLauncher.App.Views.Ps3.Ps3DialogSkin.Apply(window, card, settings);              // PlayStation 3 look: translucent black rectangle, thin light border, text buttons
+        else if (RadialLauncher.App.Views.Switch.SwitchDialogSkin.IsActive)
+            RadialLauncher.App.Views.Switch.SwitchDialogSkin.Apply(window, card, settings);       // Switch look: flat white or black card, cyan focus
+        else if (RadialLauncher.App.Views.Switch2.Switch2DialogSkin.IsActive)
+            RadialLauncher.App.Views.Switch2.Switch2DialogSkin.Apply(window, card, settings);     // Switch 2 look: rounded card, light or dark, cyan focus
+        else if (RadialLauncher.App.Views.Xbox360.Xbox360DialogSkin.IsActive)
+            RadialLauncher.App.Views.Xbox360.Xbox360DialogSkin.Apply(window, card, settings);     // Xbox 360 look: dim 50 %, light grey panel with a thick green header strip
+        else if (RadialLauncher.App.Views.PS4.Ps4DialogSkin.IsActive)
+            RadialLauncher.App.Views.PS4.Ps4DialogSkin.Apply(window, card, settings);             // PlayStation 4 look: dim 50 %, dark blue panel with a thin white top line
+        else if (RadialLauncher.App.Views.XboxOne.XboxOneDialogSkin.IsActive)
+            RadialLauncher.App.Views.XboxOne.XboxOneDialogSkin.Apply(window, card, settings);     // Xbox One look: flat #2D2D2D rectangle, dim 70 %
+        else if (RadialLauncher.App.Views.XboxX.XboxXDialogSkin.IsActive)
+            RadialLauncher.App.Views.XboxX.XboxXDialogSkin.Apply(window, card, settings);       // Xbox look: dim, dark grey panel, flat buttons
+        else if (RadialLauncher.App.Views.PS5.Ps5DialogSkin.IsActive)
+            RadialLauncher.App.Views.PS5.Ps5DialogSkin.Apply(window, card, settings);       // PlayStation 5 look: dim, glass card, pills
 
         return window;
     }
