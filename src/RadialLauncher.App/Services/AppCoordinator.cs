@@ -13,6 +13,13 @@ using RadialLauncher.App.Controls;
 using RadialLauncher.App.Resources;
 using RadialLauncher.App.ViewModels;
 using RadialLauncher.App.Views;
+using RadialLauncher.App.Views.XboxX;
+using RadialLauncher.App.Views.XboxOne;
+using RadialLauncher.App.Views.PS4;
+using RadialLauncher.App.Views.Xbox360;
+using RadialLauncher.App.Views.Switch2;
+using RadialLauncher.App.Views.Switch;
+using RadialLauncher.App.Views.Ps3;
 using RadialLauncher.Core.Interfaces;
 using RadialLauncher.Core.Models;
 using RadialLauncher.Core.Services;
@@ -67,6 +74,7 @@ public sealed partial class AppCoordinator
                 _currentConfig.Settings.BrowserBookmarks = bookmarks.Select(b => new BrowserBookmark(b.Title, b.Url)).ToList();
                 _ = _configStore.SaveAsync(_currentConfig);
             });
+        service.MenuHost = () => ActiveNonRadialMenu() as RadialLauncher.App.Services.Browser.IBrowserHost;          // "inside the menu" opens the browser as a page of the menu on screen
         service.AddressBarRequested += () => Dispatcher.UIThread.Post(() => { if (_currentConfig.Settings.EnableOnScreenKeyboard && _oskWindow is not { IsVisible: true }) ToggleOnScreenKeyboard(); });
         return service;
     }
@@ -101,6 +109,7 @@ public sealed partial class AppCoordinator
     private DockMenuWindow? _dockWindow;
     private CarouselMenuWindow? _carouselWindow;
     private ConsoleMenuWindow? _consoleWindow;
+    private Views.PS5.Ps5HomeWindow? _ps5Window;
     private ManageWindow? _manageWindow;
     private HelpWindow? _helpWindow;
     private Guid? _lastActiveProfileId;
@@ -417,7 +426,7 @@ public sealed partial class AppCoordinator
     /// <summary>The visible menu window that is not the Radial menu (Tiles, Carousel, Dock, Spotlight, Classic).</summary>
     private Window? ActiveNonRadialMenu()
     {
-        Window?[] candidates = [_tileWindow, _carouselWindow, _consoleWindow, _dockWindow, _spotlightWindow, _classicWindow];
+        Window?[] candidates = [_tileWindow, _carouselWindow, _consoleWindow, _ps5Window, _xboxWindow, _dockWindow, _spotlightWindow, _classicWindow];
         return candidates.FirstOrDefault(w => w is { IsVisible: true });
     }
 
@@ -984,6 +993,12 @@ public sealed partial class AppCoordinator
         // Start (or Menu) on an item of a menu: the small options menu (Open file location, Change name, Cover art)
         if (buttonKey == "Start" && ActiveNonRadialMenu() is ConsoleMenuWindow optionsWindow && optionsWindow.RequestNodeOptions())
             return;
+        if (buttonKey == "Start" && ActiveNonRadialMenu() is Views.PS5.Ps5HomeWindow ps5Options && ps5Options.RequestNodeOptions())
+            return;
+        if (buttonKey == "Start" && ActiveNonRadialMenu() is XboxXHomeWindow xboxOptions && xboxOptions.RequestNodeOptions())
+            return;
+        if (buttonKey == "Back" && ActiveNonRadialMenu() is XboxXHomeWindow xboxGuide && xboxGuide.RequestGuide())
+            return;                                                    // View: the Guide
 
         // Y inside the Store: refresh it
         if (buttonKey == "FaceTop" && ActiveNonRadialMenu() is ConsoleMenuWindow refreshWindow && refreshWindow.RequestStoreRefresh())
@@ -991,6 +1006,10 @@ public sealed partial class AppCoordinator
 
         // X on a game: its "Read more" page
         if (buttonKey == "FaceLeft" && ActiveNonRadialMenu() is ConsoleMenuWindow readWindow && readWindow.RequestReadMore())
+            return;
+        if (buttonKey == "FaceLeft" && ActiveNonRadialMenu() is Views.PS5.Ps5HomeWindow ps5Detail && ps5Detail.RequestDetail())
+            return;
+        if (buttonKey == "FaceLeft" && ActiveNonRadialMenu() is XboxXHomeWindow xboxDetail && xboxDetail.RequestDetail())
             return;
 
         var action = ResolveControllerAction(settings, buttonKey);
@@ -1066,6 +1085,10 @@ public sealed partial class AppCoordinator
                     (step > 0 ? (Action)_radialMenuViewModel.NextPage : _radialMenuViewModel.PreviousPage)();
                 else if (ActiveNonRadialMenu() is ConsoleMenuWindow console)
                     console.StepCategory(step);             // LB / RB (L1 / R1): previous / next category
+                else if (ActiveNonRadialMenu() is Views.PS5.Ps5HomeWindow ps5)
+                    ps5.StepCategory(step);
+                else if (ActiveNonRadialMenu() is XboxXHomeWindow xboxHome)
+                    xboxHome.StepCategory(step);
                 else if (ActiveNonRadialMenu() is { } other)
                     MenuControllerInput.Send(other, settings, MenuNavAction.SwitchTab);
                 break;
@@ -1306,6 +1329,8 @@ public sealed partial class AppCoordinator
         HideMenuWindow(_dockWindow);
         HideMenuWindow(_carouselWindow);
         HideMenuWindow(_consoleWindow);
+        HideMenuWindow(_ps5Window);
+        HideMenuWindow(_xboxWindow);
         HideMenuWindow(_spotlightWindow);
         HideMenuWindow(_classicWindow);
         ScheduleMemoryTrim();
@@ -1335,6 +1360,8 @@ public sealed partial class AppCoordinator
         (_dockWindow?.IsVisible == true) ||
         (_carouselWindow?.IsVisible == true) ||
         (_consoleWindow?.IsVisible == true) ||
+        (_ps5Window?.IsVisible == true) ||
+        (_xboxWindow?.IsVisible == true) ||
         (_spotlightWindow?.IsVisible == true) ||
         (_classicWindow?.IsVisible == true);
 
@@ -1374,6 +1401,7 @@ public sealed partial class AppCoordinator
         RadialLauncher.Core.Services.GameDetailsCache.LoadSimilar(System.IO.Path.Combine(_platform.GetAppDataDirectory(), "similar.json"));
         _currentConfig = await _configStore.LoadAsync();
         StartGameDataRefresh(4000);
+        StartControllerStatusWatcher();
         AppStrings.SetLanguage(_currentConfig.Settings.LanguageCode);
         ApplyAccessibilityAndFonts(_currentConfig.Settings);
         ApplyShellVisibility(_currentConfig.Settings);
@@ -1540,7 +1568,7 @@ public sealed partial class AppCoordinator
                 if (_currentConfig.Settings.RunInBackground)
                     return;
                 if (_radialWindow is not null || _classicWindow is not null || _tileWindow is not null ||
-                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _consoleWindow is not null || _manageWindow is not null ||
+                    _spotlightWindow is not null || _dockWindow is not null || _carouselWindow is not null || _consoleWindow is not null || _ps5Window is not null || _xboxWindow is not null || _manageWindow is not null ||
                     _helpWindow is not null || _floatingWindow is not null)
                     return;
                 if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -1939,8 +1967,67 @@ public sealed partial class AppCoordinator
         _dockWindow.PrepareAndShow();
     }
 
+    /// <summary>The PlayStation 5 theme has its own views (Views/Themes/PS5); the data and the logic are the shared ones.</summary>
+    private void ShowPs5Menu()
+    {
+        WirePs5Sounds();
+        var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
+        _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
+
+        if (_ps5Window is not null)
+        {
+            _ps5Window.PrepareAndShow();
+            return;
+        }
+
+        var window = new Views.PS5.Ps5HomeWindow(_radialMenuViewModel, _soundFeedback);
+        _ps5Window = window;
+        window.AppLaunchRequested += node => _ = LaunchNodeAsync(node);
+        window.ManageRequested += () => ShowManageWindow(0);
+        window.SettingsRequested += () => ShowManageWindow(1);
+        window.NodeOptionsRequested += node => _ = ShowNodeOptionsAsync(node);
+        window.BrowserRequested += url => _ = Browser.OpenAsync(url, window);
+        window.QuickSettingsRequested += ShowPs5Settings;
+        window.NotificationsRequested += ShowPs5Notifications;
+        window.StoreRequested += ShowPs5Store;
+        window.DetailRequested += node => _ = ShowPs5StoreDetailAsync(node);
+        AttachFocusLossClose(window);
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_ps5Window, window))
+                _ps5Window = null;
+            OnTrackedWindowClosed();
+        };
+        window.PrepareAndShow();
+    }
+
     private void ShowConsoleMenu(MenuStyleMode style)
     {
+        if (style == MenuStyleMode.XboxSeriesX)
+        {
+            _consoleWindow?.Close();
+            _consoleWindow = null;
+            _ps5Window?.Close();
+            _ps5Window = null;
+            ShowXboxMenu();
+            return;
+        }
+
+        if (style == MenuStyleMode.PlayStation5)
+        {
+            _consoleWindow?.Close();
+            _consoleWindow = null;
+            _xboxWindow?.Close();
+            _xboxWindow = null;
+            ShowPs5Menu();
+            return;
+        }
+
+        _ps5Window?.Close();
+        _ps5Window = null;
+        _xboxWindow?.Close();
+        _xboxWindow = null;
+
         var activeRoot = ResolveAndApplyActiveProfile(showPopupIfChanged: true);
         _radialMenuViewModel.LoadConfig(_currentConfig, resetNavigation: !_currentConfig.Settings.RememberLastFolder, effectiveRoot: activeRoot);
 
@@ -1963,6 +2050,9 @@ public sealed partial class AppCoordinator
         window.SettingsRequested += () => ShowManageWindow(1);
         window.NodeOptionsRequested += node => _ = ShowNodeOptionsAsync(node);
         window.ReadMoreRequested += node => _ = ShowGameDetailsAsync(node);
+        window.QuickSettingsRequested += ShowPs5Settings;                 // used by the Xbox One theme only
+        window.NotificationsRequested += ShowPs5Notifications;
+        window.DetailRequested += node => _ = ShowPs5StoreDetailAsync(node);
         window.StoreRefreshRequested += RefreshStoreNow;
         window.ReadMoreLinkChosen += url => _ = Browser.OpenAsync(url, window);
         window.BrowserRequested += url => _ = Browser.OpenAsync(url, window);
@@ -2170,7 +2260,7 @@ public sealed partial class AppCoordinator
         return node;
     }
 
-    private ProfilePickerWindow? _profilePicker;
+    private Window? _profilePicker;
 
     /// <summary>Connects the Task manager / Profile / Power buttons of every menu header.</summary>
     private void WireHeaderActions()
@@ -2191,8 +2281,7 @@ public sealed partial class AppCoordinator
         switch (kind)
         {
             case HeaderActionKind.Profile:
-                HideAllMenus();
-                ShowProfilePicker();
+                OpenProfilePickerFromMenu();
                 break;
             case HeaderActionKind.TaskManager:
                 _radialMenuViewModel.OpenHeaderCategory("monitor");      // opens in the menu itself, like any folder
@@ -2213,6 +2302,7 @@ public sealed partial class AppCoordinator
         switch (entry.Kind)
         {
             case ProfileEntryKind.AddNew:
+                _addProfileFromPicker = true;
                 ShowAddProfileDialog();
                 return true;
             case ProfileEntryKind.User:
@@ -2241,36 +2331,135 @@ public sealed partial class AppCoordinator
         var tcs = new TaskCompletionSource<bool>();
         var changed = false;
         var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
-        var picker = new ProfilePickerWindow(_currentConfig.Settings, style, BuildProfileEntries(), entry => changed = HandleProfileEntry(entry));
+        var picker = CreateProfilePage(style, BuildProfileEntries(), entry => changed = HandleProfileEntry(entry));
         _profilePicker = picker;
         picker.Closed += (_, _) => { if (ReferenceEquals(_profilePicker, picker)) _profilePicker = null; tcs.TrySetResult(changed); };
         picker.Show();
         return await tcs.Task;
     }
 
+    private bool Ps5SoundsReady() { WirePs5Sounds(); return true; }
+
+    /// <summary>The "who is using this?" page of a theme: PlayStation 5 has its own views (Views/Themes/PS5), every other theme the shared page.</summary>
+    private Window CreateProfilePage(MenuStyleMode style, IReadOnlyList<ProfilePickerEntry> entries, Action<ProfilePickerEntry> choose) =>
+        style == MenuStyleMode.PlayStation3 && Ps5SoundsReady()
+            ? new Ps3LoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.NintendoSwitch && Ps5SoundsReady()
+            ? new SwitchLoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.NintendoSwitch2 && Ps5SoundsReady()
+            ? new Switch2LoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.Xbox360 && Ps5SoundsReady()
+            ? new Xbox360LoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.PlayStation4 && Ps5SoundsReady()
+            ? new Ps4LoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.XboxOne && Ps5SoundsReady()
+            ? new XboxOneLoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.XboxSeriesX && Ps5SoundsReady()
+            ? new XboxXLoginWindow(_currentConfig.Settings, entries, choose)
+            : style == MenuStyleMode.PlayStation5 && Ps5SoundsReady()
+                ? new Views.PS5.Ps5LoginWindow(_currentConfig.Settings, entries, choose)
+                : new ProfilePickerWindow(_currentConfig.Settings, style, entries, choose);
+
     /// <summary>Shows the "who is using this?" page in the look of the menu style in use.</summary>
+    private bool _reopenMenuAfterProfile;
+    private bool _addProfileFromPicker;
+
+    /// <summary>The profile page opened from a menu: the menu hides behind it, and Back / Esc on the page brings the menu back (it is not closed).</summary>
+    private void OpenProfilePickerFromMenu()
+    {
+        _reopenMenuAfterProfile = IsAnyMenuVisible();
+        HideAllMenus();
+        ShowProfilePicker();
+    }
+
+    private void OpenAddProfileFromMenu()
+    {
+        _reopenMenuAfterProfile = IsAnyMenuVisible();
+        _addProfileFromPicker = false;
+        HideAllMenus();
+        ShowAddProfileDialog();
+    }
+
+    /// <summary>Back from a profile page: the menu it was opened from comes back.</summary>
+    private void ReturnToMenuAfterProfile()
+    {
+        if (!_reopenMenuAfterProfile)
+            return;
+        _reopenMenuAfterProfile = false;
+        ShowRadialMenu();
+    }
+
     private void ShowProfilePicker()
     {
         if (_profilePicker is { IsVisible: true })
             return;
         var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
-        var picker = new ProfilePickerWindow(_currentConfig.Settings, style, BuildProfileEntries(), entry =>
+        var chosen = false;
+        var picker = CreateProfilePage(style, BuildProfileEntries(), entry =>
         {
+            chosen = true;
             HandleProfileEntry(entry);
         });
         _profilePicker = picker;
-        picker.Closed += (_, _) => { if (ReferenceEquals(_profilePicker, picker)) _profilePicker = null; };
+        picker.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_profilePicker, picker))
+                _profilePicker = null;
+            if (!chosen)
+                ReturnToMenuAfterProfile();                     // Back: the menu is not closed
+        };
         picker.Show();
+        WindowFocusHelper.BringToFrontSoon(picker);                 // above the menu, not under it
     }
 
     /// <summary>Adding a profile from the profile page: a themed page with a name, how it should work and a picture.</summary>
+    /// <summary>Back on the Add page: to the profile page when it came from there, else to the menu.</summary>
+    private void CancelAddProfile()
+    {
+        if (_addProfileFromPicker)
+            ShowProfilePicker();
+        else
+            ReturnToMenuAfterProfile();
+    }
+
     private void ShowAddProfileDialog()
     {
         if (_userProfiles is null)
             return;
+        try
+        {
+            ShowAddProfilePage();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The Add profile page could not be opened.");
+            ShowToast("Could not open the Add profile page", ex.Message, NotificationKind.Warning);
+            ReturnToMenuAfterProfile();
+        }
+    }
+
+    private void ShowAddProfilePage()
+    {
         var style = _capabilities.ResolveEffectiveStyle(CurrentMenuStyle);
-        var page = new AddProfileWindow(_currentConfig.Settings, style, _platform, result => _ = CreateProfileAsync(result), ShowProfilePicker);
+        Window page = style == MenuStyleMode.PlayStation3
+            ? new Ps3AddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.NintendoSwitch
+            ? new SwitchAddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.NintendoSwitch2
+            ? new Switch2AddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.Xbox360
+            ? new Xbox360AddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.PlayStation4
+            ? new Ps4AddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.XboxOne
+            ? new XboxOneAddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.XboxSeriesX
+            ? new XboxXAddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : style == MenuStyleMode.PlayStation5
+            ? new Views.PS5.Ps5AddAccountWindow(_currentConfig.Settings, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile)
+            : new AddProfileWindow(_currentConfig.Settings, style, _platform, result => _ = CreateProfileAsync(result), CancelAddProfile);
         page.Show();
+        WindowFocusHelper.BringToFrontSoon(page);
     }
 
     private async Task CreateProfileAsync(AddProfileResult result)
@@ -2382,6 +2571,10 @@ public sealed partial class AppCoordinator
         _carouselWindow = null;
         _consoleWindow?.Close();
         _consoleWindow = null;
+        _ps5Window?.Close();
+        _ps5Window = null;
+        _xboxWindow?.Close();
+        _xboxWindow = null;
     }
 
     public void ShowHelpWindow()
@@ -2498,6 +2691,7 @@ public sealed partial class AppCoordinator
     // ── Background sound while a menu is open ──
     private readonly BackgroundSoundService _bgSound = new();
     private DispatcherTimer? _bgSoundTimer;
+    private string? _randomBgPath;
 
     private void StartBackgroundSoundWatcher()
     {
@@ -2511,10 +2705,23 @@ public sealed partial class AppCoordinator
             if (IsAnyMenuVisible() && _loadingWindow?.IsVisible != true)
             {
                 // a theme's own sound (Settings → Themes) wins over the general one; a saved path that moved is found again by name
-                var bg = EffectiveThemeMedia(f => File.Exists(SplashAssetsService.ResolveUserFile(f, _platform))).BackgroundSoundPath;
-                if (!string.IsNullOrWhiteSpace(bg))
-                    path = SplashAssetsService.ResolveUserFile(bg, _platform);
+                var fx = EffectiveThemeMedia(f => File.Exists(SplashAssetsService.ResolveUserFile(f, _platform)));
+                if (fx.BackgroundRandom)
+                {
+                    // "Random": one random sound of the user's media, kept while the menu stays open (a new one next time)
+                    if (_randomBgPath is null || !File.Exists(_randomBgPath))
+                    {
+                        var all = SplashAssetsService.GetAssets(isImage: false, s.RemovedSplashAssets, _platform).Where(a => !string.IsNullOrWhiteSpace(a.FilePath) && File.Exists(a.FilePath)).ToList();
+                        _randomBgPath = all.Count == 0 ? null : all[Random.Shared.Next(all.Count)].FilePath;
+                    }
+
+                    path = _randomBgPath;
+                }
+                else if (!string.IsNullOrWhiteSpace(fx.BackgroundSoundPath))
+                    path = SplashAssetsService.ResolveUserFile(fx.BackgroundSoundPath, _platform);
             }
+            else
+                _randomBgPath = null;
 
             if (path is null)
             {
@@ -2636,16 +2843,14 @@ public sealed partial class AppCoordinator
             var accentColor = (accent as ISolidColorBrush)?.Color ?? Color.Parse("#4DA3FF");
             var textColor = Application.Current?.FindResource("ThemeTextBrush") is ISolidColorBrush tb ? tb.Color : Colors.White;
 
+            // in a console theme the buttons are left to its dialog look (glossy bars, text buttons, flat rectangles ...)
+            var themed = DialogOverlay.ThemeSkinActive;
             var primary = new Button
             {
                 Content = canInstall ? "Update now" : "Open release page",
                 MinWidth = 170,
                 MinHeight = 48,
-                CornerRadius = new CornerRadius(24),
                 FontWeight = FontWeight.SemiBold,
-                Background = accent,
-                Foreground = Brushes.White,
-                BorderThickness = new Thickness(0),
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 Tag = "default-focus"
             };
@@ -2654,12 +2859,19 @@ public sealed partial class AppCoordinator
                 Content = "Not now",
                 MinWidth = 110,
                 MinHeight = 48,
-                CornerRadius = new CornerRadius(24),
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                Opacity = 0.85
+                HorizontalContentAlignment = HorizontalAlignment.Center
             };
+            if (!themed)
+            {
+                primary.CornerRadius = new CornerRadius(24);
+                primary.Background = accent;
+                primary.Foreground = Brushes.White;
+                primary.BorderThickness = new Thickness(0);
+                later.CornerRadius = new CornerRadius(24);
+                later.Background = Brushes.Transparent;
+                later.BorderThickness = new Thickness(0);
+                later.Opacity = 0.85;
+            }
             var progress = new ProgressBar { Minimum = 0, Maximum = 1, IsVisible = false, Height = 6, CornerRadius = new CornerRadius(3), Foreground = accent };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75, FontSize = 13, IsVisible = false };
             var autoBox = new CheckBox { Content = "Install updates automatically from now on", IsVisible = canInstall && !automatic, FontSize = 13, Opacity = 0.85 };
@@ -2847,6 +3059,8 @@ public sealed partial class AppCoordinator
     {
         _bgSound.Stop();
         _consoleWindow?.Close();
+        _ps5Window?.Close();
+        _xboxWindow?.Close();
         _floatingWindow?.Close();
         _carouselWindow?.Close();
         foreach (var win in _cornerWindows.Values)
@@ -2915,6 +3129,7 @@ public sealed partial class AppCoordinator
         }
         else if (node.AppDetails.LaunchType == LaunchType.OpenProfilePicker)
         {
+            _reopenMenuAfterProfile = true;                              // Back returns to the menu it was started from
             await Dispatcher.UIThread.InvokeAsync(ShowProfilePicker);
             result = LaunchResult.Ok();
         }
@@ -3389,16 +3604,66 @@ public sealed partial class AppCoordinator
         return false;
     }
 
-    private void ShowToast(string title, string message)
+    private void ShowToast(string title, string message, NotificationKind kind = NotificationKind.Info)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => ShowToast(title, message));
+            Dispatcher.UIThread.Post(() => ShowToast(title, message, kind));
             return;
         }
 
+        NotificationHistory.Add(title, message, kind);             // every notification is kept for the Notification Center
+
         if (_currentConfig.Settings.UseNativeNotifications && TryShowNativeNotification(title, message))
             return;
+
+        if (Ps3Active)
+        {
+            Ps3Toasts.Show(title, message, kind, _currentConfig.Settings);           // PlayStation 3: a dark translucent bar at the top-right
+            return;
+        }
+
+        if (SwitchActive)
+        {
+            SwitchToasts.Show(title, message, kind, _currentConfig.Settings);        // Switch: a rounded banner at the top-centre
+            return;
+        }
+
+        if (Switch2Active)
+        {
+            Switch2Toasts.Show(title, message, kind, _currentConfig.Settings);       // Switch 2: a rounded card at the top-centre
+            return;
+        }
+
+        if (Xbox360Active)
+        {
+            Xbox360Toasts.Show(title, message, kind, _currentConfig.Settings);       // Xbox 360: a rounded pill at the bottom-centre with the green ball
+            return;
+        }
+
+        if (Ps4Active)
+        {
+            Ps4Toasts.Show(title, message, kind, _currentConfig.Settings);           // PlayStation 4: a dark navy bar at the top-right
+            return;
+        }
+
+        if (XboxOneActive)
+        {
+            XboxOneToasts.Show(title, message, kind, _currentConfig.Settings);       // Xbox One: a flat dark panel with a green bar
+            return;
+        }
+
+        if (XboxActive)
+        {
+            XboxXToasts.Show(title, message, kind, _currentConfig.Settings);          // Xbox: a dark card at the top-centre with a green icon block
+            return;
+        }
+
+        if (Ps5Active)
+        {
+            Views.PS5.Ps5Toasts.Show(title, message, kind, _currentConfig.Settings);      // PlayStation 5: glass cards at the top-left
+            return;
+        }
 
         try
         {
