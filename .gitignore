@@ -23,3 +23,7 @@ apileague.key
 **/apileague.key
 ggdeals.key
 **/ggdeals.key
+
+# Design samples and skill files used while building the themes (local only)
+src/RadialLauncher.App/samples/
+/samples/

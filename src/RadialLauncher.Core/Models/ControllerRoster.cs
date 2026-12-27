@@ -14,6 +14,9 @@ public sealed class ControllerIdentity
     /// <summary>Show its name and status (battery, charging) in the menus.</summary>
     public bool ShowInMenus { get; set; } = true;
     public DateTime LastSeenUtc { get; set; } = DateTime.UtcNow;
+    /// <summary>What the light bar of this controller does (PlayStation controllers only). Default = the launcher does not touch it.</summary>
+    public LightbarMode LightbarMode { get; set; } = LightbarMode.Default;
+    public string LightbarColorHex { get; set; } = "#2D7DFF";
 
     public ControllerIdentity Clone() => (ControllerIdentity)MemberwiseClone();
 }
@@ -26,6 +29,23 @@ public sealed record ControllerStatus(string Id, string Name, string ColorHex, b
 
 public static class ControllerRoster
 {
+    /// <summary>True for DualSense / DualShock controllers, the ones with a light bar.</summary>
+    public static bool IsPlayStationPad(string? deviceName)
+    {
+        var n = deviceName ?? string.Empty;
+        return new[] { "dualsense", "dualshock", "ps5", "ps4", "playstation", "sony", "wireless controller" }.Any(x => n.Contains(x, StringComparison.OrdinalIgnoreCase))
+               && !n.Contains("xbox", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>"PS5" or "PS4" for the picture and the text; null for other controllers.</summary>
+    public static string? PlayStationModel(string? deviceName)
+    {
+        if (!IsPlayStationPad(deviceName))
+            return null;
+        var n = deviceName ?? string.Empty;
+        return n.Contains("dualsense", StringComparison.OrdinalIgnoreCase) || n.Contains("ps5", StringComparison.OrdinalIgnoreCase) ? "PS5" : "PS4";
+    }
+
     public static readonly string[] Palette = { "#F8FAFC", "#1F2937", "#38BDF8", "#EF4444", "#22C55E", "#F59E0B", "#A855F7", "#EC4899" };
 
     /// <summary>Short device name: "DualSense Wireless Controller" → "DualSense".</summary>

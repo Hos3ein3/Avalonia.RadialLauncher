@@ -31,6 +31,8 @@ public sealed class LoadingScreenWindow : Window
         var chosen = SplashAnimations.FindLoading(animationId ?? settings.LoadingScreenAnimationId);
         var info = chosen.Id == SplashAnimations.ThemeId
             ? SplashAnimations.All.FirstOrDefault(a => a.Style == style) ?? SplashAnimations.All[0]
+            : chosen.Id == SplashAnimations.RandomId
+            ? SplashAnimations.Find(SplashAnimations.PickRandom())                // a different one every time an app is started
             : chosen;
         var anim = new SplashAnimationControl(info.Id, settings) { Loop = true };
 

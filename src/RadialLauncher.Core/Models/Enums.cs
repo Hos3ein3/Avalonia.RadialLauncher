@@ -41,7 +41,13 @@ public enum MenuStyleMode
     EpicGames = 16,
     UbisoftConnect = 17,
     EaApp = 18,
-    BattleNet = 19
+    BattleNet = 19,
+    /// <summary>Xbox Series X|S dashboard (2020 – present): black and green, square-ish tiles, a left-hand Guide.</summary>
+    XboxSeriesX = 20,
+    /// <summary>Nintendo Switch 2 HOME menu (2025): friendly flat light / dark look, portrait game tiles, round system icons along the bottom.</summary>
+    NintendoSwitch2 = 21,
+    /// <summary>Nintendo Switch HOME menu (2017-2024): flat, square game tiles, round system icons along the bottom, Basic White / Basic Black.</summary>
+    NintendoSwitch = 22
 }
 
 public enum TileSize

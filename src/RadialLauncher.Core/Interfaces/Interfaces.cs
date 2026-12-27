@@ -120,6 +120,10 @@ public interface IGamepadInputService : IAsyncDisposable
     void SetLightbarColor(byte r, byte g, byte b);
     /// <summary>Colours the light bar of one controller and buzzes it, so you can tell which one it is. False when not supported.</summary>
     bool IdentifyController(string controllerId, byte r, byte g, byte b) => false;
+    /// <summary>Colours the light bar of one controller (the others are left alone). False when it is not connected or cannot be lit.</summary>
+    bool SetControllerLightbar(string controllerId, byte r, byte g, byte b) => false;
+    /// <summary>Buzzes one controller for a moment (the Test button). False when it is not connected or cannot vibrate.</summary>
+    bool RumbleController(string controllerId, float strength = 0.6f, int durationMs = 400) => false;
     IReadOnlyList<ControllerBatteryInfo> GetConnectedControllers();
     string ActiveBackendName { get; }
 }

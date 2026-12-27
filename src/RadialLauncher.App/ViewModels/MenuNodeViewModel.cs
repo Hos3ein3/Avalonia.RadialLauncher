@@ -26,6 +26,10 @@ public partial class MenuNodeViewModel : ObservableObject
     [ObservableProperty]
     private string? _coverArtPath;
 
+    /// <summary>The transparent logo of an item (SteamGridDB); kept when the Manage window saves, so it is not lost.</summary>
+    [ObservableProperty]
+    private string? _logoPath;
+
     public bool HasCoverArt => !string.IsNullOrWhiteSpace(CoverArtPath);
     public string CoverArtLabel => HasCoverArt ? System.IO.Path.GetFileName(CoverArtPath!) : "No cover art";
     partial void OnCoverArtPathChanged(string? value) { OnPropertyChanged(nameof(HasCoverArt)); OnPropertyChanged(nameof(CoverArtLabel)); }
@@ -85,6 +89,7 @@ public partial class MenuNodeViewModel : ObservableObject
         _shortcutKey = model.ShortcutKey;
         _customColorHex = model.CustomColorHex;
         _coverArtPath = model.CoverArtPath;
+        _logoPath = model.LogoPath;
         _tileSize = model.TileSize;
         _maxSlicesPerRing = model.MaxSlicesPerRing;
         _isEnabled = model.IsEnabled;
@@ -115,6 +120,7 @@ public partial class MenuNodeViewModel : ObservableObject
             ShortcutKey = string.IsNullOrWhiteSpace(ShortcutKey) ? null : ShortcutKey.Trim().ToUpperInvariant(),
             CustomColorHex = string.IsNullOrWhiteSpace(CustomColorHex) ? null : CustomColorHex.Trim(),
             CoverArtPath = string.IsNullOrWhiteSpace(CoverArtPath) ? null : CoverArtPath.Trim(),
+            LogoPath = string.IsNullOrWhiteSpace(LogoPath) ? null : LogoPath.Trim(),
             Type = Type,
             TileSize = TileSize,
             MaxSlicesPerRing = MaxSlicesPerRing,

@@ -674,6 +674,29 @@ public sealed class GamepadInputService : IGamepadInputService
         }
     }
 
+    public bool SetControllerLightbar(string controllerId, byte r, byte g, byte b)
+    {
+        var match = GetConnectedControllers().ToList().FindIndex(c => c.Id == controllerId);
+        lock (_sdlControllers)
+        {
+            if (_sdlSetLed is null || match < 0 || match >= _sdlControllers.Count)
+                return false;
+            try { _sdlSetLed(_sdlControllers[match], r, g, b); return true; } catch { return false; }
+        }
+    }
+
+    public bool RumbleController(string controllerId, float strength = 0.6f, int durationMs = 400)
+    {
+        var match = GetConnectedControllers().ToList().FindIndex(c => c.Id == controllerId);
+        lock (_sdlControllers)
+        {
+            if (_sdlRumble is null || match < 0 || match >= _sdlControllers.Count)
+                return false;
+            var speed = (ushort)(Math.Clamp(strength, 0f, 1f) * 65535);
+            try { _sdlRumble(_sdlControllers[match], speed, speed, (uint)Math.Clamp(durationMs, 20, 2000)); return true; } catch { return false; }
+        }
+    }
+
     public void SetLightbarColor(byte r, byte g, byte b)
     {
         if (_sdlSetLed is null)

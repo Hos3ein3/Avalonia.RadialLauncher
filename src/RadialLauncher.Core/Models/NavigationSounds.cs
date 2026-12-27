@@ -29,7 +29,8 @@ public static class NavigationSounds
     public static string DefaultFor(MenuStyleMode style) => style switch
     {
         MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation4 or MenuStyleMode.PlayStation3 => "ps",
-        MenuStyleMode.XboxOne or MenuStyleMode.Xbox360 or MenuStyleMode.XboxApp => "xbox",
+        MenuStyleMode.XboxOne or MenuStyleMode.Xbox360 or MenuStyleMode.XboxApp or MenuStyleMode.XboxSeriesX => "xbox",
+        MenuStyleMode.NintendoSwitch2 or MenuStyleMode.NintendoSwitch => "soft",
         _ when ConsoleStyles.IsLauncher(style) => "tick",
         _ => "soft"
     };

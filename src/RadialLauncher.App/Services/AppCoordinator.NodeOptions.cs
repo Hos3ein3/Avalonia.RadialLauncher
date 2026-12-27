@@ -37,13 +37,14 @@ public sealed partial class AppCoordinator
         try
         {
             var settings = _currentConfig.Settings;
-            var choice = await NodeOptionsMenu.ShowAsync(node, settings);
+            var choice = await NodeOptionsMenu.ShowAsync(node, settings, running: RunningAppDetector.IsRunning(node));
             switch (choice)
             {
                 case "location": OpenFileLocation(node); break;
                 case "name": await ChangeNameAsync(node, settings); break;
                 case "art": await ChangeCoverArtAsync(node, settings); break;
                 case "refresh": await RefreshGameInformationAsync(node); break;
+                case "close": await CloseApplicationAsync(node); break;
             }
         }
         catch (Exception ex)
@@ -54,6 +55,15 @@ public sealed partial class AppCoordinator
         {
             _nodeOptionsOpen = false;
         }
+    }
+
+    /// <summary>"Close application": asks first (unsaved work is lost), closes the program politely, then ends what is left.</summary>
+    private async Task CloseApplicationAsync(MenuNode node)
+    {
+        if (!await ConfirmAsync($"Close {node.Name}?", "Unsaved work in this program will be lost.", "Close"))
+            return;
+        var closed = await RunningAppDetector.CloseAsync(node);
+        ShowToast("Close application", closed > 0 ? $"{node.Name} was closed." : $"{node.Name} could not be closed (it may already be closed, or be a system program).");
     }
 
     // ── Open file location ──

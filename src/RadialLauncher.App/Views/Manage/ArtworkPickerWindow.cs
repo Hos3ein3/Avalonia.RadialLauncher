@@ -27,6 +27,23 @@ public static class ArtworkPickerWindow
 {
     private const int Chunk = 12;
 
+    /// <summary>How the picker looks in the console themes: the picture frames, their size, the headings. Every theme has its own.</summary>
+    private sealed record Look(double CoverW, double CoverH, double LogoW, double LogoH, double IconSize, double Radius, double Frame, Color Selected, Color Idle, Color Fill, Color Accent, double TitleSize, double HeadingSize, bool BarHeadings)
+    {
+        public static Look For(MenuStyleMode? style) => style switch
+        {
+            // PlayStation 5: soft rounded frames, white selection, glass fill, big light headings
+            MenuStyleMode.PlayStation5 => new Look(130, 195, 190, 92, 96, 16, 3, Colors.White, Color.FromArgb(50, 255, 255, 255), Color.FromArgb(34, 255, 255, 255), Color.FromArgb(255, 255, 255, 255), 34, 24, false),
+            // Xbox Series X|S: square-ish dark tiles, a bright green selection frame, bold headings
+            MenuStyleMode.XboxSeriesX => new Look(130, 195, 190, 92, 96, 4, 4, Color.Parse("#9BF00B"), Color.FromArgb(60, 255, 255, 255), Color.Parse("#2B2B2B"), Color.Parse("#9BF00B"), 36, 26, false),
+            // Xbox One: flat square tiles, a white 4 px frame, headings with a green bar on the left
+            MenuStyleMode.XboxOne => new Look(130, 195, 190, 92, 96, 0, 4, Colors.White, Color.FromArgb(60, 255, 255, 255), Color.Parse("#2D2D2D"), Color.Parse("#107C10"), 36, 26, true),
+            _ => new Look(100, 150, 150, 72, 72, 8, 3, Colors.White, Color.FromArgb(70, 160, 170, 185), Color.FromArgb(40, 120, 130, 150), Colors.White, 22, 14, false)
+        };
+
+        public bool Themed => Radius != 8 || Accent != Colors.White || TitleSize != 22;
+    }
+
     /// <summary>One row of pictures: what was fetched (a page of up to 50 at a time), how much is shown, and the next page to ask for.</summary>
     private sealed class Row
     {
@@ -50,19 +67,24 @@ public static class ArtworkPickerWindow
         var defaultLogo = string.IsNullOrWhiteSpace(node.LogoPath);       // true = no logo (the default look)
         SgdbGame? current = null;
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.85 };
+        var statusStyle = HeaderActions.CurrentStyle?.Invoke();
+        if (statusStyle is MenuStyleMode.PlayStation5 or MenuStyleMode.XboxSeriesX or MenuStyleMode.XboxOne)
+            status.FontSize = 20;
         var search = new TextBox { Text = node.Name, MinHeight = 44, Watermark = "Game name (A opens the keyboard)", MinWidth = 260 };
         var find = new Button { Content = "Search", MinHeight = 44, MinWidth = 100 };
         var games = new ComboBox { MinHeight = 44, MinWidth = 260, PlaceholderText = "Matching games" };
         var save = new Button { Content = "Save", MinHeight = 48, MinWidth = 120, Tag = "default-focus", FontWeight = FontWeight.SemiBold };
         var cancel = new Button { Content = "Cancel", MinHeight = 48, MinWidth = 110 };
 
-        var coverRow = new Row { Kind = SgdbKind.Cover, W = 100, H = 150 };
-        var logoRow = new Row { Kind = SgdbKind.Logo, W = 150, H = 72 };
-        var iconRow = new Row { Kind = SgdbKind.Icon, W = 72, H = 72 };
+        var style = HeaderActions.CurrentStyle?.Invoke();
+        var look = Look.For(style is MenuStyleMode.PlayStation5 or MenuStyleMode.XboxSeriesX or MenuStyleMode.XboxOne ? style : null);
+        var coverRow = new Row { Kind = SgdbKind.Cover, W = look.CoverW, H = look.CoverH };
+        var logoRow = new Row { Kind = SgdbKind.Logo, W = look.LogoW, H = look.LogoH };
+        var iconRow = new Row { Kind = SgdbKind.Icon, W = look.IconSize, H = look.IconSize };
         Button? useDefault = null;
 
-        IBrush Edge(bool selected) => selected ? Brushes.White : new SolidColorBrush(Color.FromArgb(70, 160, 170, 185));
-        IBrush Fill() => new SolidColorBrush(Color.FromArgb(40, 120, 130, 150));
+        IBrush Edge(bool selected) => new SolidColorBrush(selected ? look.Selected : look.Idle);
+        IBrush Fill() => new SolidColorBrush(look.Fill);
 
         void Mark(Row row, Button chosen)
         {
@@ -87,7 +109,7 @@ public static class ArtworkPickerWindow
         Button AddThumb(Row row, SgdbAsset a)
         {
             var image = new Image { Stretch = Stretch.Uniform };
-            var b = new Button { Width = row.W, Height = row.H, Padding = new Thickness(3), Content = image, Background = Fill(), BorderThickness = new Thickness(3), BorderBrush = Edge(false) };
+            var b = new Button { Width = row.W, Height = row.H, Padding = new Thickness(3), Content = image, Background = Fill(), BorderThickness = new Thickness(look.Frame), BorderBrush = Edge(false), CornerRadius = new CornerRadius(look.Radius) };
             b.Click += (_, _) => Choose(row, a, b);
             var at = row.Panel.Children.IndexOf(row.More!);
             row.Panel.Children.Insert(at < 0 ? row.Panel.Children.Count : at, b);
@@ -131,7 +153,7 @@ public static class ArtworkPickerWindow
             {
                 useDefault = new Button
                 {
-                    Width = 150, Height = 72, Padding = new Thickness(6), BorderThickness = new Thickness(3),
+                    Width = row.W, Height = row.H, Padding = new Thickness(6), BorderThickness = new Thickness(look.Frame), CornerRadius = new CornerRadius(look.Radius),
                     Content = new TextBlock { Text = "Use default\n(no logo)", TextAlignment = TextAlignment.Center, FontSize = 13, VerticalAlignment = VerticalAlignment.Center },
                     BorderBrush = Edge(defaultLogo && logo is null), Background = Fill()
                 };
@@ -144,7 +166,7 @@ public static class ArtworkPickerWindow
                 row.Panel.Children.Add(useDefault);
             }
 
-            var more = new Button { Content = "Load more", Height = row.H, MinWidth = 110, Padding = new Thickness(12, 0), BorderThickness = new Thickness(2), IsVisible = false };
+            var more = new Button { Content = "Load more", Height = row.H, MinWidth = 120, Padding = new Thickness(14, 0), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(look.Radius), IsVisible = false };
             row.More = more;
             more.Click += async (_, _) =>
             {
@@ -173,7 +195,7 @@ public static class ArtworkPickerWindow
                 var total = coverRow.Buffer.Count + logoRow.Buffer.Count + iconRow.Buffer.Count;
                 status.Text = total == 0
                     ? $"SteamGridDB has no pictures for “{game.Name}”. Try another name."
-                    : "Pick what you like, then Save. “Load more” shows further pictures. Nothing changes until you pick it.";
+                    : string.Empty;
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
@@ -222,16 +244,23 @@ public static class ArtworkPickerWindow
         };
         cancel.Click += (_, _) => dialog.Close();
 
-        Control Section(string title, string hint, Row row) => new StackPanel
+        Control Section(string title, string hint, Row row)
         {
-            Spacing = 4,
-            Children =
+            var heading = new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = look.HeadingSize };
+            var sub = new TextBlock { Text = hint, FontSize = Math.Max(11, look.HeadingSize * 0.62), Opacity = 0.65 };
+            Control head = look.BarHeadings
+                ? new Border { BorderBrush = new SolidColorBrush(look.Accent), BorderThickness = new Thickness(6, 0, 0, 0), Padding = new Thickness(14, 0, 0, 0), Child = new StackPanel { Children = { heading, sub } } }
+                : new StackPanel { Children = { heading, sub } };
+            return new StackPanel
             {
-                new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14 },
-                new TextBlock { Text = hint, FontSize = 11, Opacity = 0.65 },
-                new ScrollViewer { Content = row.Panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }
-            }
-        };
+                Spacing = look.Themed ? 8 : 4,
+                Children =
+                {
+                    head,
+                    new ScrollViewer { Content = row.Panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }
+                }
+            };
+        }
 
         var body = string.IsNullOrWhiteSpace(apiKey)
             ? (Control)new TextBlock { Text = "Pictures come from SteamGridDB. Add your free SteamGridDB API key first: Settings → Game Settings → SteamGridDB API key.", TextWrapping = TextWrapping.Wrap, FontSize = 14 }
@@ -260,14 +289,24 @@ public static class ArtworkPickerWindow
         if (string.IsNullOrWhiteSpace(apiKey))
             cancel.Content = "Close";
 
+        // the pictures (and what they bring) scroll inside the dialog; the title and the buttons stay in view whatever the size of the pictures
+        double screenHeight = 900;
+        try { screenHeight = (owner?.Screens.ScreenFromVisual(owner)?.WorkingArea.Height / (owner?.Screens.ScreenFromVisual(owner)?.Scaling ?? 1)) ?? (Avalonia.Application.Current is { } ? 900 : 900); } catch { }
+        var bodyScroll = new ScrollViewer
+        {
+            Content = body,
+            MaxHeight = Math.Max(260, screenHeight * 0.55),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
         var card = new Border
         {
-            Width = 900, Padding = new Thickness(26), CornerRadius = new CornerRadius(22),
+            Width = look.Themed ? 1080 : 900, Padding = new Thickness(look.Themed ? 40 : 26), CornerRadius = new CornerRadius(look.Themed ? look.Radius + 6 : 22),
             Background = DialogOverlay.CardSurfaceBrush(settings), BorderThickness = new Thickness(1.5),
             Child = new StackPanel
             {
                 Spacing = 12,
-                Children = { new TextBlock { Text = $"Cover art — {node.Name}", FontSize = 22, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, body, footer }
+                Children = { new TextBlock { Text = $"Cover art — {node.Name}", FontSize = look.TitleSize, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, bodyScroll, footer }
             }
         };
         card.Bind(Border.BorderBrushProperty, card.GetResourceObservable("ThemeBorderBrush"));

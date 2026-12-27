@@ -1,7 +1,8 @@
 namespace RadialLauncher.Core.Models;
 
 public enum ThemeStartupKind { UseGeneral = 0, None = 1, Video = 2, Image = 3, Animation = 4 }
-public enum ThemeSoundKind { UseGeneral = 0, None = 1, Random = 2, File = 3 }
+/// <summary>UseGeneral = the default (the theme's own old file if there is one, else the general setting); General = always the general (system) sound, whatever the theme has.</summary>
+public enum ThemeSoundKind { UseGeneral = 0, None = 1, Random = 2, File = 3, General = 4 }
 public enum ThemeToggle { UseGeneral = 0, Off = 1, On = 2 }
 
 /// <summary>
@@ -71,7 +72,11 @@ public sealed record EffectiveThemeMedia(
     string LoadingAnimationId,
     int LoadingSeconds,
     string BackgroundSoundPath,
-    string NavigationSoundId);
+    string NavigationSoundId)
+{
+    /// <summary>"Random": the menu music is a random sound from the user's media (picked by the player), not a fixed file.</summary>
+    public bool BackgroundRandom { get; init; }
+}
 
 public static class ThemeMediaResolver
 {
@@ -79,7 +84,8 @@ public static class ThemeMediaResolver
 
     /// <summary>"theme" or empty means the animation of this theme (a console's own, otherwise the RadialLauncher one).</summary>
     public static string ConcreteAnimation(string? id, MenuStyleMode style) =>
-        string.IsNullOrWhiteSpace(id) || string.Equals(id, SplashAnimations.ThemeId, StringComparison.OrdinalIgnoreCase) ? SplashAnimations.ForStyle(style).Id : id;
+        string.Equals(id, SplashAnimations.RandomId, StringComparison.OrdinalIgnoreCase) ? SplashAnimations.PickRandom()
+        : string.IsNullOrWhiteSpace(id) || string.Equals(id, SplashAnimations.ThemeId, StringComparison.OrdinalIgnoreCase) ? SplashAnimations.ForStyle(style).Id : id;
 
     public static EffectiveThemeMedia Resolve(AppSettings s, MenuStyleMode style, Func<string, bool>? fileExists = null)
     {
@@ -121,6 +127,8 @@ public static class ThemeMediaResolver
             case ThemeSoundKind.Random: sound = EffectiveSoundKind.Random; break;
             case ThemeSoundKind.File when fileExists(own.StartupSoundPath):
                 sound = EffectiveSoundKind.File; soundPath = own.StartupSoundPath; break;
+            case ThemeSoundKind.File: break;                                  // "Theme related" without a file of its own: nothing plays
+            case ThemeSoundKind.General: sound = EffectiveSoundKind.Random; break;     // the general (system) startup sound, whether or not its switch is on
             default:
                 if (s.EnableSplashSound) sound = EffectiveSoundKind.Random;
                 break;
@@ -133,10 +141,20 @@ public static class ThemeMediaResolver
 
         // ── background sound ──
         var bg = string.Empty;
+        var bgRandom = false;
         switch (own.BackgroundSound)
         {
             case ThemeSoundKind.None: break;
+            case ThemeSoundKind.Random: bgRandom = true; break;
             case ThemeSoundKind.File when fileExists(own.BackgroundSoundPath): bg = own.BackgroundSoundPath; break;
+            case ThemeSoundKind.File:                                         // "Theme related" without a file of its own: the file the theme had before, else nothing
+                if (legacy is not null && !string.IsNullOrWhiteSpace(legacy.BackgroundSoundPath) && fileExists(legacy.BackgroundSoundPath))
+                    bg = legacy.BackgroundSoundPath;
+                break;
+            case ThemeSoundKind.General:                                      // the general (system) background music, whether or not its switch is on
+                if (!string.IsNullOrWhiteSpace(s.MenuBackgroundSoundPath) && fileExists(s.MenuBackgroundSoundPath))
+                    bg = s.MenuBackgroundSoundPath;
+                break;
             default:
                 if (legacy is not null && !string.IsNullOrWhiteSpace(legacy.BackgroundSoundPath) && fileExists(legacy.BackgroundSoundPath))
                     bg = legacy.BackgroundSoundPath;
@@ -147,6 +165,6 @@ public static class ThemeMediaResolver
 
         var nav = NavigationSounds.IsKnown(own.NavigationSound) ? NavigationSounds.Find(own.NavigationSound).Id : NavigationSounds.DefaultFor(style);
 
-        return new EffectiveThemeMedia(startup, video, image, anim, sound, soundPath, loading, loadingAnim, loadingSeconds, bg, nav);
+        return new EffectiveThemeMedia(startup, video, image, anim, sound, soundPath, loading, loadingAnim, loadingSeconds, bg, nav) { BackgroundRandom = bgRandom };
     }
 }

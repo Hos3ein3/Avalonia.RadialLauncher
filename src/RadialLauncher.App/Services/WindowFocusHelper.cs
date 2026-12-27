@@ -206,6 +206,68 @@ internal static class WindowFocusHelper
 
         return fallback;
     }
+    /// <summary>
+    /// A notification is above every other window of the app, the menus included, without taking the focus: it is raised to the top of the
+    /// topmost windows now, and again every half second while it is on screen (a menu that opens or is activated meanwhile would cover it).
+    /// </summary>
+    public static void KeepOnTop(Window window)
+    {
+        void Raise()
+        {
+            try
+            {
+                if (!window.IsVisible)
+                    return;
+                if (OperatingSystem.IsWindows() && window.TryGetPlatformHandle()?.Handle is { } hwnd && hwnd != IntPtr.Zero)
+                    SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);      // HWND_TOPMOST, no move, no size, no activation
+                else
+                {
+                    window.Topmost = false;                                                         // other systems: topmost off and on puts it in front
+                    window.Topmost = true;
+                }
+            }
+            catch
+            {
+                // a window being closed: nothing to raise
+            }
+        }
+
+        Raise();
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        timer.Tick += (_, _) =>
+        {
+            if (!window.IsVisible)
+            {
+                timer.Stop();
+                return;
+            }
+
+            Raise();
+        };
+        window.Closed += (_, _) => timer.Stop();
+        timer.Start();
+    }
+
+    /// <summary>
+    /// Brings a page to the front now and again a moment later: the window that was in front (the menu, or the page that has just closed) can
+    /// take the focus back while the new page is opening and would cover it - this puts the new page above it again.
+    /// </summary>
+    public static void BringToFrontSoon(Window window)
+    {
+        BringToFront(window);
+        foreach (var delay in new[] { 120, 350 })
+        {
+            var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(delay) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (window.IsVisible)
+                    BringToFront(window);
+            };
+            timer.Start();
+        }
+    }
+
     public static void BringToFront(Window window, IInputElement? focusTarget = null)
     {
         try

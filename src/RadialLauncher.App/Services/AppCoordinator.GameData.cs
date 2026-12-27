@@ -45,9 +45,11 @@ public sealed partial class AppCoordinator
         {
             var settings = _currentConfig.Settings;
             var changed = false;
+            // PlayStation 5: the Store is fetched when it is opened (or Refresh is pressed), not when the launcher starts
+            var storeNow = settings.ShowStore && (!ThemePagesActive || force || _storeRequested);
 
             // Store: the logos of the shop / tracker sites (no key needed)
-            if (settings.ShowStore && settings.StoreShowSites && !string.IsNullOrWhiteSpace(StoreSites.IconFolder))
+            if (storeNow && settings.StoreShowSites && !string.IsNullOrWhiteSpace(StoreSites.IconFolder))
             {
                 var sites = StoreSites.All.Where(x => StoreSites.IconPath(x) is null).Select(x => "site:" + x.Url).ToList();
                 using (CardLoading.Begin(sites))
@@ -57,7 +59,7 @@ public sealed partial class AppCoordinator
 
             // Store: wishlist prices (gg.deals) and covers; refreshed when missing or older than six hours
             var ggKey = GgDealsKey.Resolve(settings.GgDealsApiKey, _platform.GetAppDataDirectory());
-            if (settings.ShowStore && !string.IsNullOrWhiteSpace(ggKey))
+            if (storeNow && !string.IsNullOrWhiteSpace(ggKey))
             {
                 // prices fetched in another currency before the region became EU are asked again at once
                 var wrongCurrency = settings.GgDealsRegion == "eu" && DealCache.AllDeals().Any(d => d.PricesUtc is not null && d.Currency != "EUR");
@@ -69,7 +71,7 @@ public sealed partial class AppCoordinator
                 {
                     // the Store card and every game of it show a busy ring until its prices, lists and covers are in
                     var storeKeys = new List<string> { "store" };
-                    storeKeys.AddRange(DealCache.WishlistIds(settings).Concat(DealCache.List("popular")).Concat(DealCache.List("best")).Concat(DealCache.List("new")).Select(id => "steam:" + id));
+                    storeKeys.AddRange(DealCache.WishlistIds(settings).Concat(DealCache.List("popular")).Concat(DealCache.List("best")).Concat(DealCache.List("new")).Concat(DealCache.List("low")).Distinct().Select(id => "steam:" + id));
                     using (CardLoading.Begin(storeKeys))
                     {
                         var result = await new StoreService().RefreshAllAsync(settings, ggKey, DealCache.ArtFolder, force ? TimeSpan.Zero : TimeSpan.FromHours(6));
@@ -79,9 +81,13 @@ public sealed partial class AppCoordinator
                 }
             }
 
+            // Store: a game whose cover gg.deals / Steam did not give (the Historical low list for one) gets one from SteamGridDB
+            if (storeNow && await FillMissingStoreCoversAsync(settings))
+                changed = true;
+
             // Store: games similar to the wishlist (API League; a few wishlist games per run, then kept in similar.json)
             var leagueKey = ApiLeagueKey.Resolve(settings.ApiLeagueApiKey, _platform.GetAppDataDirectory());
-            if (settings.ShowStore && settings.StoreShowSimilar && !string.IsNullOrWhiteSpace(leagueKey))
+            if (storeNow && settings.StoreShowSimilar && !string.IsNullOrWhiteSpace(leagueKey))
             {
                 using (CardLoading.Begin("store:similar"))
                     if (await FillSimilarGamesAsync(settings, leagueKey))
@@ -99,7 +105,7 @@ public sealed partial class AppCoordinator
             }
             Walk(_currentConfig.Root);
             // the Store's games too: gg.deals gives prices only, so their description, genres, rating... come from RAWG (kept in gameinfo.json)
-            if (settings.ShowStore)
+            if (storeNow)
                 refs.InsertRange(0, StoreGameRefs(refs));
             if (refs.Count == 0)
             {

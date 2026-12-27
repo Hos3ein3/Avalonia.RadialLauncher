@@ -75,6 +75,9 @@ public sealed class BrowserService
         }
     }
 
+    /// <summary>Gives the menu that is on screen (when it can show a page over itself): the "inside the menu" browser mode always opens there.</summary>
+    public Func<IBrowserHost?>? MenuHost { get; set; }
+
     public string HistoryPath => Path.Combine(_appDataDir, "browser-history.json");
 
     public BrowserService(Func<AppSettings> settings, string appDataDir, Action<string, string> toast, Action<IReadOnlyList<BrowserBookmark>> bookmarksChanged)
@@ -96,7 +99,7 @@ public sealed class BrowserService
 
     /// <summary>True when the page should open inside the menu window (the built-in browser is chosen).</summary>
     public static bool WantsEmbedded(AppItemDetails? details, AppSettings settings) =>
-        settings.BrowserMode == BrowserMode.Embedded && Wants(details, settings);
+        settings.BrowserMode is BrowserMode.Embedded or BrowserMode.InMenu && Wants(details, settings);
 
     /// <summary>True for items that should go through the chosen browser: "Open in browser" items, and web links without a browser of their own.</summary>
     public static bool Wants(AppItemDetails? details, AppSettings settings)
@@ -111,7 +114,10 @@ public sealed class BrowserService
                && BrowserAddress.IsWebAddress(details.Command);
     }
 
-    public async Task OpenAsync(string? target, IBrowserHost? host = null)
+    private Action? _hostClosed;
+
+    /// <param name="closed">Called when the page of the menu that holds the browser is closed (or at once when the browser could not open there), so what stepped aside can come back.</param>
+    public async Task OpenAsync(string? target, IBrowserHost? host = null, Action? closed = null)
     {
         var settings = _settings();
         var url = string.IsNullOrWhiteSpace(target) || target.Trim() == "home" ? settings.BrowserHomeUrl : BrowserAddress.Normalize(target, settings.BrowserSearchUrl);
@@ -120,6 +126,15 @@ public sealed class BrowserService
             case BrowserMode.Embedded:
                 if (host is not null && OpenInHost(url, host))
                     break;
+                if (!OpenEmbedded(url, privateWindow: false))
+                    OpenAppWindow(url, settings);
+                break;
+            case BrowserMode.InMenu:
+                // a page of the menu, never a window of its own; Back / Esc returns to the menu
+                if ((host ?? MenuHost?.Invoke()) is { } menu && OpenInHost(url, menu, closed))
+                    break;
+                closed?.Invoke();                  // it could not open in the menu: nothing is holding the page's place any more
+                // no menu on screen to hold it: the window of the built-in browser this time
                 if (!OpenEmbedded(url, privateWindow: false))
                     OpenAppWindow(url, settings);
                 break;
@@ -135,20 +150,25 @@ public sealed class BrowserService
     }
 
     /// <summary>The browser as a page over the menu window: no second window.</summary>
-    private bool OpenInHost(string url, IBrowserHost host)
+    private bool OpenInHost(string url, IBrowserHost host, Action? closed = null)
     {
         try
         {
             if (_hostView is not null && _host == host && host.BrowserVisible)
             {
                 _hostView.OpenTab(url);
+                if (closed is not null)
+                    _hostClosed = closed;
                 return true;
             }
+
+            _hostClosed = closed;
 
             var view = new BrowserView(_settings(), EngineFactory, BrowserHistory.Shared, _bookmarksChanged, false, address => FallBackToAppWindow(address))
             {
                 EscapeCloses = true,
-                IsFullscreen = () => true
+                IsFullscreen = () => true,
+                SingleTab = _settings().BrowserMode == BrowserMode.InMenu
             };
             view.AddressBarRequested += () => AddressBarRequested?.Invoke();
             view.PrivateWindowRequested += () => _ = OpenPrivateAsync();
@@ -158,6 +178,9 @@ public sealed class BrowserService
                 view.Shutdown();
                 BrowserHistory.Shared.Save(HistoryPath);
                 if (ReferenceEquals(_hostView, view)) { _hostView = null; _host = null; }
+                var back = _hostClosed;
+                _hostClosed = null;
+                back?.Invoke();
             };
             _hostView = view;
             _host = host;
@@ -208,6 +231,8 @@ public sealed class BrowserService
     public Task OpenPrivateAsync()
     {
         var settings = _settings();
+        if (settings.BrowserMode == BrowserMode.InMenu)
+            return OpenAsync(settings.BrowserHomeUrl);                    // a private window would leave the menu: a new tab in the menu instead
         if (settings.BrowserMode == BrowserMode.Embedded && OpenEmbedded(settings.BrowserHomeUrl, privateWindow: true))
             return Task.CompletedTask;
         OpenAppWindow(settings.BrowserHomeUrl, settings);
