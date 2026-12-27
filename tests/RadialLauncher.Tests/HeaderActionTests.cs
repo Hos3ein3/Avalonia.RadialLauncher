@@ -84,6 +84,8 @@ public class HeaderActionTests
     [InlineData(MenuStyleMode.XboxOne)]
     [InlineData(MenuStyleMode.PlayStation3)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.NintendoSwitch2)]
+    [InlineData(MenuStyleMode.NintendoSwitch)]
     [InlineData(MenuStyleMode.XboxApp)]
     [InlineData(MenuStyleMode.SteamBigPicture)]
     public void TheUsersPictureInTheCornerCanBeReachedAndChosenWithTheController(MenuStyleMode style)
@@ -117,6 +119,8 @@ public class HeaderButtonsReachableTests
     [AvaloniaTheory]
     [InlineData(MenuStyleMode.PlayStation5)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.NintendoSwitch2)]
+    [InlineData(MenuStyleMode.NintendoSwitch)]
     [InlineData(MenuStyleMode.XboxApp)]
     [InlineData(MenuStyleMode.SteamBigPicture)]
     [InlineData(MenuStyleMode.RockstarLauncher)]
@@ -186,7 +190,7 @@ public class ProfileCornerLayoutTests
     [Fact]
     public void BackComesBeforeTheProfilePictureAndThereIsNoBackOnHome()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views"));
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "Menus"));
         foreach (var f in new[] { "ClassicMenuWindow", "TileMenuWindow", "SpotlightMenuWindow", "CarouselMenuWindow" })
         {
             var xaml = File.ReadAllText(Path.Combine(root, f + ".axaml"));
@@ -234,7 +238,7 @@ public class HeaderOrderTests
     [Fact]
     public void NoMenuHasACloseButtonAndTaskManagerAndPowerFollowManageAndSettings()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views"));
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "Menus"));
         var pairs = new[] { ("ClassicMenuWindow", "HdrManageBtn", "HdrSettingsBtn"), ("TileMenuWindow", "HdrManageBtn", "HdrSettingsBtn"), ("SpotlightMenuWindow", "SpotlightManageBtn", "SpotlightSettingsBtn"), ("CarouselMenuWindow", "ManageBtn", "SettingsBtn"), ("DockMenuWindow", "DockManageBtn", "DockSettingsBtn") };
         foreach (var (file, manage, settings) in pairs)
         {
@@ -287,7 +291,7 @@ public class HeaderCategoryTests
     public void MyControllersLivesInsideTheControllerSection()
     {
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App"));
-        var xaml = File.ReadAllText(Path.Combine(root, "Views", "ManageWindow.axaml"));
+        var xaml = File.ReadAllText(Path.Combine(root, "Views", "Manage", "ManageWindow.axaml"));
         Assert.DoesNotContain("Header=\"My controllers\"", xaml);                  // no tab of its own any more
         Assert.Contains("Header = \"My controllers\"", File.ReadAllText(Path.Combine(root, "Controls", "ControllerRemapPanel.cs")));
     }

@@ -114,7 +114,7 @@ public class DiagnosticsLayoutTests
     [Fact]
     public void TheLogCardAndTheRedDeveloperButtonsLiveInsideTheDiagnosticsTab()
     {
-        var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "ManageWindow.axaml")));
+        var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "Manage", "ManageWindow.axaml")));
         var tabStart = xaml.IndexOf("x:Name=\"DiagnosticsTab\"", StringComparison.Ordinal);
         var tabEnd = xaml.IndexOf("</TabItem>", tabStart, StringComparison.Ordinal);
         var tab = xaml[tabStart..tabEnd];

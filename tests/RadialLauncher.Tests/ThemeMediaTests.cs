@@ -154,4 +154,41 @@ public class ThemeMediaTests
         Assert.False(store.ContainsKey("PlayStation5"));
         win.Close();
     }
+
+    [Fact]
+    public void TheMusicChoicesOfTheQuickSettingsAreTheThemeMediaOfTheMainSettings()
+    {
+        var general = "general-bg.mp3";
+        var s = new AppSettings { EnableMenuBackgroundSound = false, MenuBackgroundSoundPath = general, EnableSplashSound = false };
+        bool Exists(string p) => true;
+        // Off: nothing plays
+        s.ThemeMedia["NintendoSwitch"] = new ThemeMediaSettings { BackgroundSound = ThemeSoundKind.None, StartupSound = ThemeSoundKind.None };
+        var off = ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch, Exists);
+        Assert.Equal(string.Empty, off.BackgroundSoundPath);
+        Assert.Equal(EffectiveSoundKind.None, off.StartupSound);
+        // System general: the general music and sound play although their switches are off
+        s.ThemeMedia["NintendoSwitch"] = new ThemeMediaSettings { BackgroundSound = ThemeSoundKind.General, StartupSound = ThemeSoundKind.General };
+        var gen = ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch, Exists);
+        Assert.Equal(general, gen.BackgroundSoundPath);
+        Assert.Equal(EffectiveSoundKind.Random, gen.StartupSound);
+        // Theme related: the theme's own file (uploaded in Settings → Themes); with no file of its own nothing plays - never the general one
+        s.ThemeMedia["NintendoSwitch"] = new ThemeMediaSettings { BackgroundSound = ThemeSoundKind.File, BackgroundSoundPath = "switch.mp3", StartupSound = ThemeSoundKind.File, StartupSoundPath = "boot.mp3" };
+        var own = ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch, Exists);
+        Assert.Equal("switch.mp3", own.BackgroundSoundPath);
+        Assert.Equal("boot.mp3", own.StartupSoundPath);
+        s.ThemeMedia["NintendoSwitch"] = new ThemeMediaSettings { BackgroundSound = ThemeSoundKind.File, StartupSound = ThemeSoundKind.File };
+        var none = ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch, p => false);
+        Assert.Equal(string.Empty, none.BackgroundSoundPath);
+        Assert.Equal(EffectiveSoundKind.None, none.StartupSound);
+    }
+
+    [Fact]
+    public void TheLoadingScreenSwitchOfTheQuickSettingsIsTheThemesLoadingChoice()
+    {
+        var s = new AppSettings { ShowLoadingScreen = false };
+        Assert.False(ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch2).LoadingEnabled);
+        s.ThemeMedia["NintendoSwitch2"] = new ThemeMediaSettings { Loading = ThemeToggle.On };
+        Assert.True(ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch2).LoadingEnabled);       // on for this theme whatever the general switch says
+        Assert.False(ThemeMediaResolver.Resolve(s, MenuStyleMode.NintendoSwitch).LoadingEnabled);       // the other themes keep the general setting
+    }
 }

@@ -185,6 +185,32 @@ public class BrowserServiceAndWindowTests
         Assert.True(embedded.IsOpen);
     }
 
+    private sealed class FakeHost : RadialLauncher.App.Services.Browser.IBrowserHost
+    {
+        public bool BrowserVisible { get; private set; }
+        public int Shown { get; private set; }
+        public void ShowBrowser(RadialLauncher.App.Views.BrowserView view) { BrowserVisible = true; Shown++; }
+        public void HideBrowser() => BrowserVisible = false;
+    }
+
+    [AvaloniaFact]
+    public async Task InsideTheMenuAlwaysOpensAsAPageOfTheMenuOnScreenNeverAWindow()
+    {
+        var (service, engines, started, _, _) = Make(BrowserMode.InMenu);
+        var menu = new FakeHost();
+        service.MenuHost = () => menu;
+        await service.OpenAsync("https://gg.deals/");                  // no host given (opened from a launch, a link ...): the menu on screen holds it
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, menu.Shown);
+        Assert.True(menu.BrowserVisible);
+        Assert.Single(engines);
+        Assert.Empty(started);                                         // no app window, no system browser
+        await service.OpenAsync("https://example.test/");              // a second page: loads in the same page, the menu shows no tabs
+        Assert.Equal(1, menu.Shown);
+        Assert.Single(engines);
+        Assert.True(BrowserService.WantsEmbedded(new AppItemDetails { LaunchType = LaunchType.OpenBrowser, Command = "https://gg.deals/" }, new AppSettings { BrowserMode = BrowserMode.InMenu }));
+    }
+
     [AvaloniaFact]
     public async Task AnEngineThatCannotStartFallsBackToAnAppWindow()
     {
@@ -514,6 +540,24 @@ public class BrowserInsideTheMenuTests
     }
 
     private static void Press(Window w, Key k, PhysicalKey p) { w.KeyPress(k, RawInputModifiers.None, p, null); Dispatcher.UIThread.RunJobs(); }
+
+    [AvaloniaFact]
+    public async Task InsideTheMenuTheBrowserIsAPanelUnderTheTopRowNotACoverOverTheWholeScreen()
+    {
+        var (w, service, engines, settings) = Open(BrowserMode.InMenu);
+        await service.OpenAsync("https://store.steampowered.com/", w);
+        for (var i = 0; i < 4; i++) { await Task.Delay(30); Dispatcher.UIThread.RunJobs(); w.UpdateLayout(); }
+        Assert.True(w.BrowserVisible);
+        var view = service.ActiveView;
+        Assert.NotNull(view);
+        var at = Avalonia.VisualExtensions.TranslatePoint(view!, new Avalonia.Point(0, 0), w);
+        Assert.True(at is { X: > 20, Y: > 20 }, "the browser starts at " + at);                        // a card in the centre, not a cover
+        Assert.True(view.Bounds.Width < w.Bounds.Width - 40 && view.Bounds.Height < w.Bounds.Height - 40);
+        service.OpenAsync("https://store.steampowered.com/a", w).GetAwaiter().GetResult();
+        Assert.Equal(1, view.TabCount);                                                              // no tabs inside the menu: links open in the same page
+        Assert.Single(engines);
+        w.Close();
+    }
 
     [AvaloniaFact]
     public async Task ChoosingASiteOpensTheBrowserAsAPageOverTheMenuNotAnotherWindow()

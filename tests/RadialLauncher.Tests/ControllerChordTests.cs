@@ -104,7 +104,7 @@ public class ControllerChordTests
     [Fact]
     public void SettingsLayoutMatchesTheNewPlaces()
     {
-        var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "ManageWindow.axaml")));
+        var xaml = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "RadialLauncher.App", "Views", "Manage", "ManageWindow.axaml")));
         Assert.DoesNotContain("Show live system date and time in all menu styles", xaml);       // moved to the Menu editor
         Assert.Contains("Date &amp; time look", xaml);
         Assert.DoesNotContain("OnChooseThemeVideoClicked", xaml);                              // per-theme media now lives in each theme's own section

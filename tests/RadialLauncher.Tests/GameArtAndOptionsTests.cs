@@ -430,6 +430,8 @@ public class GameArtShotTests
     [InlineData(MenuStyleMode.EpicGames)]
     [InlineData(MenuStyleMode.SteamBigPicture)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.NintendoSwitch2)]
+    [InlineData(MenuStyleMode.NintendoSwitch)]
     public void GameTilesShowCoverLogoBadgeAndInformation(MenuStyleMode style)
     {
         var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
@@ -505,6 +507,46 @@ public class StoreTests
     }
 
     [Fact]
+    public async Task PricingNeverAsksForMoreThanTheMinuteAllowsAndWaitsForTheNextOne()
+    {
+        // gg.deals: 100 records a minute, an over-limit request gets nothing back; 250 games therefore take three minutes, with no request over 100 ids
+        DealCache.Clear();
+        var clock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var waited = TimeSpan.Zero;
+        var budget = new GgDealsBudget
+        {
+            Now = () => clock,
+            Delay = (t, _) => { clock += t; waited += t; return Task.CompletedTask; }
+        };
+        var sizes = new List<int>();
+        var fake = new Fake(u =>
+        {
+            var ids = System.Text.RegularExpressions.Regex.Match(u, "ids=([^&]+)").Groups[1].Value.Split(',');
+            sizes.Add(ids.Length);
+            Assert.True(ids.Length <= 100);
+            return "{\"success\":true,\"data\":{" + string.Join(",", ids.Select(i => $"\"{i}\":{{\"title\":\"G{i}\",\"url\":\"https://gg.deals/game/g{i}/\",\"prices\":{{\"currentRetail\":\"5.00\",\"currentKeyshops\":null,\"historicalRetail\":\"2.00\",\"historicalKeyshops\":null,\"currency\":\"EUR\"}}}}")) + "}}";
+        });
+        var found = await new StoreService(new SimpleHttpClientFactory(fake), budget).PricesAsync("key", Enumerable.Range(1000, 250).Select(i => i.ToString()), "eu");
+        Assert.Equal(250, found);
+        Assert.Equal(250, sizes.Sum());
+        Assert.True(waited >= TimeSpan.FromSeconds(120), "it waited for the following minutes");
+        Assert.True(budget.Available <= 100);
+        DealCache.Clear();
+    }
+
+    [Fact]
+    public async Task WhenTheHourIsUsedUpNothingMoreIsAsked()
+    {
+        var clock = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var budget = new GgDealsBudget { PerHour = 150, Now = () => clock, Delay = (t, _) => { clock += t; return Task.CompletedTask; } };
+        Assert.Equal(100, await budget.ReserveAsync(100));
+        Assert.Equal(50, await budget.ReserveAsync(100));          // only 50 are left of the hour (after the minute turns)
+        Assert.Equal(0, await budget.ReserveAsync(100));
+        clock += TimeSpan.FromMinutes(61);
+        Assert.Equal(100, await budget.ReserveAsync(100));         // the hour has passed
+    }
+
+    [Fact]
     public async Task TheSteamWishlistOfAPublicProfileIsRead()
     {
         var fake = new Fake(u => u.Contains("GetWishlist") ? "{\"response\":{\"items\":[{\"appid\":620},{\"appid\":400}]}}" : string.Empty);
@@ -547,7 +589,7 @@ public class StoreTests
         Assert.Equal("https://gg.deals/game/portal-2/", wishlist.Children[0].AppDetails!.Command);
         Assert.Contains("-50% on Steam ($19.99 → $9.99)", wishlist.Children[0].InfoText);
         Assert.Contains("Elden", category.Children[1].Children[0].Name, StringComparison.OrdinalIgnoreCase);      // popular, priced from Steam only (gg.deals had none)
-        Assert.Equal(new[] { "Portal", "Portal 2" }, category.Children[2].Children.Select(c => c.Name));
+        Assert.Equal(new[] { "Portal 2", "Portal" }, category.Children[2].Children.Select(c => c.Name));      // best deals: in the order of gg.deals' prices (the biggest cut under the regular price first), not Steam's
         // a game at its lowest price ever gets the Historical low list
         DealCache.Set(new DealInfo { AppId = "620", Title = "Portal 2", Url = "https://gg.deals/game/portal-2/", CurrentRetail = 0.99m, HistoricalRetail = 0.99m, PricesUtc = DateTime.UtcNow });
         DealCache.SetList("low", DealCache.AllDeals().Where(x => x.AtHistoricalLow).Select(x => x.AppId));
@@ -572,7 +614,7 @@ public class StoreTests
         Assert.False(new DealInfo { CurrentRetail = 9m, HistoricalRetail = 4m }.AtHistoricalLow);
     }
 
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     [AvaloniaTheory]
     [MemberData(nameof(Styles))]

@@ -131,7 +131,7 @@ public class ReadMoreTests
         return w;
     }
 
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     [AvaloniaTheory]
     [MemberData(nameof(Styles))]
@@ -235,7 +235,7 @@ public class ReadMoreTests
 [Collection("StaticCaches")]
 public class ReadMoreSheetTests
 {
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     private static GameDetails Sample() => new()
     {
@@ -373,7 +373,7 @@ public class StoreRefreshTests
 
 public class ReadMoreShots
 {
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     [AvaloniaTheory]
     [MemberData(nameof(Styles))]
@@ -407,7 +407,7 @@ public class ReadMoreShots
 [Collection("StaticCaches")]
 public class GameFactsOnScreenTests
 {
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     [AvaloniaTheory]
     [MemberData(nameof(Styles))]
@@ -427,6 +427,13 @@ public class GameFactsOnScreenTests
             var w = new ConsoleMenuWindow(vm, style) { Width = 1600, Height = 900 };
             w.PrepareAndShow();
             for (var i = 0; i < 5; i++) { Thread.Sleep(40); Dispatcher.UIThread.RunJobs(); w.UpdateLayout(); }
+            if (style == MenuStyleMode.XboxOne)
+            {
+                // Xbox One shows the facts only inside the folder the game lives in: open the folder (the game is then a tile of the row)
+                w.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                for (var i = 0; i < 5; i++) { Thread.Sleep(40); Dispatcher.UIThread.RunJobs(); w.UpdateLayout(); }
+            }
+
             for (var step = 0; step < 8 && w.FocusedNode() is not { Name: "Hollow Knight" }; step++)
             {
                 w.KeyPress(step % 2 == 1 ? Key.Down : Key.Right, RawInputModifiers.None, step % 2 == 1 ? PhysicalKey.ArrowDown : PhysicalKey.ArrowRight, null);
@@ -438,7 +445,8 @@ public class GameFactsOnScreenTests
             var dir = Environment.GetEnvironmentVariable("CONSOLE_SHOTS");
             if (!string.IsNullOrEmpty(dir))
                 w.CaptureRenderedFrame()?.Save(Path.Combine(dir, $"facts-{style}.png"));
-            var selfShown = style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation3 or MenuStyleMode.SteamBigPicture;
+            // PlayStation 4 shows no facts over a folder's contents (the game here is in a folder's row), which would crowd it
+            var selfShown = style is MenuStyleMode.PlayStation5 or MenuStyleMode.PlayStation3 or MenuStyleMode.SteamBigPicture or MenuStyleMode.PlayStation4;
             if (selfShown)
                 Assert.False(w.InfoPanelVisible);                    // these write the facts beside the tile already
             else
