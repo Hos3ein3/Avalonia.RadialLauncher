@@ -8,8 +8,8 @@ public class ConsoleStylesTests
     [Fact]
     public void EveryConsoleStyleHasAValidDefaultPalette()
     {
-        Assert.Equal(5, ConsoleStyles.Consoles.Count);
-        Assert.Equal(13, ConsoleStyles.All.Count);
+        Assert.Equal(8, ConsoleStyles.Consoles.Count);
+        Assert.Equal(16, ConsoleStyles.All.Count);
         foreach (var style in ConsoleStyles.All)
         {
             var p = ConsoleStyles.Default(style);

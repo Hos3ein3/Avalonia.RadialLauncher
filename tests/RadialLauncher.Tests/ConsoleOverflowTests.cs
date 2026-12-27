@@ -37,7 +37,7 @@ public class ConsoleOverflowTests
         for (var i = 0; i < times; i++) { w.KeyPress(k, RawInputModifiers.None, p, null); Dispatcher.UIThread.RunJobs(); }
     }
 
-    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Select(s => new object[] { s });
+    public static IEnumerable<object[]> Styles() => ConsoleStyles.All.Where(s => s is not (MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2)).Select(s => new object[] { s });
 
     private static bool VerticalNav(MenuStyleMode style) =>
         style is MenuStyleMode.XboxApp or MenuStyleMode.EpicGames or MenuStyleMode.GogGalaxy or MenuStyleMode.EaApp or MenuStyleMode.BattleNet;

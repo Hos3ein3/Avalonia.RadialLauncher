@@ -34,6 +34,8 @@ public class TaskManagerRefreshTests
     [InlineData(MenuStyleMode.PlayStation5)]
     [InlineData(MenuStyleMode.XboxOne)]
     [InlineData(MenuStyleMode.Xbox360)]
+    [InlineData(MenuStyleMode.NintendoSwitch2)]
+    [InlineData(MenuStyleMode.NintendoSwitch)]
     [InlineData(MenuStyleMode.SteamBigPicture)]
     [InlineData(MenuStyleMode.XboxApp)]
     public void ChangingNumbersNeverClosesTheTaskManagerOrMovesTheSelection(MenuStyleMode style)
