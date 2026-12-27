@@ -227,6 +227,8 @@ public partial class ManageWindow : Window
         {
             Content = text,
             MinHeight = 48,
+            MinWidth = 150,
+            Padding = new Thickness(14, 8),
             CornerRadius = new CornerRadius(10),
             Background = cardBrush,
             Foreground = textBrush,
@@ -244,6 +246,8 @@ public partial class ManageWindow : Window
         {
             Content = "Save",
             MinHeight = 48,
+            MinWidth = 150,
+            Padding = new Thickness(14, 8),
             CornerRadius = new CornerRadius(10),
             Background = accentBrush,
             Foreground = saveTextBrush,
@@ -255,8 +259,8 @@ public partial class ManageWindow : Window
 
         var buttonsGrid = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("*,*,*"),
-            ColumnSpacing = 10,
+            ColumnDefinitions = new ColumnDefinitions("*,*,*"),         // three equal buttons, each wide enough for its word at every dialog scale
+            ColumnSpacing = 12,
             Children = { cancelBtn, discardBtn, saveBtn }
         };
         Grid.SetColumn(discardBtn, 1);
@@ -267,8 +271,8 @@ public partial class ManageWindow : Window
         cancelBtn.Click += (_, _) => { tcs.TrySetResult(UnsavedChoice.Cancel); dialog.Close(); };
         var card = new Border
         {
-            Width = 450,
-            Padding = new Thickness(24),
+            Width = 620,                                   // wide enough for the three buttons and the text after the dialog scale is applied
+            Padding = new Thickness(26),
             CornerRadius = new CornerRadius(16),
             Background = surfaceBrush,
             BorderBrush = borderBrush,
