@@ -804,7 +804,7 @@ public sealed partial class AppCoordinator
 
     // ── Button combinations (chords): the first button waits for the second ──
     /// <summary>How long a button that starts a combination keeps waiting while it is held down, and the shortest wait for a tap.</summary>
-    internal const double ChordHoldMax = 3000, ChordTapMin = 150;
+    internal const double ChordHoldMax = 1000, ChordTapMin = 150;
     private string? _pendingChordButton;
     private DispatcherTimer? _pendingChordTimer;
 
