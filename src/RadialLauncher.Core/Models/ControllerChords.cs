@@ -7,6 +7,8 @@ public sealed class ControllerChordSettings
     public string? MenuChord { get; set; }
     /// <summary>Opens or closes the built-in keyboard (for example "Back+FaceTop").</summary>
     public string? OskChord { get; set; }
+    /// <summary>Switches between windows like Alt+Tab: hold the first button (e.g. Options / Start) and press the second (e.g. Square) once for every step.</summary>
+    public string? SwitchChord { get; set; }
 
     public ControllerChordSettings Clone() => (ControllerChordSettings)MemberwiseClone();
 }

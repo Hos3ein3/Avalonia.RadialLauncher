@@ -51,7 +51,7 @@ public class ControllerChordTests
         // the active controller (PS5) is expanded and shows the general chord to start with: Share + Options
         var expander = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel).OfType<Expander>().First(e => e.IsExpanded);
         var boxes = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(expander).OfType<ComboBox>().ToList();
-        Assert.Equal(4, boxes.Count);
+        Assert.Equal(6, boxes.Count);                                              // menu, keyboard and window-switch chords: two pickers each
         Assert.Equal("Share / Create", ((ControllerChordsPanel.ChordOption)boxes[0].SelectedItem!).Label);
         boxes[1].SelectedItem = ps.First(o => o.Key == "FaceTop");                 // Triangle instead of Options
         Dispatcher.UIThread.RunJobs();

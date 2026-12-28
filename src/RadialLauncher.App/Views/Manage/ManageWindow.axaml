@@ -2941,7 +2941,10 @@
                       </Grid>
                     </StackPanel>
                   </Border>
+              <CheckBox Content="Switch windows with the controller, like Alt+Tab (hold Options / Menu, press Square / X; set the buttons below)" IsChecked="{Binding EnableWindowSwitch, Mode=TwoWay}" MinHeight="40" Margin="4,0" />
               <controls:ControllerChordsPanel x:Name="ControllerChordsPanelView" />
+              <CheckBox Content="Controller shortcuts: a double press or a hold of a button runs an action" IsChecked="{Binding EnableControllerShortcuts, Mode=TwoWay}" MinHeight="40" Margin="4,0" />
+              <controls:ControllerShortcutsPanel x:Name="ControllerShortcutsPanelView" />
                   </StackPanel>
                 </TabItem>
 

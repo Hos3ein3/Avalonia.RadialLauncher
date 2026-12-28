@@ -21,6 +21,10 @@ public partial class ManageViewModel
     [ObservableProperty] private string _floatingChordButton1 = ControllerButtonLabels.NoneLabel;
     [ObservableProperty] private string _floatingChordButton2 = ControllerButtonLabels.NoneLabel;
     private bool _syncingFloatingChord;
+    [ObservableProperty] private bool _enableWindowSwitch = true;
+    [ObservableProperty] private bool _enableControllerShortcuts = true;
+    partial void OnEnableControllerShortcutsChanged(bool value) => MarkDirty();
+    partial void OnEnableWindowSwitchChanged(bool value) => MarkDirty();
 
     public IReadOnlyList<ScreenCorner> FloatingControlCornerOptions { get; } = Enum.GetValues<ScreenCorner>();
 
@@ -437,6 +441,8 @@ public partial class ManageViewModel
         _floatingControlScalePercent = s.FloatingControlScalePercent;
         _floatingControlBackgroundOpacityPercent = s.FloatingControlBackgroundOpacityPercent;
         _floatingControlChord = s.FloatingControlChord;
+        _enableWindowSwitch = s.EnableWindowSwitch;
+        _enableControllerShortcuts = s.EnableControllerShortcuts;
         _contextProfilesChangeMenu = s.ContextProfilesChangeMenu;
         _contextProfilesChangeTheme = s.ContextProfilesChangeTheme;
         _showGameLibrary = s.ShowGameLibrary;
@@ -486,6 +492,8 @@ public partial class ManageViewModel
         OnPropertyChanged(nameof(FloatingControlScalePercent));
         OnPropertyChanged(nameof(FloatingControlBackgroundOpacityPercent));
         OnPropertyChanged(nameof(FloatingControlChord));
+        OnPropertyChanged(nameof(EnableWindowSwitch));
+        OnPropertyChanged(nameof(EnableControllerShortcuts));
         OnPropertyChanged(nameof(ContextProfilesChangeMenu));
         OnPropertyChanged(nameof(ContextProfilesChangeTheme));
         OnPropertyChanged(nameof(ShowGameLibrary));
@@ -526,6 +534,8 @@ public partial class ManageViewModel
         settings.FloatingControlScalePercent = FloatingControlScalePercent;
         settings.FloatingControlBackgroundOpacityPercent = FloatingControlBackgroundOpacityPercent;
         settings.FloatingControlChord = FloatingControlChord ?? string.Empty;
+        settings.EnableWindowSwitch = EnableWindowSwitch;
+        settings.EnableControllerShortcuts = EnableControllerShortcuts;
         settings.GameControllerProfiles = GameProfiles.Select(g => g.ToModel()).ToList();
         settings.ContextProfilesChangeMenu = ContextProfilesChangeMenu;
         settings.ContextProfilesChangeTheme = ContextProfilesChangeTheme;

@@ -357,6 +357,19 @@ public sealed class AppSettings
     public string MenuChordFor(string? profileKey) =>
         ControllerChords is not null && profileKey is not null && ControllerChords.TryGetValue(profileKey, out var c) && c?.MenuChord is { } own ? own : ControllerMenuChord;
 
+    /// <summary>Shortcuts of the controller: a double press or a hold of a button runs an action (hide all windows, screenshot, open the keyboard ...).</summary>
+    public bool EnableControllerShortcuts { get; set; } = true;
+    public List<ControllerShortcut> ControllerShortcuts { get; set; } = RadialLauncher.Core.Models.ControllerShortcuts.Defaults();
+
+    /// <summary>Switch between windows with the controller, like Alt+Tab (Cmd+Tab on a Mac): hold the first button of the chord and press the second.</summary>
+    public bool EnableWindowSwitch { get; set; } = true;
+    /// <summary>The general window-switch chord (Options + Square on a PlayStation pad, Menu + X on an Xbox pad): the first button is held, the second steps to the next window.</summary>
+    public string WindowSwitchChord { get; set; } = "Start+FaceLeft";
+
+    /// <summary>The chord that switches windows for a controller.</summary>
+    public string SwitchChordFor(string? profileKey) =>
+        ControllerChords is not null && profileKey is not null && ControllerChords.TryGetValue(profileKey, out var c) && c?.SwitchChord is { } own ? own : WindowSwitchChord;
+
     /// <summary>The chord that opens the built-in keyboard for a controller.</summary>
     public string OskChordFor(string? profileKey) =>
         ControllerChords is not null && profileKey is not null && ControllerChords.TryGetValue(profileKey, out var c) && c?.OskChord is { } own ? own : OskToggleChord;
@@ -596,6 +609,8 @@ public sealed class AppSettings
         GamepadMouseScrollSpeed = Math.Clamp(GamepadMouseScrollSpeed, 1, 10);
         OskLayout = string.IsNullOrWhiteSpace(OskLayout) ? "EN" : OskLayout.Trim().ToUpperInvariant();
         OskToggleChord = (OskToggleChord ?? string.Empty).Trim();
+        ControllerShortcuts = (ControllerShortcuts ?? RadialLauncher.Core.Models.ControllerShortcuts.Defaults()).Where(x => x is not null && !string.IsNullOrWhiteSpace(x.Button) && x.Action != ShortcutAction.None).ToList();
+        WindowSwitchChord = string.IsNullOrWhiteSpace(WindowSwitchChord) ? "Start+FaceLeft" : WindowSwitchChord.Trim();
         FontScalePercent = Math.Clamp(FontScalePercent, 80, 200);
         SoundVolumePercent = Math.Clamp(SoundVolumePercent, 0, 100);
         if (string.IsNullOrWhiteSpace(UpdateCheckUrl))
@@ -876,6 +891,10 @@ public sealed class AppSettings
         GamepadMouseExceptPrograms = GamepadMouseExceptPrograms,
         OskLayout = OskLayout,
         OskToggleChord = OskToggleChord,
+        EnableWindowSwitch = EnableWindowSwitch,
+        EnableControllerShortcuts = EnableControllerShortcuts,
+        ControllerShortcuts = (ControllerShortcuts ?? new()).Where(x => x is not null).Select(x => x.Clone()).ToList(),
+        WindowSwitchChord = WindowSwitchChord,
         EnableOnScreenKeyboard = EnableOnScreenKeyboard,
         HighContrastTheme = HighContrastTheme,
         ColorBlindAccent = ColorBlindAccent,
