@@ -68,8 +68,9 @@ public sealed class ControllerChordsPanel : UserControl
         foreach (var (key, name) in Controllers)
         {
             var section = new StackPanel { Spacing = 10, Margin = new Thickness(4, 8, 4, 8) };
-            section.Children.Add(ChordRow("Controller menu chord", key, menu: true));
-            section.Children.Add(ChordRow("Built-in keyboard chord", key, menu: false));
+            section.Children.Add(ChordRow("Controller menu chord", key, ChordKind.Menu));
+            section.Children.Add(ChordRow("Built-in keyboard chord", key, ChordKind.Keyboard));
+            section.Children.Add(ChordRow("Switch windows (hold the first button, press the second for every step, like Alt+Tab)", key, ChordKind.Switch));
             var expander = new Expander
             {
                 Header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new ControllerButtonGlyph("FaceBottom", ControllerButtonLabels.FamilyOf(key)), new TextBlock { Text = name + (key == _active ? "  (active)" : string.Empty), VerticalAlignment = VerticalAlignment.Center, FontWeight = key == _active ? FontWeight.Bold : FontWeight.Normal } } },
@@ -82,12 +83,15 @@ public sealed class ControllerChordsPanel : UserControl
         }
     }
 
-    private Control ChordRow(string label, string controllerKey, bool menu)
+    private enum ChordKind { Menu, Keyboard, Switch }
+
+    private Control ChordRow(string label, string controllerKey, ChordKind kind)
     {
         var options = OptionsFor(controllerKey);
-        var current = _store.TryGetValue(controllerKey, out var own) && (menu ? own.MenuChord : own.OskChord) is { } mine
+        string? Own(ControllerChordSettings c) => kind switch { ChordKind.Menu => c.MenuChord, ChordKind.Keyboard => c.OskChord, _ => c.SwitchChord };
+        var current = _store.TryGetValue(controllerKey, out var own) && Own(own) is { } mine
             ? mine
-            : menu ? _defaults?.ControllerMenuChord : _defaults?.OskToggleChord;
+            : kind switch { ChordKind.Menu => _defaults?.ControllerMenuChord, ChordKind.Keyboard => _defaults?.OskToggleChord, _ => _defaults?.WindowSwitchChord };
         var (k1, k2) = ControllerButtonLabels.SplitChord(current);
 
         ComboBox Make(string selectedKey)
@@ -105,7 +109,7 @@ public sealed class ControllerChordsPanel : UserControl
             var chord = ControllerButtonLabels.JoinChord(((ChordOption?)a.SelectedItem)?.Key ?? string.Empty, ((ChordOption?)b.SelectedItem)?.Key ?? string.Empty);
             if (!_store.TryGetValue(controllerKey, out var entry))
                 _store[controllerKey] = entry = new ControllerChordSettings();
-            if (menu) entry.MenuChord = chord; else entry.OskChord = chord;
+            if (kind == ChordKind.Menu) entry.MenuChord = chord; else if (kind == ChordKind.Keyboard) entry.OskChord = chord; else entry.SwitchChord = chord;
             Changed?.Invoke();
         }
 

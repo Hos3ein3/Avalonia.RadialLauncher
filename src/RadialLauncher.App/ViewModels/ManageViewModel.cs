@@ -975,6 +975,9 @@ public partial class ManageViewModel : ObservableObject
     private Dictionary<string, List<string>> _builtInItemOrder = new();
     public Dictionary<string, ThemeMediaSettings> ThemeMedia { get; private set; } = new();
     public Dictionary<string, ControllerChordSettings> ControllerChords { get; private set; } = new();
+    /// <summary>The controller shortcuts being edited (double press / hold of a button runs an action).</summary>
+    public List<ControllerShortcut> ControllerShortcutList { get; private set; } = new();
+    public void MarkControllerShortcutsChanged() => MarkDirty();
     public List<ControllerIdentity> Controllers { get; private set; } = new();
     public bool ShowControllerStatusInMenus { get; set; } = true;
     public void MarkControllersChanged() => MarkDirty();
@@ -1743,6 +1746,7 @@ public partial class ManageViewModel : ObservableObject
         _hiddenByStyle = (s.HiddenSystemCategoriesByStyle ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         _builtInItemOrder = (s.BuiltInItemOrder ?? new()).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         ThemeMedia = (s.ThemeMedia ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone());
+        ControllerShortcutList = (s.ControllerShortcuts ?? new()).Where(x => x is not null).Select(x => x.Clone()).ToList();
         ControllerChords = (s.ControllerChords ?? new()).Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value.Clone());
         _activeProfileOverrideId = s.ActiveProfileOverrideId;
         Controllers = (s.Controllers ?? new()).Select(c => c.Clone()).ToList();
@@ -3824,6 +3828,7 @@ public partial class ManageViewModel : ObservableObject
         settings.BuiltInItemOrder = _builtInItemOrder.Where(k => k.Value.Count > 0).ToDictionary(k => k.Key, k => new List<string>(k.Value));
         settings.ThemeMedia = ThemeMedia.Where(k => !k.Value.IsDefault).ToDictionary(k => k.Key, k => k.Value.Clone());
         settings.ControllerChords = ControllerChords.ToDictionary(k => k.Key, k => k.Value.Clone());
+        settings.ControllerShortcuts = ControllerShortcutList.Select(x => x.Clone()).ToList();
         settings.Controllers = Controllers.Select(c => c.Clone()).ToList();
         settings.ShowControllerStatusInMenus = ShowControllerStatusInMenus;
         settings.ActiveProfileOverrideId = profiles.Any(p => p.Id == _activeProfileOverrideId) ? _activeProfileOverrideId : null;

@@ -209,8 +209,8 @@ public class Ps5ControllerPagesTests
         Settle(w);
         GoTo(w, "Controllers");
         Press("DpadRight");
-        for (var i = 0; i < 5; i++)
-            Press("DpadDown");                                                           // past the switches and the controller type (the chords are only shown): the first controller
+        for (var i = 0; i < 6; i++)
+            Press("DpadDown");                                                           // past the switches (the window-switch one too) and the controller type (the chords are only shown): the first controller
         Press("FaceBottom");
         Settle(w);
         var page = Assert.IsType<Ps5SettingsWindow>(DialogOverlay.Top);
@@ -248,8 +248,8 @@ public class Ps5ControllerPagesTests
         Assert.Same(w, DialogOverlay.Top);
         GoTo(w, "Controllers");
         Press("FaceRight", "DpadRight");                                                  // out of the details and in again: the first row
-        for (var i = 0; i < 7; i++)
-            Press("DpadDown");                                                           // the controller row, then mouse, then mapping
+        for (var i = 0; i < 8; i++)
+            Press("DpadDown");                                                           // the window-switch switch, the controller row, then mouse, then mapping
         Press("FaceBottom");
         Settle(w);
         var mapping = Assert.IsType<Ps5SettingsWindow>(DialogOverlay.Top);

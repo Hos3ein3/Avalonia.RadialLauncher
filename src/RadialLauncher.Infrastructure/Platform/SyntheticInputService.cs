@@ -123,7 +123,12 @@ public sealed class SyntheticInputService : ISyntheticInputService, IDisposable
             [";"] = (0xBA, 41, 39), ["'"] = (0xDE, 39, 40), ["["] = (0xDB, 33, 26), ["]"] = (0xDD, 30, 27), ["\\"] = (0xDC, 42, 43),
             ["`"] = (0xC0, 50, 41),
             ["Shift"] = (0x10, 56, 42), ["Ctrl"] = (0x11, 59, 29), ["Alt"] = (0x12, 58, 56), ["Win"] = (0x5B, 55, 125),
-            ["Insert"] = (0x2D, 114, 110), ["CapsLock"] = (0x14, 57, 58)
+            ["Insert"] = (0x2D, 114, 110), ["CapsLock"] = (0x14, 57, 58),
+            // function keys, Print Screen and the media keys (the media keys have no key code on a Mac: the shortcuts skip them there)
+            ["F1"] = (0x70, 122, 59), ["F2"] = (0x71, 120, 60), ["F3"] = (0x72, 99, 61), ["F4"] = (0x73, 118, 62), ["F5"] = (0x74, 96, 63), ["F6"] = (0x75, 97, 64),
+            ["F7"] = (0x76, 98, 65), ["F8"] = (0x77, 100, 66), ["F9"] = (0x78, 101, 67), ["F10"] = (0x79, 109, 68), ["F11"] = (0x7A, 103, 87), ["F12"] = (0x7B, 111, 88),
+            ["PrintScreen"] = (0x2C, 0, 99),
+            ["VolumeMute"] = (0xAD, 0, 113), ["VolumeDown"] = (0xAE, 0, 114), ["VolumeUp"] = (0xAF, 0, 115), ["MediaPlayPause"] = (0xB3, 0, 164)
         };
 
         // Letters: Windows VK = ASCII code; macOS and Linux have their own physical layouts.

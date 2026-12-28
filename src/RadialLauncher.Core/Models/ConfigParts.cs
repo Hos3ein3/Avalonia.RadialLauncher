@@ -63,7 +63,7 @@ public static class ConfigParts
             t.ControllerChords = f.ControllerChords.ToDictionary(k => k.Key, k => k.Value.Clone());
             t.Controllers = f.Controllers.Select(c => c.Clone()).ToList();
             t.ShowControllerStatusInMenus = f.ShowControllerStatusInMenus;
-            t.ControllerMenuChord = f.ControllerMenuChord; t.OskToggleChord = f.OskToggleChord;
+            t.ControllerMenuChord = f.ControllerMenuChord; t.OskToggleChord = f.OskToggleChord; t.EnableWindowSwitch = f.EnableWindowSwitch; t.WindowSwitchChord = f.WindowSwitchChord;
         }
 
         if (parts.HasFlag(SettingParts.Games))

@@ -348,6 +348,11 @@ public sealed partial class AppCoordinator
             Dispatcher.UIThread.Post(() =>
             {
                 _heldGamepadButtons.Remove(buttonKey);
+                foreach (var e in _shortcuts.Release(buttonKey))
+                    if (e.Kind == ShortcutEventKind.Flush)
+                        FlushShortcutPress(e.Button);                       // a tap of a button that only has a hold bound: the normal press
+                if (_windowSwitcher is { Active: true } && !_heldGamepadButtons.Contains(ControllerButtonLabels.SplitChord(_currentConfig.Settings.SwitchChordFor(_currentConfig.Settings.ActiveControllerProfileKey)).First))
+                    _windowSwitcher.End();                                  // the held button of the window-switch chord is let go: the chosen window comes forward
                 if (buttonKey == "Touchpad" && _touchpadClickHeld)
                 {
                     _touchpadClickHeld = false;
@@ -798,6 +803,8 @@ public sealed partial class AppCoordinator
     }
 
     // ── Button combinations (chords): the first button waits for the second ──
+    /// <summary>How long a button that starts a combination keeps waiting while it is held down, and the shortest wait for a tap.</summary>
+    internal const double ChordHoldMax = 3000, ChordTapMin = 150;
     private string? _pendingChordButton;
     private DispatcherTimer? _pendingChordTimer;
 
@@ -816,6 +823,7 @@ public sealed partial class AppCoordinator
         if (s.OpenMenuWithController) Add(s.MenuChordFor(s.ActiveControllerProfileKey));
         if (s.EnableGamepadMouse) Add(s.GamepadMouseToggleChord);
         if (s.EnableFloatingControl) Add(s.FloatingControlChord);
+        if (s.EnableWindowSwitch) Add(s.SwitchChordFor(s.ActiveControllerProfileKey));
         return result;
     }
 
@@ -843,6 +851,9 @@ public sealed partial class AppCoordinator
     /// </summary>
     private void HandleGamepadButton(string buttonKey)
     {
+        if (!_bypassShortcuts && TryHandleShortcut(buttonKey))
+            return;
+
         if (SplashSkipHub.IsActive || _oskWindow is { IsVisible: true })
         {
             CancelPendingChord();
@@ -869,9 +880,19 @@ public sealed partial class AppCoordinator
             return;
         }
 
+        // The button waits for the others for as long as it is HELD (up to ChordHoldMax), so there is time to find the second button of the combination;
+        // a quick tap does not wait that long: it acts as soon as it is let go (and never sooner than ChordTapMin, which a combination pressed
+        // together needs to arrive).
         _pendingChordButton = buttonKey;
-        _pendingChordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(isAnchor ? 400 : 90) };
-        _pendingChordTimer.Tick += (_, _) => FlushPendingChord();
+        var started = DateTime.UtcNow;
+        _pendingChordTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+        _pendingChordTimer.Tick += (_, _) =>
+        {
+            var waited = (DateTime.UtcNow - started).TotalMilliseconds;
+            var stillHeld = _pendingChordButton is { } k && _heldGamepadButtons.Contains(k);
+            if (waited >= ChordHoldMax || (!stillHeld && waited >= (isAnchor ? ChordTapMin : 90)))
+                FlushPendingChord();
+        };
         _pendingChordTimer.Start();
     }
 
@@ -896,9 +917,122 @@ public sealed partial class AppCoordinator
         return true;                                // nothing else reacts while the page is open
     }
 
+    // ── Shortcuts: a double press or a hold of a button runs an action (Settings → Controller, quick settings → Controllers) ──
+    private readonly ControllerShortcutEngine _shortcuts = new();
+    private DispatcherTimer? _shortcutTimer;
+    private bool _bypassShortcuts;
+    private string _shortcutSignature = string.Empty;
+
+    private bool TryHandleShortcut(string buttonKey)
+    {
+        var s = _currentConfig.Settings;
+        if (!s.EnableControllerShortcuts || SplashSkipHub.IsActive || _oskWindow is { IsVisible: true })
+            return false;
+        var signature = string.Join(";", s.ControllerShortcuts.Select(x => $"{x.Button}|{x.Gesture}|{x.Action}"));
+        if (signature != _shortcutSignature)
+        {
+            _shortcutSignature = signature;
+            _shortcuts.Configure(s.ControllerShortcuts);
+        }
+
+        if (!_shortcuts.Handles(buttonKey) && !_shortcuts.HasPending)
+            return false;
+        if (CompletesChord(ActiveChords(), buttonKey))
+            _shortcuts.Cancel();                              // the button belongs to a combination with the one that waits: the combination wins
+
+        var handled = false;
+        foreach (var e in _shortcuts.Press(buttonKey))
+        {
+            if (e.Kind == ShortcutEventKind.Fire) { RunShortcut(e.Action); handled |= e.Button == buttonKey; }
+            else if (e.Kind == ShortcutEventKind.Defer) handled |= e.Button == buttonKey;
+            else if (e.Kind == ShortcutEventKind.Flush) FlushShortcutPress(e.Button);
+        }
+
+        if (_shortcuts.HasPending && _shortcutTimer is null)
+        {
+            _shortcutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+            _shortcutTimer.Tick += (_, _) =>
+            {
+                foreach (var e in _shortcuts.Tick())
+                {
+                    if (e.Kind == ShortcutEventKind.Fire) RunShortcut(e.Action);
+                    else if (e.Kind == ShortcutEventKind.Flush) FlushShortcutPress(e.Button);
+                }
+
+                if (!_shortcuts.HasPending)
+                {
+                    _shortcutTimer?.Stop();
+                    _shortcutTimer = null;
+                }
+            };
+            _shortcutTimer.Start();
+        }
+
+        return handled;
+    }
+
+    /// <summary>A button that waited for a second press or a hold was neither: it acts as the normal press it was (the chords still apply).</summary>
+    private void FlushShortcutPress(string buttonKey)
+    {
+        _bypassShortcuts = true;
+        try { HandleGamepadButton(buttonKey); }
+        finally { _bypassShortcuts = false; }
+    }
+
+    private void RunShortcut(ShortcutAction action)
+    {
+        switch (action)
+        {
+            case ShortcutAction.OpenMenu: ShowRadialMenu(); break;
+            case ShortcutAction.ToggleKeyboard: ToggleOnScreenKeyboard(); break;
+            case ShortcutAction.ToggleGamepadMouse: ToggleGamepadMouseMode(); break;
+            default: ControllerShortcutActions.Run(action, _syntheticInput, OperatingSystem.IsMacOS()); break;
+        }
+    }
+
+    private WindowSwitcher? _windowSwitcher;
+
+    /// <summary>
+    /// Alt+Tab with the controller: while the first button of the window-switch chord is held, the second one steps to the next window, LB / RB or Left / Right
+    /// move inside the switcher; letting go of the held button (see the release handler) brings the chosen window forward.
+    /// </summary>
+    private bool HandleWindowSwitchButton(string buttonKey, AppSettings settings)
+    {
+        if (!settings.EnableWindowSwitch)
+            return false;
+        _windowSwitcher ??= new WindowSwitcher(_syntheticInput, OperatingSystem.IsMacOS());
+        var (hold, press) = ControllerButtonLabels.SplitChord(settings.SwitchChordFor(settings.ActiveControllerProfileKey));
+        if (string.IsNullOrEmpty(hold) || string.IsNullOrEmpty(press))
+            return false;
+        var held = _heldGamepadButtons.Contains(hold);
+        if (_windowSwitcher.Active)
+        {
+            if (!held) { _windowSwitcher.End(); return false; }      // missed release: never leave Alt pressed
+            if (string.Equals(buttonKey, press, StringComparison.OrdinalIgnoreCase)) _windowSwitcher.Next();
+            else if (buttonKey is "LB") _windowSwitcher.Previous();
+            else if (buttonKey is "RB") _windowSwitcher.Next();
+            else if (buttonKey is "DpadLeft") _windowSwitcher.Arrow("Left");
+            else if (buttonKey is "DpadRight") _windowSwitcher.Arrow("Right");
+            else if (buttonKey is "DpadUp") _windowSwitcher.Arrow("Up");
+            else if (buttonKey is "DpadDown") _windowSwitcher.Arrow("Down");
+            return true;                                              // nothing else reacts while the switcher is open
+        }
+
+        if (held && string.Equals(buttonKey, press, StringComparison.OrdinalIgnoreCase) && !string.Equals(buttonKey, hold, StringComparison.OrdinalIgnoreCase))
+        {
+            _windowSwitcher.Next();
+            return true;
+        }
+
+        return false;
+    }
+
     private void HandleGamepadButtonCore(string buttonKey)
     {
         var settings = _currentConfig.Settings;
+
+        if (HandleWindowSwitchButton(buttonKey, settings))
+            return;
 
         if (HandleReadMoreButton(buttonKey))
             return;
@@ -1151,6 +1285,7 @@ public sealed partial class AppCoordinator
             _currentConfig.Settings.OskLayout,
             _currentConfig.Settings.EffectiveUiScalePercent,
             _currentConfig.Settings.HighContrastTheme);
+        _oskWindow.ApplyThemeLook(_currentConfig.Settings, _capabilities.ResolveEffectiveStyle(CurrentMenuStyle));        // the keyboard wears the theme in use
         _oskWindow.Opacity = _currentConfig.Settings.HighContrastTheme ? 1.0 : Math.Clamp(_currentConfig.Settings.OpacityPercent / 100.0, 0.30, 1.0);
         _oskWindow.Closed += (_, _) => _oskWindow = null;
         _oskWindow.Show();

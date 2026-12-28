@@ -99,6 +99,10 @@ public partial class ManageWindow : Window
             ControllerChordsPanelView.Changed += _vm.MarkControllerChordsChanged;
             _vm.ControllerRemapReloaded += LoadChords;
             LoadChords();
+            void LoadShortcuts() => ControllerShortcutsPanelView.Load(_vm.ControllerShortcutList, _vm.ActiveControllerProfileKey);
+            ControllerShortcutsPanelView.Changed += _vm.MarkControllerShortcutsChanged;
+            _vm.ControllerRemapReloaded += LoadShortcuts;
+            LoadShortcuts();
             var themePanels = new[] { ThemeMediaRadial, ThemeMediaClassic, ThemeMediaTiles, ThemeMediaSpotlight, ThemeMediaDock, ThemeMediaCarousel, ThemeMediaConsoles, ThemeMediaLaunchers };
             void LoadThemeMedia() { foreach (var tp in themePanels) tp.Load(_vm.ThemeMedia, _vm.PlatformService, () => _vm.BuildCurrentConfig().Settings, _vm.MenuStyle); }
             foreach (var tp in themePanels) tp.Changed += _vm.MarkThemeMediaChanged;

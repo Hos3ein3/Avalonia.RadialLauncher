@@ -469,6 +469,8 @@ public sealed class QuickSettingsModel
 
     private static readonly (string Name, string Hex)[] LightbarColours = new[] { ("PlayStation blue", "#2D7DFF") }.Concat(Colours).ToArray();
 
+    private static string PrettyButtonOf(string key) => string.IsNullOrWhiteSpace(key) ? "None" : Ps5Tokens.Current.ButtonName(key);
+
     private static string PrettyChord(string chord) =>
         string.IsNullOrWhiteSpace(chord) ? "None" : string.Join(" + ", chord.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => Ps5Tokens.Current.ButtonName(x)));
 
@@ -554,7 +556,10 @@ public sealed class QuickSettingsModel
                 i => s.ActiveControllerProfileKey = ControllerModels[i].Key),
             // these two are set in the main Settings; here they are only shown
             new Info("Open the menu with · " + PrettyChord(s.MenuChordFor(s.ActiveControllerProfileKey) ?? string.Empty)),
-            new Info("Open the keyboard with · " + PrettyChord(s.OskChordFor(s.ActiveControllerProfileKey) ?? string.Empty))
+            new Info("Open the keyboard with · " + PrettyChord(s.OskChordFor(s.ActiveControllerProfileKey) ?? string.Empty)),
+            // Alt+Tab with the controller: hold the first button, press the second for every step (the buttons are set in the main Settings)
+            new Toggle("Switch windows with the controller (like Alt+Tab)", () => s.EnableWindowSwitch, v => s.EnableWindowSwitch = v),
+            new Info("Switch windows with · hold " + PrettyButtonOf(ControllerButtonLabels.SplitChord(s.SwitchChordFor(s.ActiveControllerProfileKey)).First) + ", press " + PrettyButtonOf(ControllerButtonLabels.SplitChord(s.SwitchChordFor(s.ActiveControllerProfileKey)).Second))
         };
 
         var status = ControllerRoster.Status(s.Controllers, pads);
@@ -570,6 +575,7 @@ public sealed class QuickSettingsModel
         rows.Add(new ActionRow("Gamepad mouse and touchpad…", OpenMousePage));
         rows.Add(new ActionRow("Button mapping and games…", OpenMappingPage));
         rows.Add(new ActionRow("Controller profile per game…", OpenGameProfilesPage));
+        rows.Add(new ActionRow("Controller shortcuts (double press, hold)…", OpenShortcutsPage));
         return rows;
     }
 
@@ -663,6 +669,46 @@ public sealed class QuickSettingsModel
     }
 
     // ── gamepad mouse and touchpad ──────────────────────────────────────────
+
+    private void OpenShortcutsPage() => OpenPage("Controller shortcuts", m => m.ShortcutCategories());
+
+    private List<Category> ShortcutCategories() => new() { new Category("builtin:games", "Shortcuts", ShortcutRows()) };
+
+    /// <summary>The same list as Settings → Controller: a button, a double press or a hold, and what it does; shortcuts can be added and removed.</summary>
+    private List<Row> ShortcutRows()
+    {
+        var s = _s;
+        s.ControllerShortcuts ??= new();
+        var family = ControllerButtonLabels.FamilyOf(s.ActiveControllerProfileKey);
+        var buttons = ControllerButtonLabels.ChordButtonKeys.ToList();
+        var buttonNames = buttons.Select(k => ControllerButtonLabels.LabelFor(k, family)).ToList();
+        var gestures = ControllerShortcuts.Gestures.ToList();
+        var actions = ControllerShortcuts.Actions.ToList();
+        var rows = new List<Row> { new Toggle("Controller shortcuts", () => s.EnableControllerShortcuts, v => s.EnableControllerShortcuts = v) };
+        var n = 0;
+        foreach (var sc in s.ControllerShortcuts.ToList())
+        {
+            var shortcut = sc;
+            n++;
+            rows.Add(new Choice($"Shortcut {n} · button", buttonNames, () => Math.Max(0, buttons.IndexOf(shortcut.Button)), i => shortcut.Button = buttons[i]));
+            rows.Add(new Choice($"Shortcut {n} · use", gestures.Select(ControllerShortcuts.Name).ToList(), () => gestures.IndexOf(shortcut.Gesture), i => shortcut.Gesture = gestures[i]));
+            rows.Add(new Choice($"Shortcut {n} · does", actions.Select(ControllerShortcuts.Name).ToList(), () => Math.Max(0, actions.IndexOf(shortcut.Action)), i => shortcut.Action = actions[i]));
+            rows.Add(new ActionRow($"Remove shortcut {n}", () =>
+            {
+                s.ControllerShortcuts.Remove(shortcut);
+                Changed = true;
+                SetRows("Shortcuts", ShortcutRows());
+            }));
+        }
+
+        rows.Add(new ActionRow("Add a shortcut", () =>
+        {
+            s.ControllerShortcuts.Add(new ControllerShortcut { Button = "Start", Gesture = ShortcutGesture.DoublePress, Action = ShortcutAction.ShowDesktop });
+            Changed = true;
+            SetRows("Shortcuts", ShortcutRows());
+        }));
+        return rows;
+    }
 
     private void OpenMousePage() => OpenPage("Mouse and touchpad", m => m.MouseCategories());
 

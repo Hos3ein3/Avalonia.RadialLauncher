@@ -3,7 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
 using RadialLauncher.Core.Interfaces;
+using RadialLauncher.Core.Models;
 
 namespace RadialLauncher.App.Views;
 
@@ -24,12 +27,71 @@ public partial class OnScreenKeyboardWindow : Window
     /// <summary>The keyboard is up, or went away a moment ago (the focus is still moving back).</summary>
     public static bool IsShownOrJustClosed => IsShown || (DateTime.UtcNow - _closedUtc).TotalMilliseconds < 800;
 
+    /// <summary>How the keyboard looks in a console / launcher theme: the colours and shapes of that theme's own pages (null = the app's own look).</summary>
+    private sealed record KeyLook(IBrush Panel, IBrush PanelBorder, IBrush Key, IBrush KeyText, IBrush Focus, IBrush Muted, double KeyRadius, double PanelRadius, double FocusThickness, FontFamily? Font);
+
+    private KeyLook? _look;
+
+    /// <summary>
+    /// Dresses the keyboard in the theme in use (PlayStation, Xbox, Switch ...): the theme's background and key colours, its corner radius, its frame
+    /// colour for the chosen key and its font, light or dark as the theme is. The keys, the layouts and the controller handling do not change.
+    /// </summary>
+    public void ApplyThemeLook(AppSettings settings, MenuStyleMode style)
+    {
+        if (!ConsoleStyles.IsConsole(style) || settings.HighContrastTheme)
+            return;
+        var pal = RadialLauncher.App.Views.ProfilePalette.For(settings, style);
+        var radius = Math.Clamp(pal.Radius, 0, 20);
+        var panel = style == MenuStyleMode.PlayStation3 ? Color.FromArgb(225, pal.Top.R, pal.Top.G, pal.Top.B) : pal.Top;
+        var keyColor = Color.FromArgb(pal.Card.A == 255 ? (byte)255 : (byte)120, pal.Card.R, pal.Card.G, pal.Card.B);
+        var light = ((0.299 * pal.Top.R) + (0.587 * pal.Top.G) + (0.114 * pal.Top.B)) > 150;
+        var font = style switch
+        {
+            MenuStyleMode.PlayStation4 => RadialLauncher.App.Views.PS4.Ps4Tokens.FontFamilyName,
+            MenuStyleMode.PlayStation3 => RadialLauncher.App.Views.Ps3.Ps3Tokens.FontFamilyName,
+            MenuStyleMode.XboxOne => RadialLauncher.App.Views.XboxOne.XboxOneTokens.FontFamilyName,
+            MenuStyleMode.XboxSeriesX => RadialLauncher.App.Views.XboxX.XboxXTokens.FontFamilyName,
+            MenuStyleMode.Xbox360 => RadialLauncher.App.Views.Xbox360.Xbox360Tokens.FontFamilyName,
+            MenuStyleMode.NintendoSwitch => RadialLauncher.App.Views.Switch.SwitchTokens.FontFamilyName,
+            MenuStyleMode.NintendoSwitch2 => RadialLauncher.App.Views.Switch2.Switch2Tokens.FontFamilyName,
+            MenuStyleMode.PlayStation5 => "Inter, Noto Sans, Segoe UI, Helvetica Neue, sans-serif",
+            _ => null
+        };
+        _look = new KeyLook(
+            new SolidColorBrush(panel), new SolidColorBrush(Color.FromArgb(120, pal.Text.R, pal.Text.G, pal.Text.B)),
+            new SolidColorBrush(light && pal.Card.A != 255 ? Color.FromArgb(40, 0, 0, 0) : keyColor), new SolidColorBrush(pal.Text),
+            new SolidColorBrush(pal.Accent), new SolidColorBrush(Color.FromArgb(190, pal.Text.R, pal.Text.G, pal.Text.B)),
+            radius, radius + 8, style is MenuStyleMode.NintendoSwitch or MenuStyleMode.NintendoSwitch2 ? 4 : 3, font is null ? null : new FontFamily(font));
+
+        RootBorder.Background = _look.Panel;
+        RootBorder.BorderBrush = _look.PanelBorder;
+        RootBorder.CornerRadius = new CornerRadius(_look.PanelRadius);
+        if (_look.Font is not null)
+            FontFamily = _look.Font;
+        Avalonia.Controls.Documents.TextElement.SetForeground(RootBorder, _look.KeyText);
+        // the Layout box and the Close button of the header follow the theme too
+        Styles.Add(new Style(x => x.OfType<Button>().Class("osk-header"))
+        {
+            Setters =
+            {
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.BackgroundProperty, _look.Key),
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty, _look.KeyText),
+                new Setter(Avalonia.Controls.Primitives.TemplatedControl.CornerRadiusProperty, new CornerRadius(_look.KeyRadius))
+            }
+        });
+        foreach (var b in RootBorder.GetVisualDescendants().OfType<Button>().Where(b => b.Tag is null))
+            b.Classes.Add("osk-header");
+        BuildKeys();
+    }
+
     public static readonly string[] Layouts = ["EN", "NL", "IT", "FA"];
 
     public string Layout => _layout;
     public bool IsShift => _shift;
     public bool IsCaps => _caps;
     public bool IsSymbols => _symbols;
+    /// <summary>For tests: the panel of the keyboard.</summary>
+    public Border RootBorder_ForTests => RootBorder;
     private bool Upper => (_shift || _caps) && !_symbols;
 
     public OnScreenKeyboardWindow(ISyntheticInputService syntheticInput, string initialLayout = "EN", int uiScalePercent = 100, bool highContrast = false)
@@ -229,10 +291,15 @@ public partial class OnScreenKeyboardWindow : Window
                     HorizontalContentAlignment = HorizontalAlignment.Center,
                     VerticalContentAlignment = VerticalAlignment.Center,
                     MinHeight = 42,
-                    CornerRadius = new CornerRadius(8),
+                    CornerRadius = new CornerRadius(_look?.KeyRadius ?? 8),
                     FontWeight = FontWeight.SemiBold,
                     FontSize = 14
                 };
+                if (_look is not null)
+                {
+                    btn.Background = _look.Key;
+                    btn.Foreground = _look.KeyText;
+                }
                 var captured = token;
                 btn.Click += (_, _) => HandleKeyToken(captured);
                 Grid.SetColumn(btn, c);
@@ -263,8 +330,8 @@ public partial class OnScreenKeyboardWindow : Window
             {
                 var b = _keyGrid[r][c];
                 bool sel = r == _rowIdx && c == _colIdx;
-                b.BorderThickness = new Thickness(sel ? 2.5 : 1);
-                b.BorderBrush = sel ? new SolidColorBrush(Color.Parse("#F59E0B")) : Brushes.Gray;
+                b.BorderThickness = new Thickness(sel ? (_look?.FocusThickness ?? 2.5) : 1);
+                b.BorderBrush = sel ? _look?.Focus ?? new SolidColorBrush(Color.Parse("#F59E0B")) : _look?.Muted ?? Brushes.Gray;
             }
         }
     }
