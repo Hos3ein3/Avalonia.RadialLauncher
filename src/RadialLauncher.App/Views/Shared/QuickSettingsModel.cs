@@ -212,6 +212,7 @@ public sealed class QuickSettingsModel
                 if (i == 0) { EditMedia(m => m.NavigationSound = NavigationSounds.Off); return; }
                 _s.EnableSoundFeedback = true;                                                  // picking a sound also turns the sound on
                 EditMedia(m => m.NavigationSound = i == 1 ? string.Empty : navProfiles[i - 2].Id);
+                SoundPreviewHost.Current?.Preview(i == 1 ? NavigationSounds.DefaultFor(Ps5Tokens.Style) : navProfiles[i - 2].Id);        // hear the choice straight away
             }),
             // the same three choices as Settings → Themes → (this theme) → sounds: Off, the general (system) one, or the theme's own file
             new Choice("Background music while the menu is open", MusicModes, () =>

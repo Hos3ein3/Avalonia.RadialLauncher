@@ -141,7 +141,9 @@ public partial class Ps5SettingsWindow : Window
         _catList.Margin = new Thickness(0, 20, 0, 0);
         _catList.VerticalAlignment = VerticalAlignment.Top;
         _catList.HorizontalAlignment = HorizontalAlignment.Left;
-        var catHost = new Border { Margin = new Thickness(110, 190, 0, 110), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch, ClipToBounds = true, Child = _catList };
+        // the list scrolls inside a clipped box; the box has room round the list (and moves out by the same amount) so the focus ring, its glow and its 1.1 growth are not cut off
+        _catList.Margin = new Thickness(30, 36, 30, 16);
+        var catHost = new Border { Margin = new Thickness(80, 174, 0, 94), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch, ClipToBounds = true, Child = _catList };
         BuildCategoryList();
 
         _detailTitle.Margin = new Thickness(0, 0, 0, 18);

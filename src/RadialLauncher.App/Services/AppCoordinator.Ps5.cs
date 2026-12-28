@@ -37,8 +37,9 @@ public sealed partial class AppCoordinator
     /// <summary>The PS5 pages tick when the focus moves and click when something is chosen, as the sound setting allows.</summary>
     private void WirePs5Sounds()
     {
-        Ps5Sounds.Move = () => { if (_currentConfig.Settings.EnableSoundFeedback) _soundFeedback.PlayHover(); };
-        Ps5Sounds.Select = () => { if (_currentConfig.Settings.EnableSoundFeedback) _soundFeedback.PlayClick(); };
+        // the sound of the theme is read at every sound: a change in the quick settings (Theme → Move and select sound) is heard at once
+        Ps5Sounds.Move = () => { if (_currentConfig.Settings.EnableSoundFeedback) { ApplyNavigationSound(); _soundFeedback.PlayHover(); } };
+        Ps5Sounds.Select = () => { if (_currentConfig.Settings.EnableSoundFeedback) { ApplyNavigationSound(); _soundFeedback.PlayClick(); } };
         XboxXSounds.Move = Ps5Sounds.Move;
         XboxXSounds.Select = Ps5Sounds.Select;
         XboxOneSounds.Move = Ps5Sounds.Move;
